@@ -171,8 +171,8 @@
   },
   {
     "path": "desktop_selfcheck.py",
-    "sha256": "3cc558405601fe8148500644d4fa950d71ee8e3ab091d0a579fda5052773c9e4",
-    "bytes": 45707
+    "sha256": "147297a2b07d3048e28764cc40348ae319bd6e07965a495ade020be4e2327f1d",
+    "bytes": 45705
   },
   {
     "path": "desktop_shell.py",

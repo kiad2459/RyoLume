@@ -84,7 +84,7 @@ def _run_selfcheck(window,bridge):
     threading.Thread(target=server.serve_forever,daemon=True).start()
     base="http://127.0.0.1:"+str(server.server_port)+"/v1"
     try:
-        _wait(window,"window.pywebview && document.getElementById('versionFoot').textContent.indexOf('V0.2')===0 && document.getElementById('sidebarWorkspace').textContent.trim()!=='选择工作区'",25,"boot")
+        _wait(window,"window.pywebview && document.getElementById('versionFoot').textContent==='0.3.0-alpha.1' && document.getElementById('sidebarWorkspace').textContent.trim()!=='选择工作区'",25,"boot")
         _wait(window,"document.getElementById('send').disabled===false",8,"composer ready")
         info=_get(window,"({title:document.title,version:document.getElementById('versionFoot').textContent,tabs:document.querySelectorAll('.settings-tab').length,panels:document.querySelectorAll('.settings-section').length,drag:!!document.querySelector('.pywebview-drag-region'),vector:Array.from(document.images).some(function(i){return (i.src||'').indexOf('data:image/svg+xml')>=0;}),dpr:window.devicePixelRatio,innerWidth:innerWidth,innerHeight:innerHeight})")
         metrics["initial"]=info
