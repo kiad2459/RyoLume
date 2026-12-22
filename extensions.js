@@ -19,7 +19,7 @@ async function localExtensionsPage(kind){
   const card=mk('section');card.append(mk('h3',null,row.name),mk('small',null,row.description),mk('span','badge',row.enabled?tr('已启用','Enabled'):tr('已禁用','Disabled')));
   const detail=mk('details');detail.append(mk('summary',null,tr('查看内容和权限','Contents & permissions')),mk('pre',null,kind==='skill'?row.body:JSON.stringify({tool:row.tool,operation:row.operation,version:row.version,permissions:[]},null,2)));card.append(detail);
   const buttons=mk('div','actions');
-  buttons.append(action(row.enabled?tr('禁用','Disable'):tr('启用','Enable'),async()=>{if(!row.enabled&&!(await askConfirm(tr('启用扩展','Enable extension'),row.description,tr('启用','Enable'))))return;await extRequest('enable',{id:row.id,enabled:!row.enabled});await localExtensionsPage(kind)}),
+  buttons.append(action(row.enabled?tr('禁用','Disable'):tr('启用','Enable'),async()=>{if(!row.enabled&&!(await reviewExtension(tr('启用扩展','Enable extension'),row.description,tr('启用','Enable'))))return;await extRequest('enable',{id:row.id,enabled:!row.enabled});await localExtensionsPage(kind)}),
    action(tr('下次使用','Use next task'),()=>{if(!row.enabled)return showToast(tr('请先启用','Enable first'));if(nextExtensionScope!==contextId()){nextSkill='';nextPlugins.clear();nextExtensionScope=contextId()}if(kind==='skill')nextSkill=row.id;else nextPlugins.add(row.id);showToast(tr('已为下一次任务选择','Selected for next task'));ext.close()}),
    action(tr('移除','Remove'),async()=>{if(!(await askConfirm(tr('移除扩展？','Remove extension?'),row.name,tr('移除','Remove'))))return;await extRequest('remove',{id:row.id});await localExtensionsPage(kind)}));card.append(buttons);ext.append(card)
  }

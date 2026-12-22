@@ -3,7 +3,7 @@
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
-> v0.3.0-alpha.1 · Windows developer preview · MIT License.
+> v0.3.0-alpha.3 · Windows developer preview · MIT License.
 
 RyoLume is a Windows-first personal agent built with Python, LangChain and WebView2. It brings model providers, local development tools, conversation history and user-controlled permissions into one application.
 
@@ -18,7 +18,13 @@ Built on the work of others, built for others to build upon.
 - Close to the Windows notification area without stopping an active task; restore or explicitly exit from the tray.
 - MCP connection and approved tool use; opt-in standard SKILL.md text import and declarative, read-only RyoLume plugins. Bundled scripts and arbitrary native plugin code are not imported or executed.
 
-## Getting started on Windows
+## Windows packages and permission controls
+
+[Alpha 3 release](https://github.com/kiad2459/RyoLume/releases/tag/v0.3.0-alpha.3) · Windows x64 MSI and portable ZIP, both unsigned. Verify the published SHA-256 before running. WebView2 is required. The portable package shares the installed profile.
+
+All task approvals appear in the composer. Use Trusted execution for everyday workspace checks. Full computer access is an opt-in for the current Windows account. It enables supported paths outside the workspace and a public Bing search tool. Review the destination and scope before approving. Read-only commands use a restricted grammar and native file operations. A task grant covers only the exact eligible command. See [approval boundaries and testing](docs/ALPHA-3.md).
+
+## Getting started from source on Windows
 
 1. Install Python 3.12 x64 and Microsoft Edge WebView2 Runtime.
 2. Extract the source into a writable folder, then run Setup.cmd to install dependencies locally.
@@ -31,7 +37,7 @@ Local command execution is not an operating-system sandbox. A process can act wi
 
 ## Tests
 
-Local verification: 96 automated tests, 103 actual WebView2 window checks and five previously verified offline end-to-end tasks on the development Windows computer. The earlier clean-source setup passed on this same Windows computer; a second independent installation and controlled live-provider benchmarks have not been completed. Mock model/tool tests are not live model performance evaluations. A second independent Windows machine setup and controlled live model cost benchmarks remain unverified.
+Local verification: 112 automated tests, 113 actual WebView2 window checks and five offline end-to-end tasks on the development Windows computer. The earlier clean-source setup passed on this same Windows computer; a second independent installation and controlled live-provider benchmarks have not been completed. Mock model/tool tests are not live model performance evaluations. A second independent Windows machine setup and controlled live model cost benchmarks remain unverified.
 
 Set PYTHONPATH to the local .deps directory or use a Python virtual environment with requirements.txt installed; run python -m unittest -v with the project test modules (test_*.py). See CONTRIBUTING.md and RELEASE-CHECKLIST.md.
 
@@ -57,7 +63,7 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 ### 当前版本能做什么？
 
-| 模块 | v0.3.0-alpha.1 当前能力 |
+| 模块 | v0.3.0-alpha.3 当前能力 |
 | --- | --- |
 | 模型与对话 | 自定义供应商、模型列表、能力适配、个性化回复；历史会话独立保存、重命名、归档及恢复 |
 | 本地执行 | 工作区文件查看与编辑、经过授权的 PowerShell 命令、手动终端模式 |
@@ -66,7 +72,17 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 | 桌面体验 | 矢量手写启动动画、深浅主题、窗口和托盘常驻、可视执行轨迹 |
 | 权限管理 | 只读、逐项审批、工作区编辑、受信任执行、主动选择的实验性全机访问 |
 
+### 输入框内确认权限
+
+在发送区选择 **受信任执行**，工作区内的常规只读检查直接完成。需要确认时，输入框显示具体操作。选择 **仅本次批准**，或在符合条件时选择 **本任务内允许同一命令**。拒绝后，本任务不会继续尝试其他 PowerShell 命令。点击停止可结束任务。
+
+选择 **全机访问** 后，首次实际使用工具时确认范围。支持用绝对路径访问当前账户允许的本机固定磁盘普通文件。可输入 `/search Python pathlib 文档` 请求联网查询。搜索工具只向 Bing 发送查询词。模型改写查询词时需要重新确认。外部文件发给远程供应商、外部修改和风险命令仍须单独授权。详见[使用说明与限制](docs/ALPHA-3.md)。
+
 ### 安装与初次使用
+
+从 [Alpha 3 发布页](https://github.com/kiad2459/RyoLume/releases/tag/v0.3.0-alpha.3) 下载 x64 MSI 或便携 ZIP，核对 SHA-256。两个包均未签名，内置 Python，需单独具备 WebView2。便携版请完整解压，运行 Start RyoLume.cmd。两个版本共享本机用户配置。
+
+从源码启动请按以下步骤操作。
 
 本次发布是开发者 Alpha 预览，优先面向 Windows 10 / Windows 11 x64。建议试用者首先使用一个临时工作区，避免用重要文件直接验证。
 
@@ -84,7 +100,7 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 ### 验证与后续路线
 
-首发源码已在开发机通过 96 项自动化测试、103 项 WebView2 实际窗口检查；此前也通过五项离线端到端任务。独立 Windows 机器上的安装、真实模型能力与费用对照仍需后续验证。
+Alpha 3 在开发机通过 112 项自动化测试、113 项 WebView2 实际窗口检查、5 项离线端到端任务和 3 项模拟协议检查。独立 Windows 机器上的安装、真实模型能力与费用对照仍需后续验证。
 
 未来方向包括：提升同等任务质量下的 Token 效率、增强通用扩展兼容与插件开发接口、可控的内置浏览器和多智能体协作。每一项都以实际可复现的验收为目标，不把路线图中的计划当成已实现功能。
 

@@ -461,6 +461,15 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
         <div id="composer">
           <div id="attachmentList" class="attachment-list" hidden></div>
           <input type="file" id="attachmentPicker" accept=".txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.html,.htm,.css,.js,.ts,.jsx,.tsx,.py,.c,.h,.cpp,.hpp,.java,.rs,.go,.sql,.log,.ini,.toml,.sh,.ps1,.rst,.tex,.v,.sv,.pat,.pdf,.docx" multiple hidden aria-hidden="true">
+          <section id="approval" hidden role="region" aria-labelledby="approvalTitle">
+            <div class="reviewHeading"><strong id="approvalTitle" aria-live="polite"></strong><small id="reviewScope"></small></div>
+            <pre id="approvalText" tabindex="0" dir="ltr"></pre>
+            <div class="reviewActions">
+              <button id="reject" class="secondary" type="button"></button>
+              <button id="acceptTask" class="secondary" type="button" hidden></button>
+              <button id="accept" class="primary" type="button"></button>
+            </div>
+          </section>
           <textarea id="input" rows="2" placeholder="告诉 RyoLume 你想完成什么…" aria-label="任务输入"></textarea>
           <div class="composer-tools">
             <button id="workspaceBtn" class="chip" type="button" title="选择工作区"><span aria-hidden="true">▱</span><span id="workspaceName">选择工作区</span><span aria-hidden="true">▾</span></button>
@@ -717,12 +726,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
   </section>
 </div>
 
-<dialog id="approval" class="approval-dialog" aria-labelledby="approvalTitle">
-  <div class="modalHead"><div><div class="eyebrow">需要你的决定</div><h2 id="approvalTitle">确认操作</h2></div><span class="approval-badge">当前窗口</span></div>
-  <pre id="approvalText"></pre>
-  <p id="approvalNote" class="approval-note">批准后继续；拒绝不会写入文件或执行命令。授权与审批在本机记录，可在“设置 → Agent 与权限”查看或撤销。</p>
-  <div class="modalFoot"><button id="reject" class="secondary" type="button">拒绝</button><button id="accept" class="primary" type="button">批准本次</button></div>
-</dialog>
+
 <dialog id="renameDialog" aria-labelledby="renameTitle">
   <form id="renameForm" method="dialog">
     <div class="dialogPadding"><div class="eyebrow">当前对话</div><h2 id="renameTitle" style="margin:2px 0 0;font-size:1.15rem">重命名会话</h2><label class="field"><span>标题</span><input id="renameInput" type="text" maxlength="80" autocomplete="off"></label></div>
@@ -1185,12 +1189,11 @@ async function deleteCurrent(){
 }
 
 async function send(manual){
-  if(!state.ready||state.running||switching)return;
+  if(!state.ready||state.running||switching||state.pendingApproval)return;
   const input=$('input'); const files=activeAttachments(); const task=input.value.trim()||(!manual&&files.length?tr('请分析附件。','Please analyze the attachments.'): ''); if(!task)return;
   if(manual&&files.length){showToast(tr('请先移除附件或切回对话模式','Remove attachments or switch back to chat'),'error');return;}
   if(attachmentBusy)return;
   if(manual&&(!terminal||state.mode==='只读规划'))return;
-  if(manual&&!(await askConfirm(tr('确认作为本地 PowerShell 执行','Run in local PowerShell?'),state.workspace+'\n\n'+task,tr('继续审批','Continue'))))return;
   if(manual&&(!terminal||state.running||task!==input.value.trim()))return;
   if(!state.workspace){showToast('请先选择工作区');openSettings('workspaces');return;}
   if(manual&&state.mode==='只读规划'){showToast('只读模式不允许执行命令','error');return;}
@@ -1217,35 +1220,70 @@ async function stopTask(){
   $('stop').disabled=true; $('status').textContent='正在停止…'; $('activityText').textContent='正在停止当前任务…';
   try{await window.pywebview.api.stop();}catch(err){showToast('停止请求失败：'+err,'error');$('stop').disabled=false;}
 }
-async function answerApproval(approved){
-  if(!state.pendingApproval)return;
-  const pending=state.pendingApproval; state.pendingApproval=null;
-  if($('approval').open)$('approval').close();
-  try{ const r=await window.pywebview.api.answer(pending.id,!!approved); if(r&&r.ok===false)showToast('该审批已失效','error'); }
-  catch(err){showToast('提交审批失败：'+err,'error');}
+const reviewedRequests=new Set();
+let liveTask='';
+function clearReview(){
+  state.pendingApproval=null;
+  $('approval').hidden=true;
+  $('approvalText').textContent='';
+  $('composer').classList.remove('reviewing');
+}
+function showReview(request){
+  if(state.pendingApproval)return;
+  state.pendingApproval=request;
+  $('approvalTitle').textContent=request.title;
+  $('reviewScope').textContent=request.local ? tr('扩展','Extensions') : localize(permissionLabels[state.mode]?.[0]||state.mode);
+  $('approvalText').textContent=request.text;
+  $('approvalText').scrollTop=0;
+  $('acceptTask').hidden=!request.reusable;
+  $('acceptTask').textContent=tr('本任务内允许同一命令','Allow same command this task');
+  $('accept').textContent=request.label||tr('仅本次批准','Allow once');
+  $('reject').textContent=tr('拒绝','Deny');
+  $('composer').classList.add('reviewing');
+  $('approval').hidden=false;
+  $('reject').focus({preventScroll:true});
+}
+async function reviewExtension(title,text,label){
+  if(state.running||state.pendingApproval)return false;
+  const restore=ext.open;
+  if(restore)ext.close();
+  try{return await new Promise(resolve=>showReview({title,text,label,local:resolve}))}
+  finally{if(restore&&!ext.open)ext.showModal()}
+}
+async function answerApproval(approved,remember=false){
+  const pending=state.pendingApproval;
+  if(!pending)return;
+  clearReview();
+  if(pending.local){pending.local(approved);return}
+  try{
+    const r=await window.pywebview.api.answer(pending.id,!!approved,!!remember);
+    if(!r?.ok)showToast(tr('审批已失效','Approval expired'),'error');
+  }catch(err){showToast(tr('提交失败，请停止任务','Could not submit. Stop the task.'),'error')}
 }
 function handleEvent(e){
   if(!e||!e.kind)return;
   const conv=state.conversation; const same=conv&&e.conversation===conv.id;
   if(e.kind==='state'){
+    if(same&&e.value==='preparing'){liveTask=e.task_id;reviewedRequests.clear()}
     if(same||!conv)setTaskState(e.value||e.state,e.label);
     const statuses={waiting_model:tr('正在等待模型响应','Waiting for model'),running_tool:tr('正在执行工具','Running tool'),waiting_approval:tr('等待操作批准','Waiting for approval'),rate_limited:tr('供应商限流','Provider rate limit')};
-    if(same&&statuses[e.value]){conv.messages.push({kind:'event',value:statuses[e.value],ts:new Date().toISOString(),status:e.value});renderChat();}
+    if(same&&statuses[e.value]&&conv.messages.at(-1)?.status!==e.value){conv.messages.push({kind:'event',value:statuses[e.value],ts:new Date().toISOString(),status:e.value});renderChat();}
     return;
   }
   if(e.kind==='approval'){
-    if(e.title==='本地执行权限授权') e.value=approvalDisplay(e.value);
-    state.pendingApproval={id:e.id,title:e.title,text:e.value};
-    $('approvalTitle').textContent=e.title||'确认操作'; $('approvalText').textContent=e.value||'';
-    if(!$('approval').open){$('approval').showModal(); $('reject').focus();}
-    $('status').textContent='等待批准'; $('activityText').textContent='等待你的决定：'+(e.title||'审批');
+    if(!same||!state.running||!e.id||liveTask!==e.task_id||reviewedRequests.has(e.id))return;
+    reviewedRequests.add(e.id);
+    const text=e.title==='本地执行权限授权'?approvalDisplay(e.value):e.value;
+    const title=e.title==='执行 PowerShell 命令'?tr('执行 PowerShell 命令','Run PowerShell command'):localize(e.title);
+    showReview({id:e.id,title,text,reusable:e.reusable===true,
+      label:e.reusable||e.title==='执行 PowerShell 命令'?null:tr('确认授权','Allow')});
     return;
   }
   if(e.kind==='usage'){ if(same&&e.value){conv.usage=e.value;renderUsage();} return; }
   if(e.kind==='metrics'){ if(same&&e.value){state.lastMetrics=e.value;renderRuntimeStatus();} return; }
   if(e.kind==='done'){
     if(same||!conv){ state.lastOutcome=e.state; setRunning(false); if(e.state==='complete')setReadyStatus('已完成'); else if(e.state==='cancelled')setReadyStatus('已停止'); else if(e.state==='failed')setReadyStatus('任务失败'); else if(e.state==='paused')setReadyStatus('已暂停（防重复）'); else if(e.state==='budget_exceeded')setReadyStatus('已暂停（预算）'); else setReadyStatus('就绪'); }
-    if($('approval').open)$('approval').close(); state.pendingApproval=null;
+    if(e.task_id===liveTask){clearReview();liveTask=''}
     refreshConversations(); refreshGrantsAndAudit(); if(state.settingsOpen&&state.settingsSection==='diagnostics')refreshTaskMetrics(true); return;
   }
   if(!same)return;
@@ -1343,7 +1381,7 @@ function renderGrants(){
     b.addEventListener('click',function(){revokeGrant(g);});
     add(row,main,b); box.append(row);
   });
-  $('revokeAllGrants').disabled=!state.grants.length||state.running;
+  $('revokeAllGrants').disabled=!state.grants.length;
 }
 async function revokeGrant(g){
   try{
@@ -1628,7 +1666,7 @@ async function deleteEditedProvider(){
   }catch(err){setProviderMessage('删除失败：'+err,true);}
 }
 
-function anyModalOpen(){ return $('approval').open||$('renameDialog').open||$('confirmDialog').open; }
+function anyModalOpen(){ return !!state.pendingApproval||$('renameDialog').open||$('confirmDialog').open; }
 function taskStateLabel(s){return ({complete:'完成',failed:'失败',cancelled:'已取消',paused:'防重复暂停',budget_exceeded:'预算暂停'})[s]||s||'—';}
 function renderTaskMetrics(tasks){
   const box=clear($('taskMetricsList'));
@@ -1718,8 +1756,10 @@ function bindEvents(){
 
   $('accept').addEventListener('click',function(){answerApproval(true);});
   $('reject').addEventListener('click',function(){answerApproval(false);});
-  $('approval').addEventListener('cancel',function(ev){ev.preventDefault();answerApproval(false);});
-  $('approval').addEventListener('close',function(){ if(state.pendingApproval&&!$('approval').open){ /* closed externally: never silently approve */ } });
+  $('acceptTask').addEventListener('click',()=>answerApproval(true,true));
+  $('approval').addEventListener('keydown',e=>{
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();answerApproval(false)}
+  });
 
   $('prefStartup').addEventListener('change',async function(){ await savePrefs({general:{startup:$('prefStartup').value}},true); showToast('启动行为已保存'); });
   $('prefLanguage').addEventListener('change',async function(){await savePrefs({general:{language:$('prefLanguage').value}},true);applyLanguage();showToast('语言已更新');});

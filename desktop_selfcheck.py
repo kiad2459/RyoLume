@@ -79,12 +79,21 @@ def _run_selfcheck(window,bridge):
             payload={"id":"ui-chat","object":"chat.completion","created":1,"model":"ui-test-model",
                      "choices":[{"index":0,"message":{"role":"assistant","content":"UI_MODEL_RESPONSE"},"finish_reason":"stop"}],
                      "usage":{"prompt_tokens":12,"completion_tokens":4,"total_tokens":16,"prompt_tokens_details":{"cached_tokens":6}}}
+            if server_holder.get("sequence"):
+                seq=server_holder["sequence"]
+                action,params=seq.pop(0)
+                payload["choices"][0].update(finish_reason="tool_calls",message=dict(role="assistant",content=None,tool_calls=[
+                    dict(id="call_"+str(len(seq)),type="function",function=dict(name=action,arguments=json.dumps(params)))]))
+            elif server_holder.get("exercise"):
+                payload["choices"][0]["message"]["content"]="SEQUENCE_OK"
+                server_holder["command_runs"]=sum("INLINE_TOOL_OK" in str(m.get("content")) and "EXIT 0" in str(m.get("content"))
+                    for m in body.get("messages",[]) if m["role"]=="tool")
             self._send(200,payload)
     server=ThreadingHTTPServer(("127.0.0.1",0),Handler);server.daemon_threads=True
     threading.Thread(target=server.serve_forever,daemon=True).start()
     base="http://127.0.0.1:"+str(server.server_port)+"/v1"
     try:
-        _wait(window,"window.pywebview && document.getElementById('versionFoot').textContent==='0.3.0-alpha.2' && document.getElementById('sidebarWorkspace').textContent.trim()!=='选择工作区'",25,"boot")
+        _wait(window,"window.pywebview && document.getElementById('versionFoot').textContent==='0.3.0-alpha.3' && document.getElementById('sidebarWorkspace').textContent.trim()!=='选择工作区'",25,"boot")
         _wait(window,"document.getElementById('send').disabled===false",8,"composer ready")
         info=_get(window,"({title:document.title,version:document.getElementById('versionFoot').textContent,tabs:document.querySelectorAll('.settings-tab').length,panels:document.querySelectorAll('.settings-section').length,drag:!!document.querySelector('.pywebview-drag-region'),vector:Array.from(document.images).some(function(i){return (i.src||'').indexOf('data:image/svg+xml')>=0;}),dpr:window.devicePixelRatio,innerWidth:innerWidth,innerHeight:innerHeight})")
         metrics["initial"]=info
@@ -354,10 +363,9 @@ def _run_selfcheck(window,bridge):
         check("compact_status_visible",window.evaluate_js("document.getElementById('runtimeStatus').getBoundingClientRect().bottom <= innerHeight+1 && document.getElementById('send').getBoundingClientRect().right<=innerWidth"))
         set_value("input","Write-Output 'PLUME_WEBVIEW_OK'")
         window.evaluate_js("document.getElementById('send').click()")
-        _wait(window,"document.getElementById('confirmDialog').open",5,"terminal intent")
-        check("command_intent",window.evaluate_js("document.getElementById('confirmText').textContent.includes('PLUME_WEBVIEW_OK')"))
-        window.evaluate_js("document.getElementById('confirmOk').click()")
-        _wait(window,"document.getElementById('approval').open",10,"approval dialog")
+        _wait(window,"!document.getElementById('approval').hidden",10,"terminal approval in composer")
+        check("command_intent",window.evaluate_js("document.querySelector('#composer #approvalText').textContent.includes('PLUME_WEBVIEW_OK') && !document.querySelector('dialog[open]')"))
+        capture("terminal-approval")
         time.sleep(.2)
         dlg=_get(window,"(function(){var d=document.getElementById('approval'),r=d.getBoundingClientRect(),a=document.getElementById('accept').getBoundingClientRect(),j=document.getElementById('reject').getBoundingClientRect(),t=document.getElementById('approvalText');return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,iw:innerWidth,ih:innerHeight,acceptBottom:a.bottom,rejectBottom:j.bottom,text:t.textContent,textHeight:t.clientHeight,textScroll:t.scrollHeight};})()")
         metrics["approval_700x520_dark_font18"]=dlg
@@ -401,7 +409,7 @@ def _run_selfcheck(window,bridge):
         about=window.evaluate_js("document.getElementById('aboutFacts').textContent")
         metrics["about_facts_excerpt"]=about[:700]
         check("about_identity_license_dependencies_and_no_fake_links","许可证" in about and "MIT" in about and "纸谢" in about and "langchain==1.7.1" in about and "项目主页" in about and "https://github.com/kiad2459/RyoLume" in about and "更新渠道" in about,about[:500])
-        check("diagnostics_include_real_build_identity","构建标识" in diag_text and "0.3.0-alpha.2" in diag_text,diag_text[:200])
+        check("diagnostics_include_real_build_identity","构建标识" in diag_text and "0.3.0-alpha.3" in diag_text,diag_text[:200])
         all_text=window.evaluate_js("document.body.innerText")
         check("secret_not_in_visible_ui",secret not in all_text)
         window.resize(1120,760);time.sleep(3)
@@ -416,15 +424,15 @@ def _run_selfcheck(window,bridge):
         click('mcSave')
         _wait(window,"document.querySelector('#extPanel section .badge')!==null",5)
         window.evaluate_js("document.querySelector('#extPanel section .actions button').click()")
-        _wait(window,"document.getElementById('confirmDialog').open",5)
-        click('confirmOk')
+        _wait(window,"!document.getElementById('approval').hidden",5)
+        click('accept')
         _wait(window,"!!document.querySelector('#extPanel details')",35,'MCP discovery')
         window.evaluate_js("document.querySelector('#extPanel details').open=true")
         check("mcp_tool_schema",window.evaluate_js("document.getElementById('extPanel').innerText.includes('Plain text')"))
         capture('mcp')
         window.evaluate_js("document.querySelector('#extPanel .actions .primary:not(#addMcp)').click()")
-        _wait(window,"document.getElementById('confirmDialog').open",5)
-        click('confirmOk')
+        _wait(window,"!document.getElementById('approval').hidden",5)
+        click('accept')
         _wait(window,"document.querySelector('#extPanel .badge').textContent==='已启用'",5)
         check("enabled_in_window",bool(bridge._hub.enabled))
         window.evaluate_js("document.querySelector('#extPanel section .actions .primary').click()")
@@ -459,6 +467,40 @@ def _run_selfcheck(window,bridge):
         metrics["js_errors"]=errors
         check("no_uncaught_ui_errors",errors==[])
         check("mock_model_called_once",server_holder.get("chat_calls")==1,server_holder)
+        # A real sequence with two PowerShell invocations across a write.
+        # The intervening change deliberately preserves the existing replay guard.
+        click("newChat")
+        window.evaluate_js("(()=>{const m=document.getElementById('mode');m.value='低打扰';m.dispatchEvent(new Event('change',{bubbles:true}));})()")
+        server_holder["exercise"]=True
+        run=("run_command",dict(command="Write-Output 'INLINE_TOOL_OK'"))
+        server_holder["sequence"]=[("run_command",dict(command="Get-ChildItem -Path . -File")),run,
+                                   ("write_file",dict(path="ui-state.txt",content="ok")),run]
+        set_value("input","连续检查临时工作区并验证命令复用")
+        click("send")
+        inline="!document.querySelector('#composer #approval').hidden && !document.querySelector('dialog[open]')"
+        _wait(window,inline,15,"local scope")
+        check("scope_inline",window.evaluate_js("document.getElementById('approvalTitle').textContent.includes('授权')"))
+        click("accept")
+        _wait(window,inline+" && !document.getElementById('acceptTask').hidden",15,"task scope choice")
+        check("task_command_inline",window.evaluate_js("document.getElementById('approvalText').textContent.includes('INLINE_TOOL_OK')"))
+        check("same_request_id_is_ignored",window.evaluate_js("""(()=>{
+            const e=state.pendingApproval;
+            handleEvent({kind:'approval',id:e.id,title:'DUPLICATE',value:'DUPLICATE',task_id:liveTask,conversation:state.conversation.id});
+            return state.pendingApproval===e && !document.getElementById('approvalTitle').textContent.includes('DUPLICATE');
+        })()"""))
+        capture("command-approval")
+        click("acceptTask")
+        _wait(window,"document.getElementById('chat').innerText.includes('SEQUENCE_OK') && !document.getElementById('send').disabled",25,"approved repeat")
+        check("two_real_shell_runs",server_holder.get("command_runs")==2,server_holder.get("command_runs"))
+        check("no_residual_review",window.evaluate_js("document.getElementById('approval').hidden && !document.querySelector('dialog[open]')"))
+        server_holder["sequence"]=[]
+        click("newChat")
+        window.evaluate_js("(()=>{const m=document.getElementById('mode');m.value='全机访问';m.dispatchEvent(new Event('change',{bubbles:true}));})()")
+        set_value("input","你好")
+        click("send")
+        _wait(window,"document.getElementById('chat').innerText.includes('SEQUENCE_OK') && !document.getElementById('send').disabled",20,"full greeting")
+        check("full_greeting_no_review",window.evaluate_js("reviewedRequests.size===0 && document.getElementById('approval').hidden && !document.querySelector('dialog[open]')"))
+        check("inline_js_clean",_get(window,"window.__PLUME_JS_ERRORS__||[]")==[])
         # No plaintext secret anywhere in the temporary data directory.
         leaked=[]
         for p in Path(bridge.data_dir).rglob("*"):

@@ -41,6 +41,7 @@ class ToolRegistry:
             self.log("工具 "+str(self.count)+" · "+str(action.get("action","")))
             try:result=external() if external else self.executor.act(action)
             except (ValueError,KeyError,OSError,UnicodeError) as exc:result="操作失败："+str(exc)
+            if action.get("action")=="web_search":self.external_result=True
             note=self.loop_guard.after(action,result)
             if note:
                 message,halt=note
@@ -71,4 +72,17 @@ class ToolRegistry:
             """Propose a PowerShell command for the selected workspace. The configured permission policy determines approval; returns the actual exit code and output. Repeated identical commands without an intervening write are skipped by the progress guard."""
             return registry.execute({"action":"run_command","command":command})
         for item in (list_files,read_file,write_file,run_command):self.register(item.name,item)
+        if getattr(self.executor,"access_guard",None):
+            @tool
+            def search_files(path: str, query: str) -> str:
+                """Find matching file names in one directory or relevant lines in one relative workspace file. Prefer this over shell searches."""
+                return registry.execute(dict(action="search_files",path=path,query=query))
+            self.register(search_files.name,search_files)
+            from permission_policy import FULL
+            if self.executor.permission.mode==FULL:
+                @tool
+                def web_search(query: str) -> str:
+                    """Search public web via Bing. Send only the user's public query. For /search, use the exact text following the space. No private context. Last tool of this task."""
+                    return registry.execute(dict(action="web_search",query=query))
+                self.register(web_search.name,web_search)
         return list(self.plugins.values())

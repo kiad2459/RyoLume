@@ -10,22 +10,21 @@ PLAN="只读规划"
 FULL="全机访问"
 MODES=(STRICT,WORKSPACE,LOW,PLAN,FULL)
 DEFAULT_MODES=(STRICT,WORKSPACE,LOW,PLAN)
-SAFE_READ_COMMANDS=frozenset({"get-location","get-childitem","get-childitem -name"})
+from workspace_reads import classify
 
 @dataclass(frozen=True)
 class PermissionPolicy:
     mode: str=STRICT
     def __post_init__(self):
         if self.mode not in MODES:raise ValueError("未知权限档位")
-    def needs_approval(self, action):
+    def needs_approval(self, action, root=None):
         name=action.get("action")
         if name in {"list_files","read_file"}:return False
         if name in {"write_file","run_command"} and self.mode==PLAN:return False
         if name=="write_file":
             return self.mode == STRICT
         if name=="run_command":
-            command=action.get("command","").strip().casefold()
-            return not (self.mode in (LOW,FULL) and command in SAFE_READ_COMMANDS)
+            return not (self.mode in (LOW,FULL) and classify(action.get("command"),root))
         return True
     def blocked_reason(self, action):
         """Return a reason when a mode forbids an operation outright.
@@ -41,7 +40,7 @@ class PermissionPolicy:
         if self.mode==FULL:return "按工作区和供应商一次授权；允许当前账户可访问的本地固定磁盘文本路径。当前工作区常规文本编辑与白名单只读命令免重复确认；外部修改、敏感传输和其他命令仍需明确确认，不自动提权。"
         if self.mode==STRICT:return "每次写文件和执行命令都确认。"
         if self.mode==WORKSPACE:return "允许在当前工作区自动创建/修改文本文件；每条 PowerShell 命令仍须确认。"
-        if self.mode==LOW:return "允许当前工作区文本读写和少量精确匹配的只读命令自动执行；其他命令仍须确认。"
+        if self.mode==LOW:return "允许当前工作区文本读写和经参数与路径校验的只读查询自动执行；其他命令仍须确认。"
         return "只读分析：可列目录、读文件；写入和命令直接拒绝，不提供批准入口。"
 
 class SessionConsent:

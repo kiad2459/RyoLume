@@ -32,7 +32,7 @@ from config_store import (APP_VERSION, PROVIDER_KINDS, PROVIDER_TEMPLATES,
 from core import Endpoint, Tools, ScopedFileCache
 from credential_store import CredentialError, CredentialManager
 from history_store import ConversationStore, utc_now
-from permission_policy import MODES, PLAN, FULL, PermissionPolicy, SessionConsent
+from permission_policy import MODES, PLAN, LOW, WORKSPACE, FULL, PermissionPolicy, SessionConsent
 from agent_engine import agent_run
 from rate_limit import AgentCancelled
 from audit_log import AuditLog
@@ -73,7 +73,7 @@ class Bridge:
         self._running=False;self._approval=None;self._consent=SessionConsent(self.data_dir/'remote_grants.json')
         self._window=None;self._maximized=False
         self._current_key="";self._running_task_id=None;self._running_conversation=None
-        self._task_seq=0
+        self._task_seq=0;self._grant_epoch=0
         self._memory=Memory(self.data_dir/"memory.sqlite3")
         from extension_store import Extensions
         self._extensions=Extensions(self.data_dir/"extensions.json")
@@ -496,11 +496,16 @@ class Bridge:
             if kind=="remote":key=(scope.get("endpoint"),scope.get("workspace"))
             elif kind=="execution":key=(scope.get("workspace"),scope.get("mode"))
             else:raise ValueError("未知授权类型")
-            self._consent.revoke(kind,key)
+            with self._lock:
+                self._consent.revoke(kind,key)
+                self._grant_epoch+=1
             return {"ok":True,"grants":self._consent.list_grants()}
         except Exception as exc:return {"error":str(exc)}
     def revoke_all_grants(self):
-        self._consent.revoke_all();return {"ok":True,"grants":[]}
+        with self._lock:
+            self._grant_epoch+=1
+            self._consent.revoke_all()
+        return {"ok":True,"grants":[]}
     def list_audit(self,limit=30):return {"records":self._audit.recent(limit)}
     def list_task_metrics(self,limit=30,conversation_id=None):
         return {"tasks":self._metrics_store.list(limit,conversation_id=conversation_id)}
@@ -574,25 +579,33 @@ class Bridge:
             except Exception:pass
         self._emit(event_kind,text,conversation=conversation,task_id=task_id,status=status)
 
-    def _ask(self,title,detail):
+    def _ask(self,title,detail,reusable=False):
         if self._stop.is_set():return False
+        epoch=self._grant_epoch
         ev=threading.Event();nonce=_secrets.token_hex(16);status=[False];detail=self._clean(detail,self._current_key)
-        with self._lock:self._approval=(nonce,ev,status,title,detail)
+        with self._lock:
+            if self._approval or self._stop.is_set():return False
+            self._approval=(nonce,ev,status,title,detail,reusable)
         self._emit("state","waiting_approval",label=title,conversation=self._running_conversation,task_id=self._running_task_id)
-        self._emit("approval",detail,title=title,id=nonce,conversation=self._running_conversation,task_id=self._running_task_id)
+        self._emit("approval",detail,title=title,id=nonce,reusable=reusable,conversation=self._running_conversation,task_id=self._running_task_id)
         while not ev.wait(.15):
             if self._stop.is_set() or (self._active_budget and self._active_budget.should_stop()):break
         with self._lock:
             if self._approval and self._approval[0]==nonce:self._approval=None
-        approved=bool(status[0] and not self._stop.is_set() and not (self._active_budget and self._active_budget.should_stop()))
+        approved=bool(status[0] and epoch==self._grant_epoch and not self._stop.is_set() and not (self._active_budget and self._active_budget.should_stop()))
         decision="approved" if approved else ("cancelled" if self._stop.is_set() else "rejected")
         try:self._audit.append(title,"[MCP]" if title.startswith("MCP ·") else "[memory]" if title.startswith("Memory") else detail,decision)
         except Exception:pass
-        return approved
-    def answer(self,request_id,approved):
+        if not self._stop.is_set():
+            self._emit("state","running_tool",label="继续任务",conversation=self._running_conversation,task_id=self._running_task_id)
+        return status[0] if approved else False
+    def answer(self,request_id,approved,remember_command=False):
         with self._lock:
             if not self._approval or self._approval[0]!=request_id:return {"ok":False}
-            _,ev,status,*_=self._approval;status[0]=approved is True;ev.set();self._approval=None
+            _,ev,status,_,_,eligible=self._approval
+            if remember_command is True and not eligible:return {"ok":False}
+            status[0]="task" if approved is True and remember_command is True else approved is True
+            ev.set();self._approval=None
         return {"ok":True}
     def stop(self):
         self._stop.set()
@@ -697,6 +710,7 @@ class Bridge:
                 for i in ids:self._attachments.pop(i,None)
                 remember=settings.get("remember") is True
                 self._running=True;self._stop.clear();self._approval=None
+                epoch=self._grant_epoch
                 self._task_seq+=1;task_id="t-"+str(self._task_seq)+"-"+_secrets.token_hex(3)
                 budget_cfg=self._config.get("budgets",{})
                 budget=TaskBudget(max_model_requests=budget_cfg.get("max_model_requests",12),max_total_tokens=budget_cfg.get("max_total_tokens",50000),max_seconds=budget_cfg.get("max_seconds",300),pricing=prefs,
@@ -721,6 +735,7 @@ class Bridge:
             read_cache=ScopedFileCache()
             sent_memory=False
             actual_prompt=prompt
+            commands=set()
             evidence=[]
             def verified(value):
                 evidence.append(value)
@@ -735,7 +750,7 @@ class Bridge:
                 self._commit("retry",text,session_id,store_kind="retry",task_id=task_id)
                 self._emit("state","rate_limited",label=text,conversation=session_id,task_id=task_id)
             def execution_stopped():
-                return self._stop.is_set() or budget.should_stop()
+                return self._stop.is_set() or epoch!=self._grant_epoch or budget.should_stop()
             try:
                 permitted=True
                 if endpoint and not endpoint.local and not new_provider_flow and not self._consent.remote_allowed(endpoint.base,root,remember):
@@ -748,27 +763,70 @@ class Bridge:
                         final_state="cancelled";result_text="附件发送未获授权，任务已取消。";permitted=False
                     else:
                         actual_prompt=prompt+attachment_context
-                if permitted and policy.mode==FULL:
-                    full_endpoint=endpoint.base if endpoint else "local-manual"
-                    if not self._consent.full_allowed(full_endpoint,root):
-                        detail=("执行权限：全机访问\n当前 Windows 账户权限；不自动提升管理员权限。\n工作区："+root+"\n目的端："+full_endpoint+"\n一次确认：当前工作区允许普通文本读写，白名单只读命令免重复确认；工作区普通数据可能发送至以上 API。工作区之外的资料传输和修改、其他命令仍单独确认。\n仅本进程有效，可在设置撤销。")
-                        if not self._ask("全机访问 · 一次性授权",detail):final_state="cancelled";result_text="未获全机访问授权，任务已取消。";permitted=False
-                        else:self._consent.grant_full(full_endpoint,root)
-                elif permitted and not self._consent.execution_allowed(root,policy.mode):
-                    detail="执行权限："+policy.mode+"\n"+policy.description+"\n工作区："+root+"\n授权仅当前窗口会话内有效，可随时在“Agent 与权限”中查看和撤销。"
-                    if not self._ask("本地执行权限授权",detail):final_state="cancelled";result_text="任务未获本地执行权限授权，已取消。";permitted=False
-                    else:self._consent.grant_execution(root,policy.mode)
+                # All grants below live in this worker only. Revocation invalidates
+                # both pending decisions and already-issued task grants.
+                refused=False
+                full_endpoint=endpoint.base if endpoint else "local-manual"
+                def current():
+                    return (self._running_task_id==task_id and self._grant_epoch==epoch
+                            and not execution_stopped())
+                def access(action):
+                    nonlocal refused
+                    if refused or not current():return False
+                    if policy.mode==FULL:
+                        if self._consent.full_allowed(full_endpoint,root):return True
+                        detail=("执行权限：全机访问\n当前 Windows 账户权限；不自动提升管理员权限。\n工作区："+root+"\n目的端："+full_endpoint+"\n一次确认：当前工作区允许普通文本读写，白名单只读命令免重复确认；工作区普通数据可能发送至以上 API。工作区之外的资料传输和修改、其他命令仍单独确认。允许通过 Bing 查询你明确指定的公开搜索词，其他查询词需要确认。\n仅本进程有效，可在设置撤销。")
+                        title="全机访问 · 一次性授权"
+                    else:
+                        if self._consent.execution_allowed(root,policy.mode):return True
+                        if action.get("action") in ("read_file","list_files","search_files"):return True
+                        if policy.mode==LOW and action.get("action")=="run_command":
+                            from workspace_reads import classify
+                            if classify(action.get("command"),workspace):return True
+                        detail="执行权限："+policy.mode+"\n"+policy.description+"\n工作区："+root+"\n授权仅当前窗口会话内有效，可随时在“Agent 与权限”中查看和撤销。"
+                        title="本地执行权限授权"
+                    allowed=self._ask(title,detail)
+                    with self._lock:
+                        if not allowed or not current():
+                            refused=True
+                            return False
+                        if policy.mode==FULL:self._consent.grant_full(full_endpoint,root)
+                        else:self._consent.grant_execution(root,policy.mode)
+                    return True
+                def command_guard(cmd,detail,eligible):
+                    key_id=(task_id,root,policy.mode,full_endpoint,epoch,cmd)
+                    if not current():return False
+                    if key_id in commands:
+                        self._audit.append("本任务命令复用",task_id+" · "+self._clean(cmd,self._current_key),"approved")
+                        return True
+                    reusable=eligible and not manual and policy.mode in (LOW,FULL)
+                    choice=self._ask("执行 PowerShell 命令",detail,reusable)
+                    if not choice or not current():return False
+                    if choice=="task" and reusable:
+                        commands.add(key_id)
+                        self._audit.append("仅本任务允许同一命令",task_id+" · "+self._clean(cmd,self._current_key),"approved")
+                    return True
+                # Preserve the legacy remote API's explicit two-step consent.
+                if permitted and (manual or (not new_provider_flow and not endpoint.local and policy.mode==WORKSPACE)):
+                    if not access({"action":"run_command","command":task}):
+                        final_state="cancelled";result_text="任务未获本地执行权限授权，已取消。";permitted=False
                 if permitted:
                     self._emit("state","running_tool" if manual else "waiting_model",label="正在执行命令" if manual else "正在等待模型响应",conversation=session_id,task_id=task_id)
                     if policy.mode==FULL:
                         from account_access import AccountTools
                         t=AccountTools(workspace,self._ask,log_cb,execution_stopped,policy,read_cache=read_cache,endpoint=endpoint)
                     else:t=Tools(workspace,self._ask,log_cb,execution_stopped,policy,read_cache=read_cache)
+                    t.chat_only=bool(not manual and re.fullmatch(r"(?:你好|您好|嗨|哈喽|在吗|早上好|晚上好|hello|hi|hey)[!！。?？. ]*",task.strip(),re.I))
+                    t.access_guard=lambda action:not t.chat_only and access(action)
+                    t.command_guard=command_guard
+                    t.user_text=task
                     # Sending user-authored chat to a selected saved provider is explicit.
                     # Workspace data and tool outputs remain a separate disclosure boundary.
                     remote_workspace_decision=None
                     def allow_workspace_transfer(action):
                         nonlocal remote_workspace_decision
+                        if not t.access_guard(action):return False
+                        if action.get("action")=="web_search":return True
                         if not endpoint or endpoint.local or not new_provider_flow:return True
                         if policy.mode==FULL and action.get("action")=="run_command":return True  # Separate exact-command output review.
                         if policy.mode==FULL and action.get("path"):
@@ -805,9 +863,11 @@ class Bridge:
                             final_state="budget_exceeded"
                             result_text="任务已暂停："+budget.exceeded_message+"。已停止后续操作；本地记录已保留。可调整预算后继续。"
                     else:
-                        result_text=agent_run(actual_prompt,endpoint,t,log_cb,self._stop.is_set,max_steps=max_steps,provider=provider,retry_sink=retry_cb,task_metrics=metrics,extra_plugins=(self._hub.plugins(policy,endpoint.base) if settings.get("use_mcp",True) else [])+chosen_plugins,response_style=response_style)
+                        result_text=agent_run(actual_prompt,endpoint,t,log_cb,execution_stopped,max_steps=max_steps,provider=provider,retry_sink=retry_cb,task_metrics=metrics,extra_plugins=(self._hub.plugins(policy,endpoint.base) if settings.get("use_mcp",True) else [])+chosen_plugins,response_style=response_style)
                         result_text=self._clean(str(result_text),key)
                     if self._stop.is_set():final_state="cancelled"
+                    elif epoch!=self._grant_epoch and not manual:final_state="cancelled";result_text="授权已撤销，任务已停止。"
+                    elif refused:final_state="cancelled";result_text="用户拒绝授权，任务已取消。"
                     elif budget.should_stop():raise BudgetExceeded(budget.exceeded_code,budget.exceeded_message)
             except BudgetExceeded as exc:
                 final_state="budget_exceeded"
@@ -825,6 +885,7 @@ class Bridge:
                 elif budget.should_stop():final_state="budget_exceeded";result_text="任务已暂停："+budget.exceeded_message+"。已停止后续操作；本地记录已保留。"
                 else:final_state="failed";result_text="任务中止："+self._friendly_error(exc,key if not manual else "")
             finally:
+                commands.clear()
                 if budget.exceeded and not self._stop.is_set() and final_state!="budget_exceeded":
                     final_state="budget_exceeded"
                     result_text=(str(result_text or "")+"\n"+budget.exceeded_message+" · 已保存本地进度")

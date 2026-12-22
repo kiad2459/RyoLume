@@ -2,7 +2,7 @@
 from pathlib import Path
 import ctypes, os, stat, re
 from core import Tools, MAX_FILE, sensitive
-from permission_policy import PermissionPolicy, STRICT, SAFE_READ_COMMANDS
+from permission_policy import PermissionPolicy, STRICT
 
 PROTECTED={"appdata","programdata","windows","program files","program files (x86)",".azure",".kube",".gnupg",".config","cookies","vault","ntuser.dat","local state","login data","user data",".netrc",".npmrc",".pypirc"}
 SECRET_NAME=re.compile(r"password|passwd|secret|credential|api[-_ ]?key|private[-_ ]?key|^token(s)?$",re.I)
@@ -36,13 +36,34 @@ class AccountTools(Tools):
         return p
     def act(self,action):
         name=action.get("action")
+        if self.stopped():return "已停止"
+        if self.access_guard and not self.access_guard(action):return "用户拒绝授权，未执行操作"
+        if name=="web_search":
+            from public_search import authorized_search
+            if not self.access_guard:return "Search requires an active scope"
+            return authorized_search(self,action.get("query"))
+        if name=="search_files":
+            from core import resolve
+            try:
+                p=resolve(self.root,action.get("path"),True)
+                if p.is_file() and p.stat().st_size<=MAX_FILE and SECRET_VALUE.search(p.read_text(encoding="utf-8-sig")):
+                    return "访问拒绝：Likely credentials"
+                return super().act(action)
+            except (ValueError,OSError) as exc:return "访问拒绝："+str(exc)
         if name=="run_command":
+            from workspace_reads import classify
+            if self.command_denied:return "用户拒绝执行，本任务不再运行命令"
             cmd=str(action.get("command",""))
-            if self.endpoint and not self.endpoint.local and cmd.strip().casefold()!="get-location":
+            read=classify(cmd,self.root)
+            if self.endpoint and not self.endpoint.local and not read:
                 if not self.approve("全机访问 · 命令结果发送授权",cmd+"\n命令可能访问工作区之外；本次命令输出可能发送到 "+self.endpoint.base+"。"):
+                    self.command_denied=True
                     return "未授权发送命令输出；本次命令未执行。"
             if self.stopped():return "已停止"
-            result=super().act(action)
+            if read:
+                from workspace_reads import execute
+                result="EXIT 0\n"+execute(self,read)
+            else:result=super().act(action)
             if SECRET_VALUE.search(str(result)):return "命令结果可能包含凭据，已阻止发送。"
             return result
         try:

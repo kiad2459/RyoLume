@@ -93,3 +93,19 @@ body.is-running #rsState{color:var(--accent);font-weight:620}
 .log-group .log-kind{background:transparent;color:var(--muted);font-weight:500;padding-inline:0}
 .log-peek{opacity:.7}
 .activity{opacity:.68;font-size:.75rem}
+/* A decision occupies the editor, leaving the conversation and Stop available. */
+#composer.reviewing{border-color:var(--accent)}
+#composer.reviewing :is(#input,#attachmentList),#composer.reviewing .composer-tools>*:not(#stop){display:none!important}
+#composer.reviewing .composer-tools{display:contents}
+#composer.reviewing #stop{position:absolute;bottom:10px;left:14px}
+#composer.reviewing{position:relative}
+#approval{padding:2px 2px 0;min-width:0}
+.reviewHeading,.reviewActions{display:flex;align-items:center;gap:8px}
+.reviewHeading{justify-content:space-between;font-size:.9rem}
+.reviewHeading strong{overflow-wrap:anywhere}
+.reviewHeading small{color:var(--accent);background:var(--accent-soft);border-radius:18px;padding:3px 10px;white-space:nowrap}
+#approval #approvalText{margin:9px 0;min-height:54px;max-height:clamp(72px,21vh,240px);padding:10px;white-space:pre-wrap;unicode-bidi:plaintext;overflow:auto}
+.reviewActions{flex-wrap:wrap;justify-content:flex-end;padding-left:74px;min-height:38px}
+.reviewActions button{min-height:34px;font-size:.82rem;padding:5px 12px}
+#acceptTask{color:var(--accent);border-color:var(--accent)}
+@container(max-width:530px){.reviewActions{gap:4px}.reviewActions button{font-size:.75rem;padding-inline:7px}}

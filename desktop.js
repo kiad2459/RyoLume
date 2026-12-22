@@ -4,7 +4,7 @@ const permissionLabels={
  '严格确认':['逐项审批','Ask for approval','每次写入文件和执行命令都要确认。','Confirm every file write and command.'],
  '受信任工作区':['工作区编辑','Workspace editing','自动编辑授权工作区内允许的文件，命令仍需审批。','Edit allowed workspace files automatically. Confirm every command.'],
  '低打扰':['受信任执行','Trusted execution','自动编辑授权工作区，仅白名单低风险命令免批。','Edit authorized workspace files automatically. Only allowlisted low-risk commands skip approval.'],
- '全机访问':['全机访问','Full computer access','本窗口主动选择；当前账户可访问的本地路径。当前工作区普通编辑一次授权，外部资料发送、外部修改和非白名单命令仍须确认。','Opt in for this window. Access account-readable local paths; ordinary workspace edits are granted once; external transfer, outside edits and non-allowlisted commands still require review.']
+ '全机访问':['全机访问','Full computer access','本窗口主动选择；当前账户可访问的本地路径。工作区自动编辑，支持跨目录读取和公开搜索。外部修改、外传及其他命令在输入框确认。','Opt in for this window. Access account-readable local paths; ordinary workspace edits are granted once; external transfer, outside edits and non-allowlisted commands still require review.']
 };
 const tr=(zh,en)=>resolveLocale()==='en'?en:zh;
 for(const [k,[zh,en,d,e]] of Object.entries(permissionLabels)){
@@ -194,13 +194,13 @@ function extensionsPage(){
   buttons.append(action(tr('测试连接','Test connection'),async()=>{
    const review=await manage('review',{id});if(!review)return;
    const warning=srv.command?tr('将以当前用户权限运行此程序，没有系统沙箱。仅信任已核实的程序。','Runs with your OS privileges without a sandbox. Trust only verified programs.'):tr('将连接该 URL 并发送为此服务保存的凭据（如有）。','Connect to this URL with its stored credentials, if any.');
-   if(await askConfirm(tr('授权连接','Authorize connection'),warning+'\n\n'+JSON.stringify(review.review,null,2)+'\n\n'+tr('仅协商协议与发现工具。测试会重置启用状态。','Negotiate and discover tools only. Testing resets enablement.'),tr('授权测试','Allow test'))){
+   if(await reviewExtension(tr('授权连接','Authorize connection'),warning+'\n\n'+JSON.stringify(review.review,null,2)+'\n\n'+tr('仅协商协议与发现工具。测试会重置启用状态。','Negotiate and discover tools only. Testing resets enablement.'),tr('授权测试','Allow test'))){
     panel.prepend(mk('p',null,tr('连接中…','Connecting…')));await manage('test',{id,nonce:review.nonce});
     if(panel.isConnected){panel.firstChild.remove();const err=ext.querySelector('.notice');await manage('list');if(err)ext.prepend(err)}
    }
   },'secondary'));
   if(srv.tools?.length)buttons.append(action(srv.enabled?tr('禁用','Disable'):tr('启用','Enable'),async()=>{
-   if(srv.enabled||await askConfirm(tr('启用外部工具','Enable external tools'),srv.name+'\n'+tr('此窗口内所有非只读任务可向所选模型发送工具名称、描述和参数结构。每次调用前单独审批，结果会返回该模型。','All non-read-only tasks in this window share tool names, descriptions and schemas with the selected model. Each call requires approval and its result goes to that model.'),tr('启用','Enable')))manage(srv.enabled?'disable':'enable',{id})
+   if(srv.enabled||await reviewExtension(tr('启用外部工具','Enable external tools'),srv.name+'\n'+tr('此窗口内所有非只读任务可向所选模型发送工具名称、描述和参数结构。每次调用前单独审批，结果会返回该模型。','All non-read-only tasks in this window share tool names, descriptions and schemas with the selected model. Each call requires approval and its result goes to that model.'),tr('启用','Enable')))manage(srv.enabled?'disable':'enable',{id})
   },'primary'));
   buttons.append(action(tr('编辑','Edit'),()=>serverForm(srv)),action(tr('移除','Remove'),async()=>{
    if(await askConfirm(tr('移除服务器及其凭据','Remove server and credentials'),srv.name,tr('移除','Remove')))manage('remove',{id})

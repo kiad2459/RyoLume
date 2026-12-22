@@ -122,11 +122,20 @@ class Tools:
         self.read_cache=read_cache
         self.evidence=None
         self.archive=None
+        self.command_guard=None
+        self.command_denied=False
+        self.access_guard=None
     def act(self,action):
         name=action["action"]
         if self.stopped(): return "已停止"
         blocked=self.permission.blocked_reason(action)
         if blocked:return blocked
+        if self.access_guard and not self.access_guard(action):return "用户拒绝授权，未执行操作"
+        if name=="search_files":
+            from local_work import inspect_files
+            from workspace_reads import checked
+            checked(self.root,action["path"])
+            return inspect_files(self.root,"find",[action["path"]],action["query"])
         if name=="list_files":
             base=resolve(self.root,action["path"],True)
             if not base.is_dir(): raise ValueError("不是目录")
@@ -191,12 +200,22 @@ class Tools:
             if self.read_cache:self.read_cache.invalidate(p.relative_to(self.root).as_posix())
             return "已写入 "+action["path"]
         if name=="run_command":
-            cmd=action["command"].strip()
-            if not cmd or len(cmd)>8000: raise ValueError("命令为空或过长")
-            if self.permission.needs_approval(action):
-                if not self.approve("执行 PowerShell 命令","工作目录："+str(self.root)+"\n\n"+cmd+"\n\n注意：命令拥有当前 Windows 用户权限，工作目录不是操作系统沙箱。"): return "用户拒绝执行；不要绕过"
-            else:
-                self.log("低打扰模式：已自动批准只读命令 "+cmd)
+            from workspace_reads import classify,execute,repeatable
+            from permission_policy import LOW,FULL
+            cmd=action["command"].strip(" \t")
+            if not cmd.strip() or len(cmd)>8000:raise ValueError("命令为空或过长")
+            if self.command_denied:return "用户已拒绝，本任务不再运行命令"
+            read=classify(cmd,self.root) if self.permission.mode in (LOW,FULL) else None
+            if read:
+                self.log("工作区只读查询 · "+read.verb)
+                if self.stopped():return "已停止"
+                return "EXIT 0\n"+execute(self,read)
+            detail="工作目录："+str(self.root)+"\n\n"+cmd+"\n\n命令拥有当前 Windows 用户权限，工作目录不是操作系统沙箱。"
+            allowed=(self.command_guard(cmd,detail,repeatable(cmd)) if self.command_guard
+                     else self.approve("执行 PowerShell 命令",detail))
+            if not allowed:
+                self.command_denied=True
+                return "用户拒绝执行；不要绕过"
             if self.stopped(): return "已停止"
             return self.run(cmd)
         raise ValueError("未知操作")
@@ -208,7 +227,7 @@ class Tools:
         env={k:v for k,v in os.environ.items() if not any(t in k.upper() for t in ("API_KEY","TOKEN","SECRET","PASSWORD"))}
         try:
             with tempfile.TemporaryFile() as out:
-                proc=subprocess.Popen(["powershell.exe","-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",encoded],
+                proc=subprocess.Popen([str(Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"),"-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",encoded],
                     cwd=self.root,stdout=out,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,env=env,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
                 start=time.monotonic()
                 interrupted=False
