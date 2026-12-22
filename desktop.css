@@ -1,0 +1,76 @@
+/* V0.2.1 desktop controls */
+.glyph,.window-actions .glyph,.sidebar-toggle .glyph{display:inline-block;width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex:none;pointer-events:none}
+.window-actions button{width:46px;height:44px}
+.window-actions .glyph{width:20px;height:20px}
+.window-actions #winClose:hover,.window-actions #winClose:focus-visible{background:var(--danger-soft);color:var(--danger)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;background:var(--accent-soft);color:var(--accent)}
+.title-icon-btn{height:36px;width:36px}
+#settingsBtn,#extensions,#settingsBack,.new-chat,#addProvider,.terminalRow{display:flex;align-items:center;gap:8px}
+#extensions{font-size:.9rem;padding:9px 7px}
+#settingsBtn,.menu-trigger,.side-label,.history-head,.history-item,.settingRow p,.field>span,.mode-card p,.chat-topbar button{font-size:clamp(13px,.86rem,16px)}
+#input,.message .bubble{font-size:1rem}
+.log-group summary::before,.log-group[open] summary::before{content:"";height:6px;width:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(-45deg)}
+.log-group[open] summary::before{transform:rotate(45deg)}
+.composer-wrap{container-type:inline-size}
+.composer-tools{gap:6px}
+.composer-tools .chip,.composer-tools #modelChip,.pick{display:flex;gap:6px;align-items:center;min-width:0;max-width:100%;padding:7px 9px;border-radius:10px;font-size:clamp(13px,.85rem,16px);color:var(--ink);line-height:1.45;border:1px solid var(--border);background:var(--paper)}
+.composer-tools .chip,.composer-tools #modelChip,.composer-tools .pick{background:transparent;border-color:transparent;padding:6px;color:var(--muted);height:36px}
+.composer-tools #modelChip{max-width:36%;flex:0 1 auto;font-weight:500}
+.composer-tools #workspaceBtn{max-width:23%}
+.composer-tools #modePick{max-width:32%}
+#modelChip:hover,.pick:hover,.pick[aria-expanded=true],.composer-tools button[aria-expanded=true],#manual[aria-pressed=true]{color:var(--accent);background:var(--accent-soft)}
+.pick>span,.choiceText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick>span{flex:1;text-align:left}
+.pick .glyph:last-child,.composer-tools .glyph:last-child:not(:only-child){width:14px}
+.settingRow .pick{width:205px;flex-shrink:0}
+.terminalRow{justify-content:center;min-height:31px;margin:4px auto 0;color:var(--accent);font-size:13px}
+#manual{padding:5px 12px}
+body.terminal #composer{border-color:var(--accent);background:var(--log-bg)}
+body.terminal #input{font-family:Consolas,monospace}
+.runtime-status{justify-content:center;padding-top:1px;gap:14px;flex-wrap:nowrap;font-size:13px}
+.rs-item .glyph{width:14px;height:14px}
+.rs-item span:last-child{max-width:112px}
+.rs-label{opacity:1}
+.rs-details{margin:0;font-size:13px}
+.composer-foot{display:none}
+@container(max-width:800px){.runtime-status{gap:9px}}
+@container(max-width:625px){.composer-tools{gap:1px}.composer-tools .pick,.composer-tools #modelChip,.composer-tools .chip{padding:4px;gap:3px;font-size:13px}.composer-tools .glyph:first-child:not(:only-child){display:none}.composer-tools #modelChip{max-width:31%}.composer-tools #workspaceBtn{max-width:22%}}
+@media(max-width:850px){.menu-trigger{padding:4px 5px}.window-actions button{width:39px}.titlebar-caption{display:none}.sidebar-foot{flex-wrap:wrap}}
+#choice{position:fixed;inset:auto;margin:0;overflow:auto;padding:5px;border:1px solid var(--border);border-radius:15px;background:var(--card);box-shadow:var(--shadow-strong);color:var(--ink);overscroll-behavior:contain}
+#choice button{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:10px 12px;font-size:14px;border-radius:10px;white-space:normal;overflow-wrap:anywhere}
+#choice button>span{flex:1;min-width:0}
+#choice button[aria-selected=true]{color:var(--accent);font-weight:600;background:var(--accent-soft)}
+#choice button:hover,#choice button:focus{background:var(--log-bg);outline:1px solid var(--accent);outline-offset:-1px}
+#choice small,#extPanel small{display:block;font-size:13px;font-weight:400;line-height:1.5;color:var(--muted);margin-top:3px}
+#extPanel{width:min(860px,94vw);height:min(720px,92vh);background:var(--paper);color:var(--ink);padding:24px;overflow:auto;border-radius:20px}
+#extPanel header,#extPanel nav,#extPanel .actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#extPanel header{justify-content:space-between}
+#extPanel nav{padding:8px 0 18px;font-size:14px;color:var(--muted)}
+#extPanel nav b{color:var(--accent);background:var(--accent-soft);padding:6px 14px;border-radius:10px}
+#extPanel section{background:var(--card);border:1px solid var(--border);border-radius:15px;padding:16px;margin:14px 0;overflow-wrap:anywhere}
+#extPanel section h3{margin:0 0 6px}
+#extPanel .actions{margin-top:14px}
+#extPanel details{font-size:14px;margin-top:10px;background:var(--log-bg);border-radius:10px;padding:10px}
+#extPanel summary{cursor:pointer}
+#extPanel pre{white-space:pre-wrap;font-size:13px}
+#extPanel label{display:grid;gap:6px;font-size:14px;margin-bottom:12px}
+#extPanel input,#extPanel textarea{width:100%;color:var(--ink);background:var(--paper);padding:9px;border:1px solid var(--border);border-radius:9px}
+#extPanel .badge{float:right;font-size:13px;color:var(--accent);background:var(--accent-soft);padding:4px 10px;border-radius:12px}
+#extPanel h2{margin:0}
+#extPanel .notice{font-size:14px;color:var(--danger)}
+
+#toast{bottom:auto;top:58px}
+#choice{box-shadow:0 8px 28px #20193420}
+#extPanel [hidden]{display:none!important}
+
+/* RyoLume: the same handwritten vector lockup as startup. */
+.brand svg{width:min(174px,100%);height:53px;color:var(--accent);flex:none;shape-rendering:geometricPrecision}.brand{padding-top:2px;padding-bottom:10px}
+
+.full-warning{color:#a97400!important;font-size:17px;font-weight:700;flex:none}.full-warning[hidden]{display:none!important}html[data-theme="dark"] .full-warning{color:#f3ca64!important}
+
+/* Permission labels are safety information, never ellipsize them to make room for the warning. */
+.composer-tools #modePick{max-width:none;flex:0 0 auto;min-width:max-content;white-space:nowrap}
+#modePick>.pick-label{flex:0 0 auto;min-width:max-content;overflow:visible;text-overflow:clip;white-space:nowrap}
+#modePick>.full-warning{flex:0 0 16px;width:16px;min-width:16px;max-width:16px;text-align:center;overflow:visible;line-height:1;order:2}
+#modePick>.glyph:last-child{order:3}
+@container(max-width:625px){.composer-tools #modePick{gap:3px}.composer-tools #modePick>.full-warning{flex-basis:14px;width:14px;min-width:14px;max-width:14px;font-size:15px}}

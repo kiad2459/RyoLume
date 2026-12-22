@@ -1,0 +1,897 @@
+"""Plume V0.2 local-only desktop bridge and application service.
+
+The HTML UI can call only explicit, validated operations. API keys live in the
+Windows Credential Manager (or process memory); the settings snapshot exposed to
+the WebView contains no secret fields.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from pathlib import Path
+import base64
+import json
+import os
+import platform
+import queue
+import re
+import secrets as _secrets
+import sys
+import threading
+import time
+import uuid
+
+import webview
+from mcp_hub import Hub
+from context_pack import Context
+from local_memory import Memory
+from local_work import inspect_files,archive
+from credential_store import WindowsCredentialStore, InMemoryCredentialStore
+from config_store import (APP_VERSION, PROVIDER_KINDS, PROVIDER_TEMPLATES,
+                          ConfigError, ConfigStore, normalize_config,
+                          normalize_provider)
+from core import Endpoint, Tools, ScopedFileCache
+from credential_store import CredentialError, CredentialManager
+from history_store import ConversationStore, utc_now
+from permission_policy import MODES, PLAN, FULL, PermissionPolicy, SessionConsent
+from agent_engine import agent_run
+from rate_limit import AgentCancelled
+from audit_log import AuditLog
+from version_info import BUILD_ID, BUILD_DATE, LICENSE_STATUS, PROJECT_HOMEPAGE, ISSUE_TRACKER, UPDATE_CHANNEL, CONTRIBUTORS
+from task_metrics import TaskBudget, TaskMetrics, TaskMetricsStore, BudgetExceeded
+from loop_guard import LoopDetected
+
+ROOT=Path(__file__).resolve().parent
+BRAND=ROOT/"assets"/"branding"/"ryolume"
+_ID_RE=re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+
+def default_data_dir():
+    override=os.environ.get("PLUME_DATA_DIR")
+    if override:return Path(override).expanduser().resolve()
+    base=os.environ.get("LOCALAPPDATA") or str(Path.home()/"AppData"/"Local")
+    return (Path(base)/"Plume").resolve()
+
+def _norm_path(value):
+    try:return os.path.normcase(os.path.abspath(str(value)))
+    except (OSError,ValueError):return str(value)
+
+def _provider_by_id(config,pid):
+    return next((p for p in config.get("providers",[]) if p.get("id")==pid),None)
+
+class Bridge:
+    def __init__(self,data_dir=None,credential_backend=None,credential_manager=None):
+        self.data_dir=Path(data_dir).expanduser().resolve() if data_dir else default_data_dir()
+        self.data_dir.mkdir(parents=True,exist_ok=True)
+        self._config_store=ConfigStore(self.data_dir/"settings.json")
+        self._config=self._config_store.load()
+        self._history=ConversationStore(self.data_dir/"conversations")
+        self._audit=AuditLog(self.data_dir/"audit")
+        self._metrics_store=TaskMetricsStore(self.data_dir/"tasks")
+        if credential_manager is not None:self.creds=credential_manager
+        elif credential_backend is not None:self.creds=CredentialManager(credential_backend)
+        else:self.creds=CredentialManager()
+        self._events=queue.Queue();self._lock=threading.RLock();self._stop=threading.Event()
+        self._running=False;self._approval=None;self._consent=SessionConsent(self.data_dir/'remote_grants.json')
+        self._window=None;self._maximized=False
+        self._current_key="";self._running_task_id=None;self._running_conversation=None
+        self._task_seq=0
+        self._memory=Memory(self.data_dir/"memory.sqlite3")
+        from extension_store import Extensions
+        self._extensions=Extensions(self.data_dir/"extensions.json")
+        self._context=Context()
+        self._logs=self.data_dir/"command_logs"
+        self._active_budget=None
+        backend = WindowsCredentialStore("Plume/memory-preview-mcp/" if "--memory-profile" in sys.argv else "Plume/mcp/") if isinstance(self.creds.backend,WindowsCredentialStore) else InMemoryCredentialStore()
+        self._hub=Hub(self.data_dir,CredentialManager(backend))
+        self._connecting=False
+        self._probe=None
+
+    @staticmethod
+    def _scope(workspace,pid,url,model,mode):
+        return json.dumps([_norm_path(str(workspace)),pid,url,model,mode],ensure_ascii=False)
+
+    def memory_manage(self,op,data):
+        with self._lock:
+            if self._running:return {"error":"Task in progress"}
+            try:
+                cid=data.get("cid","")
+                if not _ID_RE.fullmatch(cid):raise ValueError("Invalid conversation")
+                ws=_norm_path(str(Path(data["workspace"]).resolve(strict=True)))
+                if ws not in self._config["workspaces"]:raise ValueError("Invalid workspace")
+                try:
+                    if _norm_path(self._history.load(cid)["workspace"])!=ws:raise ValueError("Scope mismatch")
+                except FileNotFoundError:pass
+                if op in ("disable_all","erase_all"):
+                    self._memory.clear(op=="erase_all")
+                    self._context=Context()
+                    return {"ok":True}
+                if op=="logs":
+                    return {"files":sorted(x.name for x in (self._logs/cid).glob("*.txt"))}
+                if op=="log":
+                    name=data["name"]
+                    if not re.fullmatch(r"t-[0-9]+-[0-9a-f]+-[0-9]+\.txt",name):raise ValueError("Invalid log")
+                    return {"text":(self._logs/cid/name).read_text(encoding="utf8")}
+                if op=="inspect":
+                    return {"text":inspect_files(ws,data["operation"],data["paths"],data["query"])}
+                pid=data.get("provider_id") or self._config["selected_provider"]
+                p=_provider_by_id(self._config,pid)
+                if not p or not p["selected_model"]:raise ValueError("请先选择模型 / Select a model first")
+                mode=PermissionPolicy(data.get("mode",self._config["permissions"]["default_mode"])).mode
+                scope=self._scope(ws,pid,p["base_url"],p["selected_model"],mode)
+                if op=="save":
+                    key=self.creds.get(pid,p["credential_mode"]) if p["credential_mode"]!="none" else ""
+                    if key and any(key in data.get(k,"") for k in ("body","tags","source")):
+                        raise ValueError("Credential rejected")
+                if op=="save" and data.get("kind")=="session":self._history.ensure(cid,ws)
+                result=self._memory.manage(op,scope,cid,data)
+                result["efforts"]=self._capabilities(p)["reasoning"]["values"]
+                return result
+            except (OSError,KeyError,TypeError,ValueError,SyntaxError,CredentialError) as exc:return {"error":str(exc)}
+
+    def select_extension_file(self,kind):
+        if self._running or kind not in ("skill","plugin") or not self._window:return {"error":"Not available"}
+        try:
+            import webview
+            result=self._window.create_file_dialog(webview.FileDialog.OPEN,allow_multiple=False)
+            if not result:return {"cancelled":True}
+            file=Path(result[0])
+            if kind=="skill" and file.name.casefold()!="skill.md":return {"error":"Select SKILL.md"}
+            if kind=="plugin" and file.suffix.casefold()!=".json":return {"error":"Select plugin JSON"}
+            if file.stat().st_size>96_000:return {"error":"File too large"}
+            return {"text":file.read_text(encoding="utf-8-sig")}
+        except (OSError,UnicodeError,ValueError,AttributeError) as exc:return {"error":str(exc)}
+
+    def extension_manage(self,op,data):
+        with self._lock:
+            if self._running:return {"error":"Task in progress"}
+            try:return self._extensions.manage(op,data)
+            except (ValueError,TypeError,KeyError,OSError) as exc:return {"error":str(exc)}
+
+    def mcp_manage(self,op,data,token=""):
+        with self._lock:
+            if self._running or self._connecting:
+                return {"error":"Busy"}
+            self._connecting=True
+        try:
+            return self._hub.manage(op,data,token)
+        except (ValueError,KeyError,OSError,CredentialError,TypeError) as exc:
+            return {"error":str(exc)}
+        finally:
+            with self._lock:self._connecting=False
+
+
+    # ---------- state and preferences ----------
+    def initial(self):
+        cfg=deepcopy(self._config)
+        return {
+            "app_version":APP_VERSION,"config":cfg,
+            "credential_status":self._credential_statuses(),
+            "provider_kinds":PROVIDER_KINDS,"provider_templates":deepcopy(PROVIDER_TEMPLATES),
+            "permission_modes":list(MODES),
+            "workspace":cfg.get("last_workspace",""),
+            "data_dir":str(self.data_dir),
+            "load_warning":self._config_store.load_warning or "",
+        }
+
+    def _credential_statuses(self):
+        out={}
+        for p in self._config.get("providers",[]):
+            out[p["id"]]=self.creds.status(p["id"],p["credential_mode"])
+        return out
+
+    def _save_config(self,cfg):
+        clean=self._config_store.save(cfg)
+        self._config=clean
+        return clean
+
+    def save_preferences(self,payload):
+        if self._running:return {"error":"Task in progress"}
+        if not isinstance(payload,dict):return {"error":"无效偏好设置"}
+        try:
+            with self._lock:
+                cfg=deepcopy(self._config)
+                general=payload.get("general")
+                if isinstance(general,dict):
+                    if "startup" in general:cfg["general"]["startup"]=general["startup"]
+                    if "language" in general:cfg["general"]["language"]=general["language"]
+                    for k in ("personality","custom_style"):
+                        if k in general:cfg["general"][k]=general[k]
+                    if "max_tool_calls" in general:cfg["general"]["max_tool_calls"]=general["max_tool_calls"]
+                appearance=payload.get("appearance")
+                if isinstance(appearance,dict):
+                    if "theme" in appearance:cfg["appearance"]["theme"]=appearance["theme"]
+                    if "font_size" in appearance:cfg["appearance"]["font_size"]=appearance["font_size"]
+                    if "density" in appearance:cfg["appearance"]["density"]=appearance["density"]
+                    if "sidebar_visible" in appearance:cfg["appearance"]["sidebar_visible"]=appearance["sidebar_visible"]
+                permissions=payload.get("permissions")
+                if isinstance(permissions,dict) and "default_mode" in permissions:
+                    cfg["permissions"]["default_mode"]=permissions["default_mode"]
+                budgets=payload.get("budgets")
+                if isinstance(budgets,dict):
+                    for k in ("max_model_requests","max_total_tokens","max_seconds"):
+                        if k in budgets:cfg["budgets"][k]=budgets[k]
+                saved=self._save_config(cfg)
+            return {"ok":True,"config":deepcopy(saved)}
+        except Exception as exc:return {"error":str(exc)}
+
+    def reset_settings(self):
+        if self._running:return {"error":"Task in progress"}
+        try:
+            with self._lock:
+                for p in self._config.get("providers",[]):
+                    try:self.creds.delete(p["id"])
+                    except Exception:pass
+                self._consent.clear()
+                cfg=self._config_store.reset()
+                self._config=cfg
+            return {"ok":True,**self.initial()}
+        except Exception as exc:return {"error":str(exc)}
+
+    # ---------- providers and credentials ----------
+    def probe_provider(self,payload,secret=""):
+        """No config or credential writes. Keep discovery in this window until Save."""
+        if self._running:return {"error":"Task in progress"}
+        self._probe=None
+        key=secret.strip()
+        try:
+            draft=normalize_provider({**payload,"id":payload.get("id") or "probe-new"})
+            old=_provider_by_id(self._config,payload.get("id"))
+            if not key and old and old["base_url"]==draft["base_url"] and draft["credential_mode"]!="none":
+                key=self.creds.get(old["id"],old["credential_mode"])
+            if draft["credential_mode"]=="none" and key:return {"error":"Remove key or enable authentication"}
+            if not key and draft["credential_mode"]!="none":return {"error":"API Key required"}
+            rows=Endpoint.discover_models(draft["base_url"],key)
+            if not rows:return {"error":"No models returned"}
+            ticket=_secrets.token_hex(16)
+            import hashlib
+            self._probe=(ticket,draft["base_url"],draft["kind"],hashlib.sha256(key.encode()).digest(),rows)
+            return {"ticket":ticket,"models":[r["id"] for r in rows]}
+        except Exception as exc:return {"error":self._clean(str(exc),key)}
+
+    def save_provider(self,payload,secret=None):
+        if self._running:return {"error":"Task in progress"}
+        if not isinstance(payload,dict):return {"error":"无效供应商配置"}
+        try:
+            with self._lock:
+                pid=str(payload.get("id") or "").strip()
+                old=None
+                if pid:
+                    old=next((p for p in self._config["providers"] if p["id"]==pid),None)
+                if old is None:
+                    kind=payload.get("kind","custom")
+                    if kind not in PROVIDER_TEMPLATES:raise ConfigError("未知供应商类型")
+                    candidate=deepcopy(PROVIDER_TEMPLATES[kind])
+                    candidate["id"]=pid or ("p-"+_secrets.token_hex(6))
+                    candidate.update({"id":candidate["id"],"kind":kind})
+                    for k in ("name","base_url","credential_mode","selected_model","reasoning_effort","max_output_tokens","request_timeout","rate_limit_retries","rate_limit_max_wait"):
+                        if k in payload:candidate[k]=payload[k]
+                    candidate["models"]=[];candidate["model_metadata"]={}
+                else:
+                    candidate=deepcopy(old)
+                    candidate.update({"id":old["id"]})
+                    for k in ("name","kind","base_url","credential_mode","selected_model","reasoning_effort","max_output_tokens","request_timeout","rate_limit_retries","rate_limit_max_wait"):
+                        if k in payload:candidate[k]=payload[k]
+                    if candidate.get("kind")!=old.get("kind") or candidate.get("base_url")!=old.get("base_url"):
+                        candidate["models"]=[];candidate["model_metadata"]={}
+                        # A manually entered model is still allowed; stale autocomplete is not.
+                normalized=normalize_provider(candidate,old)
+                new_mode=normalized["credential_mode"];old_mode=old["credential_mode"] if old else None
+                pid=normalized["id"]
+                supplied=secret.strip() if isinstance(secret,str) and secret.strip() else None
+                if old and old["base_url"]!=normalized["base_url"] and new_mode!="none" and not supplied:
+                    raise CredentialError("New URL requires a new API Key")
+                if payload.get("ticket"):
+                    import hashlib
+                    key=supplied or (self.creds.get(pid,old_mode) if old and new_mode!="none" else "")
+                    if not self._probe or self._probe[:4]!=(payload["ticket"],normalized["base_url"],normalized["kind"],hashlib.sha256(key.encode()).digest()):
+                        return {"error":"Test connection again"}
+                    rows=self._probe[-1]
+                    normalized["models"]=[r["id"] for r in rows]
+                    normalized["model_metadata"]={r["id"]:r.get("metadata",{}) for r in rows}
+                    if normalized["selected_model"] not in normalized["models"]:return {"error":"Select a discovered model"}
+                elif payload.get("wizard") and not payload.get("manual"):
+                    if not old or any(old[k]!=normalized[k] for k in ("selected_model","base_url","kind")) or supplied:
+                        return {"error":"Test connection or select manual setup"}
+                if supplied:
+                    if new_mode=="none":raise CredentialError("“不使用 API Key”模式不应提交密钥")
+                    self.creds.put(pid,new_mode,supplied)
+                elif new_mode=="none":
+                    self.creds.delete(pid)
+                elif old is not None and old_mode!=new_mode and old_mode!="none":
+                    existing=self.creds.get(pid,old_mode)
+                    if existing:self.creds.put(pid,new_mode,existing)
+                new_cfg=deepcopy(self._config)
+                if old is None:new_cfg["providers"].append(normalized)
+                else:new_cfg["providers"]=[normalized if p["id"]==pid else p for p in new_cfg["providers"]]
+                if normalized["selected_model"] and _provider_by_id(new_cfg,new_cfg.get("selected_provider")) is None:
+                    new_cfg["selected_provider"]=normalized["id"]
+                if old and (supplied or old["base_url"]!=normalized["base_url"] or old_mode!=new_mode):self._consent.revoke_endpoint(old["base_url"])
+                self._save_config(new_cfg)
+            return {"ok":True,"provider":deepcopy(normalized),"config":deepcopy(self._config),"credential_status":self._credential_statuses()}
+        except Exception as exc:return {"error":str(exc)}
+
+    def delete_provider(self,pid):
+        if self._running:return {"error":"Task in progress"}
+        try:
+            with self._lock:
+                if _provider_by_id(self._config,pid) is None:return {"error":"供应商不存在"}
+                self._consent.revoke_endpoint(_provider_by_id(self._config,pid)["base_url"])
+                self.creds.delete(pid)
+                cfg=deepcopy(self._config)
+                cfg["providers"]=[p for p in cfg["providers"] if p["id"]!=pid]
+                if cfg.get("selected_provider")==pid:cfg["selected_provider"]=""
+                self._save_config(cfg)
+            return {"ok":True,"config":deepcopy(self._config),"credential_status":self._credential_statuses()}
+        except Exception as exc:return {"error":str(exc)}
+
+    def select_provider(self,pid,model=None):
+        if self._running:return {"error":"Task in progress"}
+        try:
+            with self._lock:
+                p=_provider_by_id(self._config,pid)
+                if p is None:return {"error":"供应商不存在"}
+                cfg=deepcopy(self._config);cfg["selected_provider"]=pid
+                if isinstance(model,str) and model.strip():p=_provider_by_id(cfg,pid);p["selected_model"]=model.strip()[:240]
+                self._save_config(cfg)
+            return {"ok":True,"config":deepcopy(self._config)}
+        except Exception as exc:return {"error":str(exc)}
+
+    def _capabilities(self,p,model=None):
+        from model_capabilities import capabilities_for
+        chosen=model if isinstance(model,str) and model else p.get("selected_model","")
+        return capabilities_for(p.get("kind"),chosen,p.get("model_metadata",{}).get(chosen,{}),p.get("base_url",""))
+
+    def provider_capabilities(self,pid,model=None):
+        p=_provider_by_id(self._config,pid)
+        if p is None:return {"error":"供应商不存在"}
+        return {"capabilities":self._capabilities(p,model)}
+
+    def preview_capabilities(self,payload):
+        from model_capabilities import capabilities_for
+        if not isinstance(payload,dict):return {"error":"无效模型信息"}
+        kind=payload.get("kind") if payload.get("kind") in PROVIDER_KINDS else "openai_compatible"
+        model=str(payload.get("model") or "")[:240]
+        base=str(payload.get("base_url") or "")[:500]
+        meta=payload.get("metadata") if isinstance(payload.get("metadata"),dict) else {}
+        return {"capabilities":capabilities_for(kind,model,meta,base)}
+
+    def discover_models(self,pid):
+        if self._running:return {"error":"Task in progress"}
+        p=_provider_by_id(self._config,pid)
+        if p is None:return {"error":"供应商不存在"}
+        p=deepcopy(p);key=""
+        try:
+            key=self.creds.get(p["id"],p["credential_mode"])
+            started=time.perf_counter()
+            rows=Endpoint.discover_models(p["base_url"],key)
+            elapsed=round((time.perf_counter()-started)*1000)
+            with self._lock:
+                current=_provider_by_id(self._config,pid)
+                if current is None:return {"error":"供应商已被移除"}
+                ids=[x["id"] for x in rows]
+                current["models"]=ids
+                current["model_metadata"]={x["id"]:x.get("metadata",{}) for x in rows}
+                if not current.get("selected_model") and ids:
+                    current["selected_model"]="deepseek-flash" if "deepseek-flash" in ids else ids[0]
+                self._save_config(self._config)
+                saved=deepcopy(current)
+            for x in rows:x["capabilities"]=self._capabilities(saved,x["id"])
+            return {"ok":True,"provider":saved,"models":rows,"model_ids":ids,
+                    "count":len(ids),"latency_ms":elapsed,"credential_status":self._credential_statuses()}
+        except Exception as exc:return {"error":self._clean(str(exc),key),"provider":p}
+
+    def test_provider(self,pid):
+        res=self.discover_models(pid)
+        if res.get("ok"):res["message"]="连接成功："+str(res["count"])+" 个模型 · "+str(res["latency_ms"])+" ms"
+        return res
+
+    def forget_secret(self,pid):
+        if self._running:return {"error":"Task in progress"}
+        try:self.creds.delete(pid)
+        except Exception as exc:return {"error":str(exc)}
+        return {"ok":True,"credential_status":self._credential_statuses()}
+
+    def model_list(self,base,key):
+        try:return {"models":Endpoint.list_models(str(base).strip(),str(key).strip())}
+        except Exception as e:return {"error":self._clean(str(e),key)}
+
+    # ---------- workspaces, histories, grants, audit ----------
+    def add_workspace(self,path):
+        if self._running:return {"error":"Task in progress"}
+        try:
+            p=Path(str(path)).expanduser().resolve(strict=True)
+            if not p.is_dir():raise ValueError("请选择有效的工作区目录")
+            norm=_norm_path(str(p))
+            with self._lock:
+                cfg=deepcopy(self._config)
+                if norm not in cfg["workspaces"]:
+                    if len(cfg["workspaces"])>=30:raise ValueError("最多保存 30 个工作区")
+                    cfg["workspaces"].append(norm)
+                cfg["last_workspace"]=norm
+                self._save_config(cfg)
+            return {"ok":True,"config":deepcopy(self._config),"workspace":norm}
+        except Exception as exc:return {"error":str(exc)}
+
+    def choose_folder(self):
+        try:
+            result=self._window.create_file_dialog(webview.FileDialog.FOLDER)
+            return {"path":str(result[0])} if result else {}
+        except AttributeError:
+            result=self._window.create_file_dialog(webview.FOLDER_DIALOG)
+            return {"path":str(result[0])} if result else {}
+        except Exception as exc:return {"error":str(exc)}
+
+    def remove_workspace(self,path):
+        if self._running:return {"error":"Task in progress"}
+        norm=_norm_path(path)
+        with self._lock:
+            cfg=deepcopy(self._config)
+            cfg["workspaces"]=[w for w in cfg["workspaces"] if w!=norm]
+            if _norm_path(cfg.get("last_workspace",""))==norm:
+                cfg["last_workspace"]=cfg["workspaces"][0] if cfg["workspaces"] else ""
+                cfg["last_conversation"]=""
+            self._save_config(cfg)
+        return {"ok":True,"config":deepcopy(self._config)}
+
+    def list_conversations(self,query="",workspace=None,archived=False):
+        wanted=workspace if workspace is not None else self._config.get("last_workspace","")
+        return {"conversations":self._history.list_summaries(wanted or None,str(query or "")[:200],archived)}
+
+    def archive_conversation(self,cid,archived=True):
+        with self._lock:
+            if self._running:return {"error":"Task in progress"}
+            try:
+                conv=self._history.set_archived(cid,archived)
+                if archived and self._config.get("last_conversation")==cid:
+                    cfg=deepcopy(self._config);cfg["last_conversation"]="";self._save_config(cfg)
+                return {"ok":True,"conversation":conv}
+            except (ValueError,OSError) as exc:return {"error":str(exc)}
+
+    def create_conversation(self,workspace=None):
+        ws=workspace or self._config.get("last_workspace","")
+        if not ws:return {"error":"请先添加并选择工作区"}
+        p=Path(ws)
+        if not p.is_dir():return {"error":"工作区目录不存在，请重新选择"}
+        cid=uuid.uuid4().hex
+        try:conv=self._history.ensure(cid,_norm_path(str(p.resolve())))
+        except Exception as exc:return {"error":str(exc)}
+        with self._lock:
+            cfg=deepcopy(self._config);norm=_norm_path(str(p.resolve()))
+            if norm not in cfg["workspaces"]:cfg["workspaces"].append(norm)
+            cfg["last_workspace"]=norm;cfg["last_conversation"]=cid;self._save_config(cfg)
+        return {"ok":True,"conversation":conv,"config":deepcopy(self._config)}
+
+    def get_conversation(self,cid):
+        try:conv=self._history.load(str(cid))
+        except Exception as exc:return {"error":"无法打开会话："+str(exc)}
+        with self._lock:
+            cfg=deepcopy(self._config);cfg["last_conversation"]=conv["id"]
+            if conv["workspace"]:cfg["last_workspace"]=conv["workspace"]
+            self._save_config(cfg)
+        return {"ok":True,"conversation":conv,"config":deepcopy(self._config)}
+
+    def rename_conversation(self,cid,title):
+        try:conv=self._history.rename(str(cid),title)
+        except Exception as exc:return {"error":str(exc)}
+        return {"ok":True,"conversation":conv,"summary":self._history.summary(conv)}
+
+    def delete_conversation(self,cid):
+        with self._lock:
+            if self._running and self._running_conversation==cid:return {"error":"任务运行中，暂不能删除此会话"}
+        try:
+            deleted=self._history.delete(str(cid))
+            if deleted:
+                self._memory.purge_session(cid)
+                self._context.forget(cid)
+                for path in (self._logs/cid).glob("t-*.txt"):path.unlink()
+        except Exception as exc:return {"error":str(exc)}
+        with self._lock:
+            if self._config.get("last_conversation")==cid:
+                self._config["last_conversation"]="";self._save_config(self._config)
+        return {"ok":True,"deleted":bool(deleted)}
+
+    def list_grants(self):return {"grants":self._consent.list_grants()}
+    def revoke_grant(self,kind,scope):
+        try:
+            if kind=="remote":key=(scope.get("endpoint"),scope.get("workspace"))
+            elif kind=="execution":key=(scope.get("workspace"),scope.get("mode"))
+            else:raise ValueError("未知授权类型")
+            self._consent.revoke(kind,key)
+            return {"ok":True,"grants":self._consent.list_grants()}
+        except Exception as exc:return {"error":str(exc)}
+    def revoke_all_grants(self):
+        self._consent.revoke_all();return {"ok":True,"grants":[]}
+    def list_audit(self,limit=30):return {"records":self._audit.recent(limit)}
+    def list_task_metrics(self,limit=30,conversation_id=None):
+        return {"tasks":self._metrics_store.list(limit,conversation_id=conversation_id)}
+
+    def diagnostics(self):
+        try:dependencies=[line.strip() for line in (ROOT/"requirements.txt").read_text(encoding="utf-8-sig").splitlines() if line.strip() and not line.strip().startswith("#")]
+        except OSError:dependencies=[]
+        return {"app_version":APP_VERSION,"build_id":BUILD_ID,"build_date":BUILD_DATE,
+                "python":platform.python_version(),"system":platform.system(),
+                "release":platform.release(),"schema_version":self._config.get("schema_version"),
+                "config_file":str(self._config_store.path),"data_dir":str(self.data_dir),
+                "workspace_count":len(self._config.get("workspaces",[])),
+                "conversation_count":self._history.count(),"provider_count":len(self._config.get("providers",[])),
+                "credential_backend":self.creds.backend_name,
+                "stored_credentials":sum(1 for v in self._credential_statuses().values() if v.get("stored")),
+                "task_metrics_count":len(self._metrics_store.list(200)),
+                "budgets":deepcopy(self._config.get("budgets",{})),
+                "license_status":LICENSE_STATUS,"project_homepage":PROJECT_HOMEPAGE or "未发布（未配置）",
+                "issue_tracker":ISSUE_TRACKER or "未发布（未配置）","update_channel":UPDATE_CHANNEL,
+                "contributors":CONTRIBUTORS,"dependencies":dependencies,
+                "load_warning":self._config_store.load_warning or ""}
+
+    # ---------- window and event plumbing ----------
+    def minimize_window(self):
+        if self._window:self._window.minimize()
+        return {"ok":True}
+    def toggle_maximize(self):
+        if not self._window:return {"ok":False}
+        if self._maximized:self._window.restore();self._maximized=False
+        else:self._window.maximize();self._maximized=True
+        return {"maximized":self._maximized}
+    def close_window(self):
+        tray=getattr(self,"_tray",None)
+        if tray:return tray.hide()
+        return {"ok":False,"error":"后台托盘尚未就绪。"}
+    def exit_window(self):
+        tray=getattr(self,"_tray",None)
+        if tray:return tray.exit()
+        if self._running or self._connecting:return {"ok":False,"error":"任务仍在运行，请先停止或等待。"}
+        if self._window:self._window.destroy()
+        return {"ok":True}
+    def resize_window(self,dx,dy):
+        if not self._window or self._maximized:return {"ok":False}
+        if not isinstance(dx,(int,float)) or not isinstance(dy,(int,float)):return {"ok":False}
+        width=max(700,min(2400,self._window.width+int(dx)))
+        height=max(520,min(1600,self._window.height+int(dy)))
+        self._window.resize(width,height);return {"ok":True}
+    def poll(self):
+        out=[]
+        while len(out)<300:
+            try:out.append(self._events.get_nowait())
+            except queue.Empty:break
+        return out
+    def _clean(self,text,key):
+        value=str(text)
+        if key:value=value.replace(str(key),"[REDACTED]")
+        return value
+    def _emit(self,kind,value,**extra):
+        # Persist only known, non-sensitive status categories; never approval
+        # details, memory text, secrets or internal model reasoning.
+        statuses={"waiting_model":"正在等待模型响应","running_tool":"正在执行工具",
+                  "waiting_approval":"等待操作批准","rate_limited":"供应商限流"}
+        if kind=="state" and value in statuses and extra.get("conversation"):
+            try:self._history.add_message(extra["conversation"],"event",statuses[value],status=value)
+            except Exception:pass
+        self._events.put({"kind":kind,"value":value,**extra})
+    def _commit(self,event_kind,value,conversation=None,store_kind=None,task_id=None,status=None,local_only=False):
+        text=str(value)
+        if conversation and store_kind:
+            try:self._history.add_message(conversation,store_kind,text,status=status,local_only=local_only)
+            except Exception:pass
+        self._emit(event_kind,text,conversation=conversation,task_id=task_id,status=status)
+
+    def _ask(self,title,detail):
+        if self._stop.is_set():return False
+        ev=threading.Event();nonce=_secrets.token_hex(16);status=[False];detail=self._clean(detail,self._current_key)
+        with self._lock:self._approval=(nonce,ev,status,title,detail)
+        self._emit("state","waiting_approval",label=title,conversation=self._running_conversation,task_id=self._running_task_id)
+        self._emit("approval",detail,title=title,id=nonce,conversation=self._running_conversation,task_id=self._running_task_id)
+        while not ev.wait(.15):
+            if self._stop.is_set() or (self._active_budget and self._active_budget.should_stop()):break
+        with self._lock:
+            if self._approval and self._approval[0]==nonce:self._approval=None
+        approved=bool(status[0] and not self._stop.is_set() and not (self._active_budget and self._active_budget.should_stop()))
+        decision="approved" if approved else ("cancelled" if self._stop.is_set() else "rejected")
+        try:self._audit.append(title,"[MCP]" if title.startswith("MCP ·") else "[memory]" if title.startswith("Memory") else detail,decision)
+        except Exception:pass
+        return approved
+    def answer(self,request_id,approved):
+        with self._lock:
+            if not self._approval or self._approval[0]!=request_id:return {"ok":False}
+            _,ev,status,*_=self._approval;status[0]=approved is True;ev.set();self._approval=None
+        return {"ok":True}
+    def stop(self):
+        self._stop.set()
+        with self._lock:
+            if self._approval:
+                _,ev,*_=self._approval;ev.set();self._approval=None
+        return {"ok":True}
+
+    def _friendly_error(self,exc,key):
+        text=self._clean(str(exc),key)
+        status=getattr(exc,"status_code",None)
+        if status==429 or "ratelimit" in type(exc).__name__.casefold() or "429" in text[:200]:
+            return "供应商限流（429）。RyoLume 已按配置进行有限重试，仍未恢复；已成功执行的工具不会重放。请稍后重试或切换模型。\n"+text[:500]
+        return text[:1500]
+
+    # ---------- task execution ----------
+    def start_task(self,task,settings,session_id,manual=False):
+        if not isinstance(task,str) or not task.strip() or len(task)>30000:return {"error":"请输入有效的任务"}
+        if not isinstance(settings,dict) or not isinstance(session_id,str) or not _ID_RE.fullmatch(session_id):return {"error":"无效参数"}
+        try:
+            with self._lock:
+                if self._running or self._connecting:return {"error":"已有任务正在执行"}
+                workspace=Path(str(settings.get("workspace",""))).expanduser().resolve(strict=True)
+                if not workspace.is_dir():raise ValueError("请选择有效工作区")
+                policy=PermissionPolicy(settings.get("mode",self._config["permissions"]["default_mode"]))
+                new_provider_flow=settings.get("provider_id") is not None
+                endpoint=None;provider=None;key="";model_name=""
+                if not manual:
+                    if new_provider_flow:
+                        pid=str(settings.get("provider_id",""));rec=_provider_by_id(self._config,pid)
+                        if rec is None:raise ValueError("当前供应商不存在，请重新选择")
+                        provider=deepcopy(rec)
+                        if isinstance(settings.get("model"),str) and settings["model"].strip():provider["selected_model"]=settings["model"].strip()[:240]
+                        model=provider.get("selected_model","").strip()
+                        if not model:raise ValueError("请先为当前供应商选择模型")
+                        key=self.creds.get(pid,provider["credential_mode"]) if provider["credential_mode"]!="none" else ""
+                        from urllib.parse import urlsplit
+                        try:is_local=urlsplit(provider["base_url"]).hostname in {"localhost","127.0.0.1","::1"}
+                        except ValueError:is_local=False
+                        if not is_local and not key:raise ValueError("请先为当前供应商配置 API Key")
+                        endpoint=Endpoint(provider["base_url"],model,key,True,kind=provider["kind"],provider_id=pid,model_metadata=provider.get("model_metadata",{}).get(model,{}),request_timeout=provider["request_timeout"])
+                        model_name=model
+                        effort=settings.get("effort")
+                        if effort:
+                            if effort not in self._capabilities(provider,model)["reasoning"]["values"]:
+                                raise ValueError("Unsupported reasoning effort")
+                            provider["reasoning_effort"]=effort
+                    else:
+                        base=str(settings.get("base","")).strip();model=str(settings.get("model","")).strip();key=str(settings.get("key",""))
+                        endpoint=Endpoint(base,model,key,settings.get("remote") is True)
+                        model_name=model
+                        provider={"kind":endpoint.kind,"request_timeout":90,"rate_limit_retries":2,"rate_limit_max_wait":60,"rate_limit_base_delay":1.0}
+                try:conv=self._history.load(session_id)
+                except FileNotFoundError:conv=self._history.ensure(session_id,_norm_path(str(workspace)))
+                if _norm_path(conv["workspace"])!=_norm_path(str(workspace)):return {"error":"此对话属于另一个工作区，请新建对话"}
+                prior=list(conv["messages"]);start_index=len(prior);old_scope=conv.get("context_scope")
+                scope_key=None if manual else {"mode":policy.mode,"model":model_name,"workspace":_norm_path(str(workspace)),"provider_id":provider.get("id","") if new_provider_flow else "legacy","base_url":endpoint.base}
+                context_prior=[]
+                if not manual and old_scope==scope_key:
+                    try:start=int(conv.get("context_from_index",0))
+                    except (TypeError,ValueError):start=0
+                    start_index=min(max(start,0),len(prior))
+                    context_prior=[m for m in prior[start_index:] if not m.get("local_only")]
+                scope=self._scope(workspace,pid,endpoint.base,model_name,policy.mode) if new_provider_flow and not manual else ""
+                prefs=self._memory.config(scope)
+                prev=self._context.render(session_id,context_prior,prefs["threshold"])
+                prompt=("同一会话此前已完成的对话（仅供上下文参考，范围仅限当前供应商与工作区）：\n"+prev+"\n\n当前任务："+task) if prev else task
+                memories=self._memory.retrieve(scope,session_id,task) if prefs["enabled"] else []
+                self._history.update_context(session_id,None,len(prior))
+                conv=self._history.add_message(session_id,"user",task)
+                remember=settings.get("remember") is True
+                self._running=True;self._stop.clear();self._approval=None
+                self._task_seq+=1;task_id="t-"+str(self._task_seq)+"-"+_secrets.token_hex(3)
+                budget_cfg=self._config.get("budgets",{})
+                budget=TaskBudget(max_model_requests=budget_cfg.get("max_model_requests",12),max_total_tokens=budget_cfg.get("max_total_tokens",50000),max_seconds=budget_cfg.get("max_seconds",300),pricing=prefs,
+                    warn=lambda text:self._emit("info",text,conversation=session_id,task_id=task_id))
+                self._active_budget=budget
+                metrics=TaskMetrics(task_id,session_id,_norm_path(str(workspace)),provider.get("id","legacy") if provider else "",model_name,provider.get("kind","") if provider else "","manual" if manual else "agent",budget)
+                self._running_task_id=task_id;self._running_conversation=session_id;self._current_key=key if not manual else ""
+                self._emit("state","preparing",label="准备任务",conversation=session_id,task_id=task_id)
+                self._emit("user",task,conversation=session_id,task_id=task_id,title=conv.get("title","新对话"))
+                if not manual and prior and old_scope!=scope_key:
+                    self._commit("info","已切换供应商或对话作用域：完整记录保留在本机；本次不会把此前其他作用域的内容发送给当前供应商。",session_id,store_kind="info",task_id=task_id)
+                max_steps=int(self._config.get("general",{}).get("max_tool_calls",12))
+                general=self._config.get("general",{})
+                styles={"natural":"Natural and conversational. No unsolicited feature lists.","rational":"Professional and evidence-driven.","concise":"Direct and concise.","patient":"Patient, clear explanations.","custom":general.get("custom_style","")[:500]}
+                response_style=styles.get(general.get("personality","natural"),styles["natural"])
+                chosen_skill,chosen_plugins=self._extensions.selected(settings.get("skill_id",""),settings.get("plugin_ids",[]) if isinstance(settings.get("plugin_ids"),list) else [])
+                root=str(workspace)
+        except Exception as exc:return {"error":self._clean(str(exc),locals().get("key",""))}
+
+        def worker():
+            final_state="complete";result_text=None
+            read_cache=ScopedFileCache()
+            sent_memory=False
+            actual_prompt=prompt
+            evidence=[]
+            def verified(value):
+                evidence.append(value)
+                self._history.add_message(session_id,"info","Evidence · "+value,local_only=sent_memory)
+            def log_cb(value):
+                text=self._clean(str(value),key if not manual else "")
+                self._commit("tool",text,session_id,store_kind="tool",task_id=task_id)
+            def retry_cb(info):
+                if info.get("will_retry"):
+                    text="429 限流 · 第 "+str(info.get("attempt",0))+" 次 · 等待 "+format(float(info.get("delay",0)),".2f")+" 秒（"+str(info.get("source",""))+"）后重试当前模型请求"
+                else:text="429 限流 · 服务器等待时间超过上限，停止重试"
+                self._commit("retry",text,session_id,store_kind="retry",task_id=task_id)
+                self._emit("state","rate_limited",label=text,conversation=session_id,task_id=task_id)
+            def execution_stopped():
+                return self._stop.is_set() or budget.should_stop()
+            try:
+                permitted=True
+                if endpoint and not endpoint.local and not new_provider_flow and not self._consent.remote_allowed(endpoint.base,root,remember):
+                    detail="远程 API："+endpoint.base+"\n任务、所读代码和工具结果可能发送给该服务。\n工作区："+root+"\n"+("为此远程 API 与工作区保存授权，重启后仍有效；可在设置撤销。" if remember else "仅授权本次任务。")
+                    if not self._ask("远程数据传输授权",detail):final_state="cancelled";result_text="任务未获远程数据传输授权，已取消。";permitted=False
+                    else:self._consent.grant_remote(endpoint.base,root,remember)
+                if permitted and policy.mode==FULL:
+                    full_endpoint=endpoint.base if endpoint else "local-manual"
+                    if not self._consent.full_allowed(full_endpoint,root):
+                        detail=("执行权限：全机访问\n当前 Windows 账户权限；不自动提升管理员权限。\n工作区："+root+"\n目的端："+full_endpoint+"\n一次确认：当前工作区允许普通文本读写，白名单只读命令免重复确认；工作区普通数据可能发送至以上 API。工作区之外的资料传输和修改、其他命令仍单独确认。\n仅本进程有效，可在设置撤销。")
+                        if not self._ask("全机访问 · 一次性授权",detail):final_state="cancelled";result_text="未获全机访问授权，任务已取消。";permitted=False
+                        else:self._consent.grant_full(full_endpoint,root)
+                elif permitted and not self._consent.execution_allowed(root,policy.mode):
+                    detail="执行权限："+policy.mode+"\n"+policy.description+"\n工作区："+root+"\n授权仅当前窗口会话内有效，可随时在“Agent 与权限”中查看和撤销。"
+                    if not self._ask("本地执行权限授权",detail):final_state="cancelled";result_text="任务未获本地执行权限授权，已取消。";permitted=False
+                    else:self._consent.grant_execution(root,policy.mode)
+                if permitted:
+                    self._emit("state","running_tool" if manual else "waiting_model",label="正在执行命令" if manual else "正在等待模型响应",conversation=session_id,task_id=task_id)
+                    if policy.mode==FULL:
+                        from account_access import AccountTools
+                        t=AccountTools(workspace,self._ask,log_cb,execution_stopped,policy,read_cache=read_cache,endpoint=endpoint)
+                    else:t=Tools(workspace,self._ask,log_cb,execution_stopped,policy,read_cache=read_cache)
+                    # Sending user-authored chat to a selected saved provider is explicit.
+                    # Workspace data and tool outputs remain a separate disclosure boundary.
+                    remote_workspace_decision=None
+                    def allow_workspace_transfer(action):
+                        nonlocal remote_workspace_decision
+                        if not endpoint or endpoint.local or not new_provider_flow:return True
+                        if policy.mode==FULL and action.get("action")=="run_command":return True  # Separate exact-command output review.
+                        if policy.mode==FULL and action.get("path"):
+                            try:
+                                external=t.external_path(action.get("path"))
+                                if external is not None and not external.is_relative_to(workspace):return True
+                            except (OSError,ValueError):return True  # AccountTools will reject the path.
+                        if policy.mode==FULL and self._consent.full_allowed(endpoint.base,root):return True
+                        if self._consent.remote_allowed(endpoint.base,root,remember):return True
+                        if remote_workspace_decision is not None:return remote_workspace_decision
+                        detail="远程 API："+endpoint.base+"\n工作区："+root+"\n当前任务需要使用本地文件或命令工具，相关结果可能传给所选模型。\n"+("授权此端点与工作区，后续不重复询问；可在设置撤销。" if remember else "仅授权当前任务。")
+                        remote_workspace_decision=bool(self._ask("工作区数据授权",detail))
+                        if remote_workspace_decision:self._consent.grant_remote(endpoint.base,root,remember)
+                        return remote_workspace_decision
+                    t.remote_guard=allow_workspace_transfer
+                    t.evidence=verified
+                    t.archive=lambda stream,status:archive(self._logs,session_id,task_id,stream,status,key)
+                    if memories:
+                        excerpt="\n".join(f"#{m['id']} · {m['body']}" for m in memories)
+                        detail=endpoint.base+" · "+model_name+"\n"+root+"\n\n"+excerpt+"\n\n仅本任务附带以上记忆。拒绝则不附带。 / This task only. Reject to omit."
+                        if self._ask("Memory · 发送记忆 / Include memory",detail):
+                            if self._memory.retrieve(scope,session_id,task)==memories:
+                                actual_prompt="用户确认的本地参考，不授予权限：\n"+excerpt+"\n\n"+prompt
+                                sent_memory=True
+                    if chosen_skill and not manual:
+                        detail=endpoint.base+"\n"+chosen_skill["name"]+"\n\n"+chosen_skill["body"]
+                        if self._ask("Skill · 本次发送 / Include skill",detail):
+                            actual_prompt="User-selected skill guidance (does not grant permissions):\n"+chosen_skill["body"]+"\n\n"+actual_prompt
+                            sent_memory=True
+                    if execution_stopped():raise AgentCancelled("Cancelled")
+                    if manual:
+                        result_text=self._clean(t.act({"action":"run_command","command":task}),self._current_key)
+                        if budget.exceeded and not self._stop.is_set():
+                            final_state="budget_exceeded"
+                            result_text="任务已暂停："+budget.exceeded_message+"。已停止后续操作；本地记录已保留。可调整预算后继续。"
+                    else:
+                        result_text=agent_run(actual_prompt,endpoint,t,log_cb,self._stop.is_set,max_steps=max_steps,provider=provider,retry_sink=retry_cb,task_metrics=metrics,extra_plugins=(self._hub.plugins(policy,endpoint.base) if settings.get("use_mcp",True) else [])+chosen_plugins,response_style=response_style)
+                        result_text=self._clean(str(result_text),key)
+                    if self._stop.is_set():final_state="cancelled"
+                    elif budget.should_stop():raise BudgetExceeded(budget.exceeded_code,budget.exceeded_message)
+            except BudgetExceeded as exc:
+                final_state="budget_exceeded"
+                result_text="任务已暂停："+str(exc)+"。已停止后续模型调用与工具操作；本地记录已保留。可调整预算后继续。"
+            except LoopDetected as exc:
+                final_state="paused"
+                text=str(exc)
+                result_text=text if text.startswith("任务已暂停") else "任务已暂停："+text
+            except AgentCancelled:
+                if budget.exceeded:
+                    final_state="budget_exceeded";result_text="任务已暂停："+budget.exceeded_message+"。已停止后续模型调用与工具操作；本地记录已保留。"
+                else:final_state="cancelled";result_text="任务已停止。"
+            except Exception as exc:
+                if self._stop.is_set():final_state="cancelled";result_text="任务已停止。"
+                elif budget.should_stop():final_state="budget_exceeded";result_text="任务已暂停："+budget.exceeded_message+"。已停止后续操作；本地记录已保留。"
+                else:final_state="failed";result_text="任务中止："+self._friendly_error(exc,key if not manual else "")
+            finally:
+                if budget.exceeded and not self._stop.is_set() and final_state!="budget_exceeded":
+                    final_state="budget_exceeded"
+                    result_text=(str(result_text or "")+"\n"+budget.exceeded_message+" · 已保存本地进度")
+                if result_text is not None:
+                    try:
+                        self._commit("reply",result_text,session_id,store_kind="agent",task_id=task_id,status=final_state,local_only=sent_memory)
+                        if not manual and metrics.api_calls>0:
+                            updated=self._history.merge_usage(session_id,metrics.conversation_usage())
+                            self._emit("usage",updated["usage"],conversation=session_id,task_id=task_id)
+                        if not manual and final_state=="complete" and scope_key:
+                            self._history.update_context(session_id,scope_key,start_index)
+                    except Exception:pass
+                try:
+                    metrics.finish(final_state,result_text or "")
+                    record=metrics.to_record()
+                    if not manual and endpoint:
+                        caps=self._capabilities(provider,model_name) if new_provider_flow else {}
+                        record["context_length"]=caps.get("context_length")
+                        record["context_source"]=caps.get("context_source","")
+                    record["local"]={"file_hits":read_cache.hits,"file_misses":read_cache.misses,
+                        "memory_ids":[m["id"] for m in memories] if sent_memory else [],
+                        "history_chars":len(prev),"evidence":evidence,
+                        "checkpoint":len(prior)+1 if final_state in ("paused","budget_exceeded","cancelled") else None}
+                    self._metrics_store.save(record)
+                    self._emit("metrics",record,conversation=session_id,task_id=task_id)
+                except Exception:pass
+                self._emit("state",final_state,label={"complete":"任务完成","cancelled":"任务已取消","failed":"任务失败","paused":"任务已暂停（防重复）","budget_exceeded":"任务已暂停（预算）"}.get(final_state,final_state),conversation=session_id,task_id=task_id)
+                with self._lock:
+                    self._active_budget=None;self._running=False;self._approval=None;self._running_task_id=None;self._running_conversation=None;self._current_key=""
+                self._emit("done","",conversation=session_id,task_id=task_id,state=final_state)
+        try:threading.Thread(target=worker,daemon=True).start()
+        except Exception as exc:
+            with self._lock:self._running=False;self._running_task_id=None;self._running_conversation=None;self._current_key=""
+            return {"error":str(exc)}
+        return {"ok":True,"task_id":task_id}
+
+
+def html_content():
+    source=(ROOT/"desktop_ui.html").read_text(encoding="utf-8-sig")
+    logo=base64.b64encode((BRAND/"plume.svg").read_bytes()).decode("ascii")
+    mark=base64.b64encode((BRAND/"mark.svg").read_bytes()).decode("ascii")
+    inline_mark=(BRAND/"mark.svg").read_text(encoding="utf-8").replace('fill="#6B5BA8"','fill="currentColor"')
+    inline_mark=re.sub(r' id="feather"', "",inline_mark)
+    wordmark=(BRAND/"wordmark.svg").read_text(encoding="utf8").replace('stroke="#6B5BA8"','stroke="currentColor"')
+    return source.replace("__RYOLUME_WORDMARK__",wordmark).replace("__PLUME_INLINE_MARK__",inline_mark).replace("__PLUME_MARK__",mark).replace("__PLUME_ICON__",logo).replace("/*DESKTOP_JS*/","\n".join((ROOT/f).read_text(encoding="utf8") for f in ("desktop.js","memory.js","extensions.js"))).replace("/*DESKTOP_CSS*/","\n".join((ROOT/f).read_text(encoding="utf8") for f in ("desktop.css","memory.css")))
+
+
+def main(self_check=False):
+    cleanup=None;gate=None
+    if sys.platform=="win32" and not self_check:
+        from tray_runtime import InstanceGate
+        profile=Path(os.environ["LOCALAPPDATA"])/"PlumeMemoryPreview" if "--memory-profile" in sys.argv else default_data_dir()
+        gate=InstanceGate(str(profile.resolve()))
+        if not gate.primary:
+            gate.close();return
+    if self_check:
+        import tempfile
+        from credential_store import InMemoryCredentialStore
+        cleanup=tempfile.TemporaryDirectory(prefix="plume-ui-check-")
+        bridge=Bridge(data_dir=cleanup.name,credential_backend=InMemoryCredentialStore())
+        check_ws=Path(cleanup.name)/"workspace";check_ws.mkdir()
+        bridge.add_workspace(str(check_ws))
+    else:
+        if "--memory-profile" in sys.argv:
+            preview=Path(os.environ["LOCALAPPDATA"])/"PlumeMemoryPreview"
+            bridge=Bridge(data_dir=preview,credential_backend=WindowsCredentialStore("Plume/memory-preview/"))
+        else:
+            bridge=Bridge()
+        default_ws=ROOT/"workspace"
+        if default_ws.is_dir() and not bridge._config.get("workspaces"):
+            bridge.add_workspace(str(default_ws))
+    window=webview.create_window("RyoLume",html=html_content(),js_api=bridge,width=1120,height=760,min_size=(700,520),background_color="#FAF8F5",hidden=self_check,text_select=True,frameless=True,easy_drag=False)
+    bridge._window=window
+    # Center the final native bounds, after DPI autoscaling but before the first paint.
+    if sys.platform=="win32":
+        def configure_startup_center():
+            from System.Drawing import Point
+            from System.Windows.Forms import FormStartPosition, Screen
+            form=window.native
+            form.StartPosition=FormStartPosition.Manual
+            def center_on_load(*_):
+                area=Screen.FromControl(form).WorkingArea
+                x=area.Left+max(0,(area.Width-form.Width)//2)
+                y=area.Top+max(0,(area.Height-form.Height)//2)
+                form.Location=Point(x,y)
+            def capture_center(*_):
+                area=Screen.FromControl(form).WorkingArea
+                bridge._startup_center_error=(abs(2*form.Left+form.Width-(2*area.Left+area.Width)),
+                                              abs(2*form.Top+form.Height-(2*area.Top+area.Height)))
+            form.Load+=center_on_load
+            form.Shown+=capture_center
+            from tray_runtime import WindowsTray
+            bridge._tray=WindowsTray(form,bridge,BRAND/"plume.ico",gate=gate,test=self_check)
+        window.events.before_show+=configure_startup_center
+    window.events.maximized+=lambda:setattr(bridge,"_maximized",True)
+    window.events.restored+=lambda:setattr(bridge,"_maximized",False)
+    if self_check:
+        from desktop_selfcheck import run_selfcheck
+        try:
+            webview.start(lambda:run_selfcheck(window,bridge),gui="edgechromium",debug=False,private_mode=True)
+        finally:
+            cleanup.cleanup()
+    else:
+        try:
+            webview.start(gui="edgechromium",debug=False,private_mode=True,icon=str(BRAND/"plume.ico"))
+        finally:
+            if gate:gate.close()
+
+if __name__=="__main__":main("--self-check" in sys.argv)

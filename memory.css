@@ -1,0 +1,95 @@
+#memoryButton{display:flex;align-items:center;gap:8px;font-size:.9rem;padding:9px 7px}
+#library{padding:24px;background:var(--paper);color:var(--ink);border:1px solid var(--border);border-radius:20px;width:min(760px,94vw);max-height:90vh;overflow:auto;overscroll-behavior:contain}
+#library header,#library .libRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 14px}
+#library header{justify-content:space-between;margin-top:0}
+#library h2{margin:0;font-size:1.42rem}
+#library button{font-size:14px}
+#library article,#library details{background:var(--card);border-radius:14px;margin:12px 0 0;padding:16px;border:1px solid var(--border)}
+#library p,#library small,#library pre,#library b{white-space:pre-wrap;overflow-wrap:anywhere}
+#library small,#library p{font-size:14px;color:var(--muted);line-height:1.65}
+#library article p{font-size:1rem;color:var(--ink);margin:9px 0}
+#library article b{color:var(--accent);font-size:14px}
+#library article .libRow{justify-content:flex-end;margin:6px 0 0}
+#library label{display:flex;gap:7px;flex-direction:column;font-size:14px;margin:10px 0}
+#library label.toggle,#library .libRow label{flex-direction:row;align-items:center}
+#library input,#library textarea{accent-color:var(--primary)}
+#library input:not([type=radio],[type=checkbox]),#library textarea{padding:9px 12px;min-width:0;background:var(--card);color:var(--ink);border:1px solid var(--border);border-radius:10px}
+#bookBody>div:first-child.libRow{justify-content:space-between}
+#library input[type=checkbox],#library input[type=radio]{width:17px;height:17px}
+#library textarea{min-height:84px;resize:vertical}
+#memoryError{color:var(--danger);font-size:14px;margin:10px 0}
+.libGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px}
+#library summary{cursor:pointer}
+#library pre{max-height:44vh;overflow:auto;font-size:14px}
+@media(max-height:600px){#memoryButton,#extensions{padding-block:5px}#library{padding:16px}}
+
+#startupVeil{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:var(--paper);color:var(--accent);transition:opacity .24s ease;pointer-events:auto}
+#startupVeil[hidden]{display:none}
+#startupVeil.startup-done{opacity:0;pointer-events:none}
+.startup-card{display:flex;align-items:center;flex-direction:column;gap:4px}
+#startupInk{display:block;width:min(370px,70vw);height:auto;overflow:visible;shape-rendering:geometricPrecision}
+#startupPen{color:var(--accent);transition:opacity .16s ease}
+#startupPen svg{overflow:visible;width:100px;height:100px}
+.startup-loading{color:var(--muted);font-size:13px;letter-spacing:.08em}
+.activity-glyph{width:15px;height:15px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+@media(prefers-reduced-motion:reduce){#startupVeil{transition:none}#startupPen{transition:none}}
+
+.history-item{position:relative;padding-right:34px}.history-more{position:absolute;right:8px;top:10px;font-size:19px;line-height:1;opacity:.65}.history-item:hover .history-more,.history-more:focus{opacity:1}#archiveToggle{padding:3px 6px;font-size:.75rem}#quickEffortPick{max-width:120px}.composer-tools{flex-wrap:wrap}#personaCustom{min-height:54px;width:100%;resize:vertical;font:inherit}
+
+.composer-tools .terminalRow{display:flex;align-items:center;justify-content:center;padding:0;margin:0;flex:0 0 auto;gap:4px}.composer-tools .terminalRow button{min-width:32px;width:auto}.composer-tools .terminalRow strong{font-size:.75rem}
+
+body{-webkit-user-select:none;user-select:none}
+.bubble,.log-entry,pre,code,input,textarea,#approvalText,#confirmText,#usageDetailBody{-webkit-user-select:text;user-select:text}
+#extPanel textarea{width:100%;resize:vertical;min-height:100px;font:inherit;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text)}
+
+/* Theme-consistent actions and quiet status strip. */
+#confirmOk{background:var(--primary);color:var(--on-primary);font-weight:620}
+.runtime-status,.runtime-status .rs-item,.runtime-status .rs-item span:last-child,.runtime-status .rs-label{color:var(--muted);font-family:inherit;font-size:inherit;font-weight:500;opacity:1}
+.runtime-status .rs-item .glyph{color:var(--muted)}
+body.is-running #rsState{color:var(--accent);font-weight:620}
+
+#runtimeStatus .task-state .status-pill,#runtimeStatus .task-state #rsState,#runtimeStatus .task-state .status-dot{color:var(--accent);font-weight:600;opacity:1}.runtime-status .task-state .status-pill{font-size:inherit;padding:3px 8px;gap:5px;line-height:1.4}.runtime-status .task-state .status-dot{background:currentColor}
+
+/* The first-message composer and the conversation composer are the same DOM element. */
+#shell main{grid-template-rows:auto minmax(0,1fr) auto auto}
+#composerWrap{position:relative;z-index:2;padding-bottom:4px;grid-row:3}
+.runtime-footer{grid-row:4;width:100%;max-width:880px;margin:0 auto;padding:0 24px 10px;min-width:0;container-type:inline-size}
+#shell main.new-draft{grid-template-rows:auto minmax(0,1fr) auto minmax(0,1fr) auto}
+#shell main.new-draft .runtime-footer{grid-row:5}
+#shell main.new-draft .chat-scroll{display:flex;flex-direction:column;justify-content:flex-end;overflow:auto}
+#shell main.new-draft .chat{width:100%;padding:0 14px 15px}
+#shell main.new-draft .welcome{margin:0 auto;padding:0 6px}
+#shell main.new-draft .welcome h1{margin:0}
+#shell main.new-draft .activity{display:none}
+@media(max-width:850px){.runtime-footer{padding-inline:12px}}
+@media(max-height:570px){#shell main.new-draft{grid-template-rows:auto minmax(0,1fr) auto minmax(0,.55fr) auto}}
+
+/* Compact usage controls; actual counts and ratios are exposed on focus/hover. */
+#runtimeStatus{flex-wrap:wrap;row-gap:4px;column-gap:13px;justify-content:center}
+#runtimeStatus .rs-item{flex:0 0 auto;font-size:12px}
+#runtimeStatus .usage-ring{position:relative;color:var(--accent);cursor:help;align-self:center;width:27px;height:27px;justify-content:center;border-radius:50%}
+.usage-ring svg{width:25px;height:25px;fill:none;overflow:visible}
+.usage-ring .ring-track{stroke:var(--border);stroke-width:2.1}
+.usage-ring .ring-fill{stroke:var(--accent);stroke-width:2.1;stroke-linecap:round;transition:stroke-dasharray .3s ease}
+.usage-ring[data-known=false] .ring-track{stroke-dasharray:2 2}
+.usage-ring .ring-icon{stroke:currentColor;stroke-width:1;stroke-linejoin:round}
+#runtimeStatus .ring-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.usage-ring:hover:after,.usage-ring:focus-visible:after{content:attr(data-tooltip);position:absolute;z-index:30;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);width:max-content;max-width:245px;white-space:normal;color:var(--ink);background:var(--card);border:1px solid var(--border);padding:8px 11px;border-radius:10px;box-shadow:var(--shadow-strong);font-size:12px;line-height:1.5;pointer-events:none}
+.usage-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 16px}
+.usage-stat{color:var(--ink);background:var(--card);border:1px solid var(--border);border-radius:13px;padding:10px 13px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.usage-stat-label{color:var(--muted);font-size:.74rem}
+.usage-stat strong{font-size:1.1rem;color:var(--accent);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.usage-detail-list{gap:9px 12px;line-height:1.6;padding-bottom:10px}
+#composer{border:1.5px solid color-mix(in srgb,var(--accent) 32%,var(--border));box-shadow:0 3px 18px rgba(37,36,49,.07)}
+#composer:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+@container(max-width:625px){#runtimeStatus{column-gap:7px;row-gap:3px}#runtimeStatus .rs-item{font-size:11px}#runtimeStatus .rs-label{display:none}}
+@media(prefers-reduced-motion:reduce){.usage-ring .ring-fill{transition:none}}
+
+/* Secondary, collapsible activity below the assistant reply. */
+.log-group{background:transparent;border:1px solid transparent;border-radius:8px;color:var(--muted);margin-top:-5px;font-size:.72rem}
+.log-group:hover,.log-group[open]{border-color:var(--border);background:var(--log-bg)}
+.log-group summary{padding:4px 8px;opacity:.74}
+.log-group summary:hover,.log-group[open] summary{opacity:1}
+.log-group .log-kind{background:transparent;color:var(--muted);font-weight:500;padding-inline:0}
+.log-peek{opacity:.7}
+.activity{opacity:.68;font-size:.75rem}

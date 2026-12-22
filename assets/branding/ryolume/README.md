@@ -1,0 +1,1 @@
+RyoLume original SVG identity. wordmark.svg contains the seven handwriting paths shared by start-up and sidebar. mark.svg is the feather pen, plume.svg the unboxed transparent RL monogram used as the application icon. icon-256.png and plume.ico are raster derivatives; legacy file names are retained for compatibility.

@@ -1,0 +1,31 @@
+# Credentials and private content
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.pfx
+*.p12
+credentials*.json
+secrets*.json
+workspace/
+logs/
+traces/
+*.log
+# Local runtime
+.deps/
+deps/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.egg-info/
+backup*/
+
+
+*.lnk
+
+.ui-deps/

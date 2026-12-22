@@ -1,0 +1,76 @@
+import copy, json, tempfile, time, unittest
+from pathlib import Path
+from config_store import (CONFIG_VERSION, ConfigError, ConfigStore, default_config,
+                          normalize_config, normalize_provider)
+
+class ConfigStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name).resolve()
+    def test_defaults_and_roundtrip(self):
+        s=ConfigStore(self.root/"settings.json")
+        cfg=s.load();self.assertEqual(cfg["schema_version"],CONFIG_VERSION)
+        self.assertEqual([p["kind"] for p in cfg["providers"]],[])
+        cfg["appearance"]={"theme":"dark","font_size":18,"density":"comfortable","sidebar_visible":True}
+        saved=s.save(cfg);again=s.load()
+        self.assertEqual(again["appearance"],saved["appearance"])
+    def test_v01_legacy_migration_sanitizes_and_drops_secret(self):
+        workspace=self.root/"project";workspace.mkdir()
+        raw={"base":"http://127.0.0.1:11434/v1","model":"local-test","key":"SUPER_SECRET","api_key":"ALSO_SECRET",
+             "workspace":str(workspace),"mode":"只读规划","remote":True}
+        cfg=normalize_config(raw)
+        self.assertEqual(cfg["schema_version"],CONFIG_VERSION)
+        self.assertEqual(cfg["providers"][0]["kind"],"ollama")
+        self.assertEqual(cfg["providers"][0]["selected_model"],"local-test")
+        self.assertEqual(cfg["permissions"]["default_mode"],"只读规划")
+        self.assertIn(str(workspace).lower(),cfg["workspaces"])
+        self.assertNotIn("SUPER_SECRET",json.dumps(cfg,ensure_ascii=False))
+        self.assertNotIn("ALSO_SECRET",json.dumps(cfg,ensure_ascii=False))
+    def test_grouped_v1_defaults_and_bounds(self):
+        raw={"general":{"startup":"resume_last","max_tool_calls":999},
+             "appearance":{"theme":"dark","font_size":99},
+             "permissions":{"default_mode":"unknown"}}
+        cfg=normalize_config(raw)
+        self.assertEqual(cfg["schema_version"],2)
+        self.assertEqual(cfg["general"]["startup"],"resume_last")
+        self.assertEqual(cfg["general"]["max_tool_calls"],30)
+        self.assertEqual(cfg["appearance"],{"theme":"dark","font_size":18,"density":"comfortable","sidebar_visible":True})
+        self.assertEqual(cfg["permissions"]["default_mode"],"严格确认")
+        self.assertEqual(len(cfg["providers"]),0)
+    def test_new_language_density_and_sidebar_fields_are_validated(self):
+        cfg=normalize_config({"general":{"language":"en"},"appearance":{"theme":"light","font_size":15,"density":"compact","sidebar_visible":False}})
+        self.assertEqual(cfg["general"]["language"],"en")
+        self.assertEqual(cfg["appearance"]["density"],"compact");self.assertFalse(cfg["appearance"]["sidebar_visible"])
+        bad=normalize_config({"general":{"language":"xx-INVALID"},"appearance":{"density":"tiny","sidebar_visible":"no"}})
+        self.assertEqual(bad["general"]["language"],"zh-CN");self.assertEqual(bad["appearance"]["density"],"comfortable");self.assertTrue(bad["appearance"]["sidebar_visible"])
+        legacy=normalize_config({"schema_version":2,"general":{"startup":"new_chat"},"appearance":{"theme":"dark"}})
+        self.assertEqual(legacy["general"]["language"],"zh-CN");self.assertEqual(legacy["appearance"]["density"],"comfortable");self.assertTrue(legacy["appearance"]["sidebar_visible"])
+    def test_corrupt_json_is_preserved_and_defaults_return(self):
+        path=self.root/"settings.json";raw=b"{not valid json"
+        path.write_bytes(raw);s=ConfigStore(path);cfg=s.load()
+        self.assertEqual(cfg["schema_version"],2);self.assertTrue(s.load_warning)
+        backups=list(self.root.glob("settings.invalid-*.json"))
+        self.assertEqual(len(backups),1);self.assertEqual(backups[0].read_bytes(),raw)
+    def test_future_schema_is_not_rewritten_or_interpreted(self):
+        path=self.root/"settings.json"
+        raw={"schema_version":999,"providers":[{"id":"future","kind":"custom","base_url":"https://example.com/v1"}]}
+        path.write_text(json.dumps(raw),encoding="utf-8");s=ConfigStore(path);cfg=s.load()
+        self.assertEqual(cfg["schema_version"],2);self.assertTrue(s.load_warning)
+        self.assertTrue(any(p.name.startswith("settings.invalid-") for p in self.root.iterdir()))
+        self.assertNotIn("future",[p["id"] for p in cfg["providers"]])
+    def test_provider_validation_and_secret_field_filter(self):
+        rec=normalize_provider({"id":"valid-id","kind":"custom","name":"My API","base_url":"https://example.com/v1/",
+                                "credential_mode":"windows","api_key":"SHOULD_NOT_APPEAR","key":"ALSO_NOT",
+                                "max_output_tokens":999999,"request_timeout":1})
+        self.assertEqual(rec["base_url"],"https://example.com/v1")
+        self.assertNotIn("api_key",rec);self.assertNotIn("key",rec)
+        self.assertEqual(rec["max_output_tokens"],65536);self.assertEqual(rec["request_timeout"],5)
+        with self.assertRaises(ConfigError):normalize_provider({"kind":"custom","base_url":"http://example.com/v1"})
+        with self.assertRaises(ConfigError):normalize_provider({"kind":"custom","base_url":"file:///tmp"})
+        with self.assertRaises(ConfigError):normalize_provider({"kind":"unknown","base_url":"https://example.com"})
+    def test_reset_restores_defaults(self):
+        s=ConfigStore(self.root/"settings.json");cfg=default_config();cfg["appearance"]["font_size"]=17;s.save(cfg)
+        self.assertEqual(s.reset()["appearance"]["font_size"],16)
+        self.assertEqual(s.load(),default_config())
+
+if __name__=="__main__":unittest.main(verbosity=2)

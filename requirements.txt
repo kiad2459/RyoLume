@@ -1,0 +1,8 @@
+langchain==1.7.1
+langchain-openai==1.8.11
+langchain-deepseek==1.2.1
+httpx>=0.28,<1
+
+
+pywebview==6.2.1
+mcp==1.30.0
