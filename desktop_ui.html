@@ -441,7 +441,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
       <div class="search-wrap"><span class="search-icon" aria-hidden="true">⌕</span><input id="search" type="search" autocomplete="off" placeholder="搜索当前工作区的历史" aria-label="搜索历史会话"><kbd>/</kbd></div>
       <div class="history-head"><span>会话记录</span><button class="text-button" type="button" id="archiveToggle" title="已归档">已归档</button><span id="historyCount"></span></div>
       <div id="history" class="history"></div>
-      <div class="sidebar-foot"><button id="settingsBtn" class="text-button" type="button">⚙ 设置</button><span id="versionFoot">0.3.0-alpha.1</span></div>
+      <div class="sidebar-foot"><div class="sidebar-actions"><button id="settingsBtn" class="text-button" type="button">⚙ 设置</button><button id="updateBtn" type="button" class="text-button update-button" title="检查更新" aria-label="检查更新"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5m-4 8a8 8 0 0 0 14 3l3-3m0 5v-5h-5"/></svg><span id="updateDot" hidden></span></button></div><span id="versionFoot"></span></div>
     </aside>
 
     <main class="new-draft">
@@ -459,7 +459,9 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
       </div>
       <div class="composer-wrap" id="composerWrap">
         <div id="composer">
+          <div id="attachmentDestination" hidden role="status"></div>
           <div id="attachmentList" class="attachment-list" hidden></div>
+          <div id="attachmentRange" class="range-strip" role="group" hidden></div>
           <input type="file" id="attachmentPicker" accept=".txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.html,.htm,.css,.js,.ts,.jsx,.tsx,.py,.c,.h,.cpp,.hpp,.java,.rs,.go,.sql,.log,.ini,.toml,.sh,.ps1,.rst,.tex,.v,.sv,.pat,.pdf,.docx" multiple hidden aria-hidden="true">
           <section id="approval" hidden role="region" aria-labelledby="approvalTitle">
             <div class="reviewHeading"><strong id="approvalTitle" aria-live="polite"></strong><small id="reviewScope"></small></div>
@@ -742,9 +744,14 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
   <div id="usageDetailBody"></div>
   <div class="modalFoot"><button id="usageDialogClose" class="secondary" type="button">关闭</button></div>
 </dialog>
+<dialog id="updateDialog" aria-labelledby="updateTitle">
+  <div class="dialogPadding"><div class="eyebrow">RyoLume</div><h2 id="updateTitle" style="margin:2px 0 0;font-size:1.15rem">软件更新</h2><p id="updateStatus" role="status"></p><div id="updateNotes" hidden></div><p id="updateHint"></p></div>
+  <div class="modalFoot update-actions"><button id="updateClose" class="secondary" type="button">关闭</button><button id="updateCheck" class="secondary" type="button">检查更新</button><button id="updatePage" class="secondary" type="button">发布页</button><button id="updateDownload" class="primary" type="button" hidden>下载更新</button><button id="updateFolder" class="primary" type="button" hidden>打开安装包位置</button></div>
+</dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="resizeGrip" title="调整窗口大小" aria-hidden="true"></div>
 
+<!--LOCAL_LIBRARIES-->
 <script>
 'use strict';
 window.__PLUME_JS_ERRORS__=[];window.addEventListener('error',function(e){window.__PLUME_JS_ERRORS__.push(String(e.message||e.error||'error'));});window.addEventListener('unhandledrejection',function(e){window.__PLUME_JS_ERRORS__.push(String(e.reason||'rejection'));});
@@ -907,8 +914,11 @@ function renderRuntimeStatus(){
   const u=(state.conversation&&state.conversation.usage)||emptyUsage();
   $('rsTokens').textContent=u.known?formatNumber(u.total_tokens):'—';$('rsTokens').title='仅模型响应实际报告的输入、输出与缓存 Token；缺失为未知。';
   if(u.known&&u.cache_known&&Number(u.prompt_tokens)>0){$('rsCache').textContent=(100*Number(u.cache_read_tokens||0)/Number(u.prompt_tokens)).toFixed(1)+'%';$('rsCache').title='缓存命中 / 输入 Token（来自实际 usage；不代表可强制命中）。';}else{$('rsCache').textContent='—';$('rsCache').title='供应商未报告完整的缓存命中数据。';}
-  $('rsSpeed').textContent='—';$('rsSpeed').title='供应商未返回独立生成耗时；不从总请求耗时推断吞吐量。';
+
   const lm=state.lastMetrics, matching=!!(p&&lm&&lm.provider_id===p.id&&lm.model===p.selected_model);
+  const measured=matching&&lm.first_text_ms!=null&&Number.isFinite(lm.observed_output_tps);
+  $('rsSpeed').textContent=measured?lm.observed_output_tps.toFixed(1)+' t/s':'—';
+  $('rsSpeed').title=measured?tr('实际输出 Token ÷ 全部 API 请求时长，含等待时间','Output tokens / API wall time, including waits'):tr('无完整的流式用量或时长','No complete streaming usage or time');
   const ctxOpts=matching?(lm.context_length||p.model_metadata?.[p.selected_model]?.context_length||0):0;
   const ctx=document.getElementById('rsContext');
   const prompt=matching&&lm.last_prompt_tokens>0?lm.last_prompt_tokens:null;
@@ -939,7 +949,18 @@ function renderUsageDetails(){
   row('当前模型',p?(p.name+' · '+(p.selected_model||'未选模型')):'未配置供应商');row('任务状态',state.running?(state.task&&state.task.label||$('status').textContent):(state.lastOutcome?taskStateLabel(state.lastOutcome):'就绪'));
   row('会话 Token',u.known?('输入 '+formatNumber(u.prompt_tokens)+' / 输出 '+formatNumber(u.completion_tokens)+' / 总计 '+formatNumber(u.total_tokens)):'未知');
   if(u.known&&u.cache_known&&Number(u.prompt_tokens)>0)row('缓存命中率',(100*Number(u.cache_read_tokens)/Number(u.prompt_tokens)).toFixed(1)+'%  ·  命中 '+formatNumber(u.cache_read_tokens)+' / 未命中 '+formatNumber(u.cache_miss_tokens));else row('缓存统计','未知（供应商未返回完整缓存字段）');
-  row('生成速度','未知（供应商未返回独立生成耗时；不虚构吞吐量）');row('估算费用',m&&m.estimated_cost!==null&&m.estimated_cost!==undefined?('USD '+Number(m.estimated_cost).toFixed(4)+'（估算，不是账单）'):'未知（未配置明确单价）');
+  row(tr('生成速度','Generation speed'),tr('未知，模型未单独报告生成用时','Unknown, no provider generation time'));
+  if(m){
+    const elapsed=n=>Number.isFinite(n)?formatNumber(Math.round(n))+' ms':'—';
+    row(tr('观测输出速率','Observed output rate'),Number.isFinite(m.observed_output_tps)?m.observed_output_tps+' Token/s · '+tr('实际输出 Token ÷ API 总耗时，含等待','reported output tokens / API time, including waits'):'—');
+    row(tr('首段正文','First text'),elapsed(m.first_text_ms)+' · '+tr('从对应请求发起计时','from the corresponding HTTP request'));
+    row(tr('请求前准备','Before first request'),elapsed(m.first_request_ms));
+    if(m.local){
+      row(tr('本地组装','Local assembly'),elapsed(m.local.context_ms));
+      if(m.local.attachment_ms)row(tr('附件解析','File parsing'),elapsed(m.local.attachment_ms)+' · '+tr('复用 ','cache hits ')+m.local.attachment_cache_hits);
+    }
+  }
+  row('估算费用',m&&m.estimated_cost!==null&&m.estimated_cost!==undefined?('USD '+Number(m.estimated_cost).toFixed(4)+'（估算，不是账单）'):'未知（未配置明确单价）');
   if(m){row('最近任务',m.task_id+' · '+taskStateLabel(m.state));row('API 调用',m.api_calls+' 次（成功 '+m.successful_responses+' / 429 '+m.rate_limited_responses+' / 重试 '+m.retries+' / 错误 '+m.errors+'）');row('最近实际用量',!m.usage_known?'未知':'输入 '+formatNumber(m.input_tokens)+' / 输出 '+formatNumber(m.output_tokens)+' / 总计 '+formatNumber(m.total_tokens)+' Token');row('缓存明细',m.cache_stats_known?('命中 '+formatNumber(m.cache_read_tokens)+' / 未命中 '+formatNumber(m.cache_miss_tokens)+' / 写入 '+formatNumber(m.cache_write_tokens)):'未知');row('耗时','任务 '+((m.duration_ms||0)/1000).toFixed(2)+' s · API 请求 '+((m.api_duration_ms||0)/1000).toFixed(2)+' s');row('任务预算',(m.budget.max_model_requests+' 次请求 / '+formatNumber(m.budget.max_total_tokens)+' Token / '+m.budget.max_seconds+' 秒')+(m.budget.exceeded?(' · 已触发：'+m.budget.reason):''));row('费用说明',m.cost_note||'未知');row('结果摘要',m.result_summary||'—');}
   else row('最近任务','本会话尚无任务计量记录。');
   row(tr('最近上下文输入','Latest context input'),$('rsContext').textContent);
@@ -993,7 +1014,9 @@ function buildLogGroup(messages,key){
   });
   details.append(stack); return details;
 }
-function renderChat(){
+function renderChat(keepPosition=false){
+  const priorScroll=$('scroll').scrollTop;
+  const follow=!keepPosition||nearEnd();
   const container=$('chat'); container.replaceChildren();
   const conv=state.conversation;
   const empty=!conv||!conv.messages||conv.messages.length===0;
@@ -1015,7 +1038,7 @@ function renderChat(){
     conv.messages.forEach((msg,i)=>{
       if(LOG_KINDS.includes(msg.kind)){if(!logs.length)logStart=i;logs.push(msg);return;}
       if(msg.kind==='user'){flush();const row=mk('div','message user');row.append(mk('div','bubble',msg.value));container.append(row);return;}
-      if(msg.kind==='agent'){const row=mk('div','message agent');const av=mk('img','avatar');av.src=ICON;av.alt='';row.append(av,mk('div','bubble',msg.value));container.append(row);flush();return;}
+      if(msg.kind==='agent'){container.append(agentRow(msg.value));flush();return;}
       if(msg.kind==='info')container.append(mk('div','info-note',msg.value));
     });
     if(!state.running)flush();
@@ -1025,7 +1048,8 @@ function renderChat(){
     const after=wrap.getBoundingClientRect(),dy=before.top-after.top;
     if(Math.abs(dy)>2){wrap.getAnimations().forEach(a=>a.cancel());wrap.animate([{transform:'translateY('+dy+'px)'},{transform:'translateY(0)'}],{duration:300,easing:'cubic-bezier(.2,.75,.25,1)'});}
   }
-  requestAnimationFrame(function(){ const sc=$('scroll'); sc.scrollTop=sc.scrollHeight; });
+  if(streaming&&state.running)container.append(streaming.row);
+  requestAnimationFrame(function(){ const sc=$('scroll'); sc.scrollTop=follow?sc.scrollHeight:priorScroll; });
 }
 function renderConversationHeader(){
   const conv=state.conversation; const title=(conv&&conv.title)||'新对话';
@@ -1070,23 +1094,29 @@ function updateRunningControls(){
   $('resetSettings').disabled=r; $('revokeAllGrants').disabled=!state.grants.length;
   updateManualState();
   if(typeof renderAttachments==="function")renderAttachments();
-  $('activity').hidden=!r;
+  $('activity').hidden=true;
   $('extensions').disabled=r;openLibrary.disabled=r;
-  $('settingsView').querySelectorAll('.settings-section').forEach(panel=>panel.inert=r&&panel.dataset.panel!=='diagnostics');
+  $('settingsView').querySelectorAll('.settings-section').forEach(panel=>{
+    panel.inert=r&&!['diagnostics','permissions'].includes(panel.dataset.panel);
+    if(panel.dataset.panel==='permissions')panel.querySelectorAll('.card').forEach(card=>card.inert=r&&!card.contains($('revokeAllGrants')));
+  });
   syncSelects();
 }
 function setReadyStatus(text){ $('status').textContent=text||'就绪'; renderRuntimeStatus(); }
 function setTaskState(nextState,label){
+  const phase={preparing:tr('准备中','Preparing'),waiting_model:label==='正在分析'?tr('正在分析','Analyzing'):tr('正在思考','Thinking'),
+    running_tool:tr('正在执行','Working'),waiting_approval:tr('等待确认','Review'),rate_limited:tr('限流重试','Rate limited'),writing:tr('正在回答','Replying')};
+  label=phase[nextState]||label;
   state.task={state:nextState,label:label||''};
   const map={preparing:'准备中',waiting_model:'等待模型',running_tool:'执行中',waiting_approval:'等待批准',rate_limited:'限流重试',complete:'已完成',cancelled:'已停止',failed:'任务失败',paused:'已暂停',budget_exceeded:'预算暂停'};
   $('status').textContent=map[nextState]||label||nextState||'运行中';
   if(nextState==='complete'||nextState==='cancelled'||nextState==='failed'||nextState==='paused'||nextState==='budget_exceeded'){ $('activity').hidden=true; }
-  else{ $('activity').hidden=false; $('activityText').textContent=label||map[nextState]||'正在执行…'; }
+  else{ $('activity').hidden=true; $('activityText').textContent=''; }
   renderRuntimeStatus();
 }
 function setRunning(flag){
   state.running=flag;
-  if(flag){ $('activity').hidden=false; state.task=state.task||{state:'preparing',label:'正在准备任务…'}; }
+  if(flag){ $('activity').hidden=true; state.task=state.task||{state:'preparing',label:'正在准备任务…'}; }
   else{ $('activity').hidden=true; state.task=null; $('stop').disabled=false; }
   updateRunningControls();
 }
@@ -1189,7 +1219,8 @@ async function deleteCurrent(){
 }
 
 async function send(manual){
-  if(!state.ready||state.running||switching||state.pendingApproval)return;
+  if(!state.ready||state.running||switching||state.pendingApproval||attachmentBusy)return;
+  if(!$('attachmentRange').hidden){$('attachmentRange').querySelector('input')?.focus();return;}
   const input=$('input'); const files=activeAttachments(); const task=input.value.trim()||(!manual&&files.length?tr('请分析附件。','Please analyze the attachments.'): ''); if(!task)return;
   if(manual&&files.length){showToast(tr('请先移除附件或切回对话模式','Remove attachments or switch back to chat'),'error');return;}
   if(attachmentBusy)return;
@@ -1207,6 +1238,14 @@ async function send(manual){
   if(!state.conversation)state.conversation=newDraft(state.workspace);
   const convId=state.conversation.id;
   const opts={workspace:state.workspace,mode:state.mode,remember:true,attachment_ids:files.map(a=>a.id)};
+  const to=attachmentRecipient();
+  if(to){
+    const notice=$('attachmentDestination');
+    if(notice.dataset.scope!==JSON.stringify(to)||!notice.getClientRects().length){
+      renderAttachments();showToast(tr('请核对附件接收方并重新发送','Check the recipient and send again'));return;
+    }
+    opts.attachment_send=to;
+  }
   if(!manual){ Object.assign(opts,taskOptions());const p=currentProvider(); opts.provider_id=p.id; opts.model=p.selected_model; if($('quickEffort').value)opts.effort=$('quickEffort').value; }
   state.lastOutcome=null;state.lastMetrics=null;setRunning(true); state.task={state:'preparing',label:'正在准备任务…'}; setTaskState('preparing','正在准备任务…');
   try{
@@ -1217,7 +1256,7 @@ async function send(manual){
 }
 async function stopTask(){
   if(!state.running)return;
-  $('stop').disabled=true; $('status').textContent='正在停止…'; $('activityText').textContent='正在停止当前任务…';
+  $('stop').disabled=true; $('status').textContent='正在停止…'; setTaskState('stopping',tr('正在停止','Stopping'));
   try{await window.pywebview.api.stop();}catch(err){showToast('停止请求失败：'+err,'error');$('stop').disabled=false;}
 }
 const reviewedRequests=new Set();
@@ -1233,6 +1272,7 @@ function showReview(request){
   state.pendingApproval=request;
   $('approvalTitle').textContent=request.title;
   $('reviewScope').textContent=request.local ? tr('扩展','Extensions') : localize(permissionLabels[state.mode]?.[0]||state.mode);
+  if(!request.local&&state.mode==='全机访问')$('reviewScope').prepend(glyph('warning'));
   $('approvalText').textContent=request.text;
   $('approvalText').scrollTop=0;
   $('acceptTask').hidden=!request.reusable;
@@ -1264,12 +1304,15 @@ function handleEvent(e){
   if(!e||!e.kind)return;
   const conv=state.conversation; const same=conv&&e.conversation===conv.id;
   if(e.kind==='state'){
-    if(same&&e.value==='preparing'){liveTask=e.task_id;reviewedRequests.clear()}
-    if(same||!conv)setTaskState(e.value||e.state,e.label);
-    const statuses={waiting_model:tr('正在等待模型响应','Waiting for model'),running_tool:tr('正在执行工具','Running tool'),waiting_approval:tr('等待操作批准','Waiting for approval'),rate_limited:tr('供应商限流','Provider rate limit')};
-    if(same&&statuses[e.value]&&conv.messages.at(-1)?.status!==e.value){conv.messages.push({kind:'event',value:statuses[e.value],ts:new Date().toISOString(),status:e.value});renderChat();}
+    if(same&&e.value==='preparing'){liveTask=e.task_id;reviewedRequests.clear();clearStream()}
+    if(same&&e.task_id===liveTask){
+      if(['running_tool','waiting_model','waiting_approval','rate_limited'].includes(e.value))clearStream();
+      setTaskState(e.value||e.state,e.label);
+    }
     return;
   }
+  if(e.task_id&&e.task_id!==liveTask)return;
+  if(e.kind==='delta'){if(same)receiveText(e);return;}
   if(e.kind==='approval'){
     if(!same||!state.running||!e.id||liveTask!==e.task_id||reviewedRequests.has(e.id))return;
     reviewedRequests.add(e.id);
@@ -1283,7 +1326,7 @@ function handleEvent(e){
   if(e.kind==='metrics'){ if(same&&e.value){state.lastMetrics=e.value;renderRuntimeStatus();} return; }
   if(e.kind==='done'){
     if(same||!conv){ state.lastOutcome=e.state; setRunning(false); if(e.state==='complete')setReadyStatus('已完成'); else if(e.state==='cancelled')setReadyStatus('已停止'); else if(e.state==='failed')setReadyStatus('任务失败'); else if(e.state==='paused')setReadyStatus('已暂停（防重复）'); else if(e.state==='budget_exceeded')setReadyStatus('已暂停（预算）'); else setReadyStatus('就绪'); }
-    if(e.task_id===liveTask){clearReview();liveTask=''}
+    if(e.task_id===liveTask){clearStream();clearReview();liveTask=''}
     refreshConversations(); refreshGrantsAndAudit(); if(state.settingsOpen&&state.settingsSection==='diagnostics')refreshTaskMetrics(true); return;
   }
   if(!same)return;
@@ -1295,15 +1338,16 @@ function handleEvent(e){
   }else if(e.kind==='tool'||e.kind==='retry'||e.kind==='info'){
     conv.messages.push({kind:e.kind,value:e.value,ts:new Date().toISOString()}); renderChat();
   }else if(e.kind==='reply'){
+    const draft=streaming,follow=nearEnd();
     conv.messages.push({kind:'agent',value:e.value,ts:new Date().toISOString(),status:e.status||''});
-    renderConversationHeader(); renderChat();
+    clearStream();renderConversationHeader();renderChat(!!draft&&!follow);
   }
 }
 async function pollLoop(){
   if(!state.ready)return;
   try{ const events=await window.pywebview.api.poll(); if(Array.isArray(events))for(let i=0;i<events.length;i++)handleEvent(events[i]); }
   catch(err){ $('status').textContent='连接异常'; }
-  setTimeout(pollLoop,110);
+  setTimeout(pollLoop,state.running?24:120);
 }
 function populateStaticOptions(){
   const modes=Object.keys(permissionLabels);
@@ -1666,7 +1710,7 @@ async function deleteEditedProvider(){
   }catch(err){setProviderMessage('删除失败：'+err,true);}
 }
 
-function anyModalOpen(){ return !!state.pendingApproval||$('renameDialog').open||$('confirmDialog').open; }
+function anyModalOpen(){ return !!state.pendingApproval||$('renameDialog').open||$('confirmDialog').open||$('updateDialog').open; }
 function taskStateLabel(s){return ({complete:'完成',failed:'失败',cancelled:'已取消',paused:'防重复暂停',budget_exceeded:'预算暂停'})[s]||s||'—';}
 function renderTaskMetrics(tasks){
   const box=clear($('taskMetricsList'));
@@ -1732,7 +1776,7 @@ function bindEvents(){
   $('workspaceBtn').addEventListener('click',function(){workspaceMenu(this);});
   $('workspaceChoose').addEventListener('click',function(){chooseWorkspace(true);});
   $('workspaceNewChat').addEventListener('click',function(){ if(!state.workspace){showToast('请先选择工作区','error');return;} state.conversation=newDraft(state.workspace); closeSettings(); renderAll(); $('input').focus(); });
-  $('mode').addEventListener('change',function(){state.mode=$('mode').value;updateManualState();});
+  $('mode').addEventListener('change',function(){state.mode=$('mode').value;updateManualState();renderAttachments();});
   bindAttachments();
   $('send').addEventListener('click',function(){send(terminal);});
   $('manual').addEventListener('click',toggleTerminal);

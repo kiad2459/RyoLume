@@ -19,7 +19,7 @@ def exchange(cfg, token="", call=None, stopped=lambda:False):
                                      "APPDATA","LOCALAPPDATA","COMSPEC","PATHEXT") if k in os.environ}
     flags = getattr(subprocess,"CREATE_NO_WINDOW",0)
     with tempfile.TemporaryDirectory(prefix="plume-mcp-") as cwd:
-        with subprocess.Popen([str(PYTHON),"-I","-X","utf8",str(ROOT/"mcp_client.py")],
+        with subprocess.Popen([str(PYTHON),"-I","-B","-X","utf8",str(ROOT/"mcp_client.py")],
                 cwd=cwd, env=env, creationflags=flags, stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
             deadline = time.monotonic()+cfg["timeout"]
@@ -140,7 +140,7 @@ class Hub:
         return {"servers":[dict(c,id=k,enabled=k in self.enabled,auth=bool(self.secret(k)),
                         **self.discovered.get(k,{})) for k,c in self.servers.items()],
                 "example":dict(name="Text counter",transport="stdio",command=str(PYTHON),
-                               args=["-I",str(ROOT/"examples"/"text_server.py")],timeout=20)}
+                               args=["-I","-B",str(ROOT/"examples"/"text_server.py")],timeout=20)}
 
     def secret(self,sid):
         return self.credentials.get(sid,"windows") if self.servers[sid]["transport"]=="http" else ""

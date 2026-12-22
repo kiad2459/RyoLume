@@ -1,0 +1,133 @@
+{
+  "version": "0.4.0-preview.1",
+  "model_quality": "NOT_RUN",
+  "real_api": "NOT_RUN",
+  "method": "Loopback scripted decisions, real isolated tools. Approvals counted as simulated user interventions. No usage emitted.",
+  "tasks": [
+    {
+      "id": 1,
+      "task": "greeting and conversation",
+      "status": "PASS",
+      "elapsed_ms": 237.69,
+      "approvals": 0,
+      "recovery": "not needed",
+      "local_model_calls": 1,
+      "live_api": "NOT_RUN",
+      "provider_tokens": null,
+      "cost": null,
+      "evidence": "One local chat request, no tools or review, no system footer."
+    },
+    {
+      "id": 2,
+      "task": "DOCX and PDF summary",
+      "status": "PASS",
+      "elapsed_ms": 312.03,
+      "approvals": 0,
+      "recovery": "not needed",
+      "local_model_calls": 1,
+      "live_api": "NOT_RUN",
+      "provider_tokens": null,
+      "cost": null,
+      "evidence": "DOCX and PDF facts reached the peer exactly once. Fixed expected summary matched."
+    },
+    {
+      "id": 3,
+      "task": "generate an openable document or spreadsheet",
+      "status": "NOT_IMPLEMENTED",
+      "elapsed_ms": null,
+      "approvals": null,
+      "recovery": null,
+      "local_model_calls": null,
+      "live_api": "NOT_RUN",
+      "provider_tokens": null,
+      "cost": null
+    },
+    {
+      "id": 4,
+      "task": "write code, run tests and repair",
+      "status": "PASS",
+      "elapsed_ms": 4146.76,
+      "approvals": 3,
+      "recovery": "AssertionError and exit 1, changed file, reran test, observed exit 0.",
+      "local_model_calls": 5,
+      "live_api": "NOT_RUN",
+      "provider_tokens": null,
+      "cost": null,
+      "evidence": "Real workspace file writes and two isolated local Python executions."
+    },
+    {
+      "id": 5,
+      "task": "batch file organization",
+      "status": "NOT_IMPLEMENTED",
+      "elapsed_ms": null,
+      "approvals": null,
+      "recovery": null,
+      "local_model_calls": null,
+      "live_api": "NOT_RUN",
+      "provider_tokens": null,
+      "cost": null
+    },
+    {
+      "id": 6,
+      "task": "public information with sources",
+      "status": "NOT_IMPLEMENTED",
+      "elapsed_ms": null,
+      "approvals": null,
+      "recovery": null,
+      "local_model_calls": null,
+      "live_api": "NOT_RUN",
+      "provider_tokens": null,
+      "cost": null
+    },
+    {
+      "id": 7,
+      "task": "authorized browser or desktop action",
+      "status": "NOT_IMPLEMENTED",
+      "elapsed_ms": null,
+      "approvals": null,
+      "recovery": null,
+      "local_model_calls": null,
+      "live_api": "NOT_RUN",
+      "provider_tokens": null,
+      "cost": null
+    },
+    {
+      "id": 8,
+      "task": "recover scoped project knowledge",
+      "status": "PASS",
+      "elapsed_ms": 317.57,
+      "approvals": 1,
+      "recovery": "not needed",
+      "local_model_calls": 2,
+      "live_api": "NOT_RUN",
+      "provider_tokens": null,
+      "cost": null,
+      "evidence": "Reopened profile, recalled a project note after approval, verified removal on the next request."
+    },
+    {
+      "id": 9,
+      "task": "background execution, stop and recovery",
+      "status": "NOT_IMPLEMENTED",
+      "elapsed_ms": null,
+      "approvals": null,
+      "recovery": null,
+      "local_model_calls": null,
+      "live_api": "NOT_RUN",
+      "provider_tokens": null,
+      "cost": null
+    },
+    {
+      "id": 10,
+      "task": "call an external extension",
+      "status": "PASS",
+      "elapsed_ms": 5493.64,
+      "approvals": 2,
+      "recovery": "not needed",
+      "local_model_calls": 2,
+      "live_api": "NOT_RUN",
+      "provider_tokens": null,
+      "cost": null,
+      "evidence": "Discovered, enabled, invoked the standalone stdio count_words server, disabled, registry empty."
+    }
+  ]
+}

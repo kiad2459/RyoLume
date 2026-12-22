@@ -145,12 +145,19 @@ class TaskMetrics:
         self.cache_read_tokens=0;self.cache_miss_tokens=0;self.cache_write_tokens=0
         self.full_usage=True
         self.usage_responses=0;self.unknown_usage_responses=0;self.cache_reporting_responses=0
+        self.first_text_ms=None;self.first_request_ms=None
         self.api_duration_ms=0.0;self._attempt_starts=[];self.finished=False;self.last_prompt_tokens=0
         self.finished_at=None;self.duration_ms=0;self.state=None;self.result_summary=""
     def before_attempt(self,request=None):
         self.budget.before_attempt()
         if request is not None:self.budget.constrain_request(request)
-        self.api_calls+=1;self._attempt_starts.append(time.perf_counter())
+        start=time.perf_counter()
+        if self.first_request_ms is None:self.first_request_ms=round((start-self.started_mono)*1000,2)
+        self.api_calls+=1;self._attempt_starts.append(start)
+
+    def on_text(self,text):
+        if self.first_text_ms is None and self._attempt_starts and text.strip():
+            self.first_text_ms=round((time.perf_counter()-self._attempt_starts[-1])*1000,2)
     def after_response(self,response):
         start=self._attempt_starts.pop() if self._attempt_starts else time.perf_counter()
         self.api_duration_ms+=max(0.0,(time.perf_counter()-start)*1000.0)
@@ -213,6 +220,9 @@ class TaskMetrics:
                 "provider_id":self.provider_id,"provider_kind":self.provider_kind,"model":self.model,"kind":self.kind,
                 "started_at":self.started_at,"finished_at":self.finished_at,"duration_ms":self.duration_ms,
                 "api_duration_ms":round(self.api_duration_ms,1),"api_calls":self.api_calls,
+                "first_text_ms":self.first_text_ms,"first_request_ms":self.first_request_ms,
+                "observed_output_tps":round(self.output_tokens*1000/self.api_duration_ms,2) if
+                    self.api_duration_ms>0 and self.output_tokens and self.full_usage and not self.errors else None,
                 "successful_responses":self.successful_responses,"rate_limited_responses":self.rate_limited_responses,
                 "retries":self.retries,"retry_wait_ms":round(self.retry_wait_seconds*1000,1),"errors":self.errors,
                 "error_types":dict(self.error_types),"input_tokens":self.input_tokens,"output_tokens":self.output_tokens,

@@ -1,0 +1,222 @@
+{
+  "version": "0.4.1",
+  "unit_tests": 140,
+  "webview_checks": [
+    "window_title",
+    "splash_releases_after_initialization",
+    "update_badge_next_to_settings",
+    "update_dialog_has_verified_download",
+    "update_dialog_closes",
+    "dpi_aware_startup_center",
+    "new_draft_welcome_and_composer_centered",
+    "attachment_button_visible",
+    "attachment_chip_visible",
+    "attachment_removed",
+    "typing_keeps_same_centered_composer",
+    "single_window_svg_ink",
+    "sidebar_inline_vector",
+    "personal_assistant_positioning",
+    "six_settings_sections",
+    "same_handwritten_wordmark",
+    "full_access_is_opt_in",
+    "custom_titlebar_drag_region",
+    "vector_logo",
+    "normal_window_fits",
+    "window_controls_are_svg",
+    "titlebar_menu_action_is_functional",
+    "small_700x520_fits",
+    "settings_fit_general",
+    "settings_fit_providers",
+    "settings_fit_permissions",
+    "settings_fit_workspaces",
+    "settings_fit_appearance",
+    "settings_fit_diagnostics",
+    "english_language_changes_actual_ui",
+    "english_covers_visible_ui_strings",
+    "language_switches_back_to_chinese",
+    "density_changes_actual_layout",
+    "density_persists_to_config",
+    "sidebar_setting_changes_layout_and_config",
+    "sidebar_toggle_hides_sidebar",
+    "sidebar_toggle_shows_sidebar",
+    "default_workspace_setting_switches_actual_workspace",
+    "provider_probe_is_not_save",
+    "secret_not_in_visible_dom",
+    "capability_gate_disables_reasoning",
+    "capability_gate_allows_output",
+    "first_saved_provider_active",
+    "provider_card_visible",
+    "model_switch",
+    "terminal_blank",
+    "draft_restored",
+    "permission_popup_keeps_focus",
+    "all_custom_dropdowns",
+    "permission_selection",
+    "permission_order",
+    "keyboard_end",
+    "keyboard_focus_restored",
+    "full_access_warning_visible",
+    "full_access_label_not_clipped_at_700",
+    "memory_default_off",
+    "confirmed_only",
+    "memory_options_persisted",
+    "sent_message_docks_same_composer",
+    "plain_chat_hides_framework_startup",
+    "actual_context_tokens_and_capacity",
+    "cache_ring_reports_actual_progress",
+    "all_status_metrics_visible",
+    "runtime_status_reports_reported_usage",
+    "usage_detail_dialog_shows_real_values",
+    "usage_detail_dialog_fits_window",
+    "rename_updates_title",
+    "history_search_reopen_preserves_reply",
+    "theme_dark_and_font18_applied",
+    "dark_font18_settings_fit_general",
+    "dark_font18_settings_fit_providers",
+    "dark_font18_settings_fit_permissions",
+    "dark_font18_settings_fit_workspaces",
+    "dark_font18_settings_fit_appearance",
+    "dark_font18_settings_fit_diagnostics",
+    "compact_status_visible",
+    "command_intent",
+    "approval_shows_precise_command",
+    "approval_dialog_fits_700x520_dark_font18",
+    "manual_command_exit_and_output",
+    "activity_timeline",
+    "appearance_restores_light_font14",
+    "grant_list_renders_session_authorization",
+    "audit_records_visible",
+    "diagnostics_have_real_environment",
+    "task_metrics_panel_has_records",
+    "about_identity_license_dependencies_and_no_fake_links",
+    "diagnostics_include_real_build_identity",
+    "secret_not_in_visible_ui",
+    "mcp_tool_schema",
+    "enabled_in_window",
+    "disabled_in_window",
+    "real_skill_import",
+    "real_plugin_import",
+    "inline_terminal",
+    "quick_effort_between_model_permissions",
+    "persona_control_exists",
+    "memory_extension_above_workspace",
+    "archive_control_exists",
+    "chat_actions_hidden",
+    "status_type_coherent",
+    "single_settings_entry",
+    "confirmation_theme_color",
+    "no_uncaught_ui_errors",
+    "mock_model_called_once",
+    "scope_inline",
+    "task_command_inline",
+    "same_request_id_is_ignored",
+    "two_real_shell_runs",
+    "no_residual_review",
+    "full_greeting_no_review",
+    "destination_shown",
+    "no_duplicate_send",
+    "attachment_no_workspace_tools",
+    "rich_text",
+    "html_inert",
+    "markdown_mathml_copy",
+    "inert_media_and_math",
+    "text_before_done",
+    "single_stable_primary_action",
+    "stream_one_final_bubble",
+    "completed_action_restores_send",
+    "stream_no_stale_events",
+    "range_keyboard_focus",
+    "visible_recipient_in_strict_mode",
+    "strict_selected_lines_only",
+    "empty_response_marks_failure",
+    "stopped_stream",
+    "full_warning_in_review",
+    "revoke_cancels_review",
+    "inline_js_clean",
+    "secret_never_written_to_disk",
+    "profile_instance_gate",
+    "styled_tray_menu",
+    "tray_hide_restore_preserves_task",
+    "explicit_exit_refuses_running_task"
+  ],
+  "scenarios": {
+    "e2e": [
+      {
+        "name": "file_analysis",
+        "status": "PASS"
+      },
+      {
+        "name": "small_python_program",
+        "status": "PASS"
+      },
+      {
+        "name": "fail_then_repair",
+        "status": "PASS"
+      },
+      {
+        "name": "powershell_command_approval",
+        "status": "PASS"
+      },
+      {
+        "name": "stop_and_recovery",
+        "status": "PASS"
+      }
+    ],
+    "protocol": [
+      {
+        "name": "429_retry_usage_accounting",
+        "status": "PASS"
+      },
+      {
+        "name": "token_budget_stops_tool_and_next_request",
+        "status": "PASS"
+      },
+      {
+        "name": "duplicate_read_guard",
+        "status": "PASS"
+      }
+    ],
+    "field": [
+      {
+        "name": 1,
+        "status": "PASS"
+      },
+      {
+        "name": 2,
+        "status": "PASS"
+      },
+      {
+        "name": 3,
+        "status": "NOT_IMPLEMENTED"
+      },
+      {
+        "name": 4,
+        "status": "PASS"
+      },
+      {
+        "name": 5,
+        "status": "NOT_IMPLEMENTED"
+      },
+      {
+        "name": 6,
+        "status": "NOT_IMPLEMENTED"
+      },
+      {
+        "name": 7,
+        "status": "NOT_IMPLEMENTED"
+      },
+      {
+        "name": 8,
+        "status": "PASS"
+      },
+      {
+        "name": 9,
+        "status": "NOT_IMPLEMENTED"
+      },
+      {
+        "name": 10,
+        "status": "PASS"
+      }
+    ]
+  }
+}

@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import time
+import asyncio
 import httpx
 
 class AgentCancelled(RuntimeError):
@@ -43,18 +44,68 @@ def wait_cancelable(delay,stopped,poll=0.05):
         if left<=0:return
         time.sleep(min(poll,left))
 
+class ModelTransport(httpx.BaseTransport):
+    """One reusable pool per serial model run, with cancellation during any I/O.
+
+    The synchronous LangGraph and chat callers keep their normal interface.
+    Cancelling closes the in-flight async exchange, including a suspended read.
+    No abandoned thread can deliver a late fragment or initiate another call.
+    """
+    def __init__(self,trust_env,stopped,stream_sink):
+        self.pool=httpx.AsyncHTTPTransport(trust_env=trust_env,retries=0)
+        self.runner=asyncio.Runner()
+        self.stopped=stopped
+        self.emit=stream_sink
+
+    async def _exchange(self,request):
+        from chat_stream import collect
+        response=await self.pool.handle_async_request(request)
+        try:
+            return await collect(response,request,self.emit,self.stopped)
+        finally:
+            await response.aclose()
+
+    async def _wait(self,request):
+        task=asyncio.create_task(self._exchange(request))
+        try:
+            while not task.done():
+                if self.stopped():
+                    raise AgentCancelled("任务已停止")
+                await asyncio.wait([task],timeout=.04)
+            return task.result()
+        finally:
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task,return_exceptions=True)
+
+    def handle_request(self,request):
+        request.read()
+        return self.runner.run(self._wait(request))
+
+    def close(self):
+        try:
+            self.runner.run(self.pool.aclose())
+        finally:
+            self.runner.close()
+
+
 class RetryTransport(httpx.BaseTransport):
-    def __init__(self,inner=None,max_retries=2,base_delay=1.0,max_wait=60.0,stopped=lambda:False,on_retry=None,before_attempt=None,after_response=None,after_error=None):
+    def __init__(self,inner=None,max_retries=2,base_delay=1.0,max_wait=60.0,stopped=lambda:False,on_retry=None,before_attempt=None,after_response=None,after_error=None,stream_sink=None):
+        self.stream_sink=stream_sink
         self.inner=inner or httpx.HTTPTransport();self.max_retries=max(0,int(max_retries))
         self.base_delay=max(0.0,float(base_delay));self.max_wait=max(0.0,float(max_wait))
         self.stopped=stopped;self.on_retry=on_retry;self.retry_count=0
         self.before_attempt=before_attempt;self.after_response=after_response;self.after_error=after_error
 
     def handle_request(self,request):
+        if self.stream_sink:
+            from chat_stream import prepare
+            request=prepare(request)
         for attempt in range(self.max_retries+1):
             if self.stopped():raise AgentCancelled("任务已停止")
             if self.before_attempt:self.before_attempt(request)
-            try:response=self.inner.handle_request(request)
+            try:
+                response=self.inner.handle_request(request)
             except Exception as exc:
                 if self.after_error:self.after_error(exc)
                 raise
@@ -74,8 +125,8 @@ class RetryTransport(httpx.BaseTransport):
     def close(self):
         self.inner.close()
 
-def make_client(local,timeout,max_retries,base_delay,stopped,on_retry=None,trust_env=None,before_attempt=None,after_response=None,after_error=None):
-    inner=httpx.HTTPTransport(trust_env=(not local if trust_env is None else trust_env),retries=0)
-    transport=RetryTransport(inner=inner,max_retries=max_retries,base_delay=base_delay,stopped=stopped,on_retry=on_retry,
-                             before_attempt=before_attempt,after_response=after_response,after_error=after_error)
+def make_client(local,timeout,max_retries,base_delay,stopped,on_retry=None,trust_env=None,before_attempt=None,after_response=None,after_error=None,stream_sink=None,max_wait=60):
+    inner=ModelTransport(not local if trust_env is None else trust_env,stopped,stream_sink)
+    transport=RetryTransport(inner=inner,max_retries=max_retries,max_wait=max_wait,base_delay=base_delay,stopped=stopped,on_retry=on_retry,
+                             before_attempt=before_attempt,after_response=after_response,after_error=after_error,stream_sink=stream_sink)
     return httpx.Client(transport=transport,follow_redirects=False,timeout=timeout)

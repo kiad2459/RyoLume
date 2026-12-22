@@ -3,7 +3,7 @@
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
-> v0.3.0-alpha.3 · Windows developer preview · MIT License.
+> v0.4.1 · Windows developer preview · MIT License.
 
 RyoLume is a Windows-first personal agent built with Python, LangChain and WebView2. It brings model providers, local development tools, conversation history and user-controlled permissions into one application.
 
@@ -18,9 +18,19 @@ Built on the work of others, built for others to build upon.
 - Close to the Windows notification area without stopping an active task; restore or explicitly exit from the tray.
 - MCP connection and approved tool use; opt-in standard SKILL.md text import and declarative, read-only RyoLume plugins. Bundled scripts and arbitrary native plugin code are not imported or executed.
 
+## 0.4.1 · Software update notifications
+
+Greetings, everyday questions and document-only tasks use one Chat Completions call without constructing a tool graph. Execution requests retain the LangChain tool registry and budgets. Compatible providers stream text into the current answer. Local Markdown, MathML and copy controls keep code intact. The desktop never executes model HTML or fetches answer images.
+
+With any permission preset, check the endpoint, model and selected attachment ranges above the composer. Sending by button or Enter authorizes that selection once. Changing the recipient or selection invalidates the decision. Tool results, MCP and personal memory have their own scopes.
+
+- The update icon next to Settings checks the official public GitHub Releases feed after startup and periodically while open. Available versions are highlighted, including public prereleases; opening the update panel shows release notes and installer availability.
+- Explicit downloads of the official x64 MSI are verified against GitHub's published SHA-256 digest before being saved. No LLM, user credentials or chat data are used for update checks. The current installer is unsigned and never silently executed: exit the app and run the downloaded MSI yourself.
+- Missing installers or digests and offline checks are shown accurately. See [update and upgrade guide](docs/V041-RELEASE.md).
+
 ## Windows packages and permission controls
 
-[Alpha 3 release](https://github.com/kiad2459/RyoLume/releases/tag/v0.3.0-alpha.3) · Windows x64 MSI and portable ZIP, both unsigned. Verify the published SHA-256 before running. WebView2 is required. The portable package shares the installed profile.
+Developer preview. The optional unsigned Windows x64 MSI and portable ZIP require WebView2. Check the adjacent SHA-256 file. Close older versions in the tray first. Preview and earlier installed versions use the same per-user profile. [Details and rollback](docs/V04-RELEASE.md).
 
 All task approvals appear in the composer. Use Trusted execution for everyday workspace checks. Full computer access is an opt-in for the current Windows account. It enables supported paths outside the workspace and a public Bing search tool. Review the destination and scope before approving. Read-only commands use a restricted grammar and native file operations. A task grant covers only the exact eligible command. See [approval boundaries and testing](docs/ALPHA-3.md).
 
@@ -37,7 +47,7 @@ Local command execution is not an operating-system sandbox. A process can act wi
 
 ## Tests
 
-Local verification: 112 automated tests, 113 actual WebView2 window checks and five offline end-to-end tasks on the development Windows computer. The earlier clean-source setup passed on this same Windows computer; a second independent installation and controlled live-provider benchmarks have not been completed. Mock model/tool tests are not live model performance evaluations. A second independent Windows machine setup and controlled live model cost benchmarks remain unverified.
+[Verification and latency fixtures](docs/V04-ACCEPTANCE.md) · [Roadmap](ROADMAP.md) · [Development log](DEVELOPMENT_LOG.md). Paid model latency, quality and prices remain unmeasured.
 
 Set PYTHONPATH to the local .deps directory or use a Python virtual environment with requirements.txt installed; run python -m unittest -v with the project test modules (test_*.py). See CONTRIBUTING.md and RELEASE-CHECKLIST.md.
 
@@ -50,7 +60,7 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 **RyoLume** 是一个面向 Windows 的个人智能助手（Personal AI Agent），以 Python、LangChain 和 WebView2 构建。它不绑定某一家模型供应商，而是让用户以自己选择的 API 或兼容本地端点驱动助手，在可控权限下完成对话、文件分析、代码修改和实际工具执行。它希望成为一个能够被理解、修改和扩展的个人 Agent 基础，而不只是一个聊天界面。
 
-> 沿着前人的道路走来，也为后来者留下一条路。  
+> 沿着前人的道路走来，也为后来者留下一条路。
 > Built on the work of others, built for others to build upon.
 
 ### 为什么开发 RyoLume？
@@ -63,7 +73,7 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 ### 当前版本能做什么？
 
-| 模块 | v0.3.0-alpha.3 当前能力 |
+| 模块 | v0.4.0-preview.1 当前能力 |
 | --- | --- |
 | 模型与对话 | 自定义供应商、模型列表、能力适配、个性化回复；历史会话独立保存、重命名、归档及恢复 |
 | 本地执行 | 工作区文件查看与编辑、经过授权的 PowerShell 命令、手动终端模式 |
@@ -71,6 +81,12 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 | 扩展中心 | MCP 接入、SKILL.md 文本型技能、声明式工具及示例 |
 | 桌面体验 | 矢量手写启动动画、深浅主题、窗口和托盘常驻、可视执行轨迹 |
 | 权限管理 | 只读、逐项审批、工作区编辑、受信任执行、主动选择的实验性全机访问 |
+
+### 文档与正常对话
+
+问候、普通问答和单纯文档分析使用轻量聊天路径。支持的服务可以逐段显示回答。标题、加粗、列表、表格、引用、代码与公式在本机排版。代码块和完整回复都可复制。空白、截断或异常断流会显示实际状态。
+
+所有档位都在输入框显示附件接收地址和模型。点击附件旁的“全文”可以选页码或行号。点击发送或按 Enter 仅授权本次选中的文本，不自动授权发送其他本机资料。文档提取上限及性能数据见[验收报告](docs/V04-ACCEPTANCE.md)。
 
 ### 输入框内确认权限
 
@@ -80,11 +96,11 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 ### 安装与初次使用
 
-从 [Alpha 3 发布页](https://github.com/kiad2459/RyoLume/releases/tag/v0.3.0-alpha.3) 下载 x64 MSI 或便携 ZIP，核对 SHA-256。两个包均未签名，内置 Python，需单独具备 WebView2。便携版请完整解压，运行 Start RyoLume.cmd。两个版本共享本机用户配置。
+这是本地候选版。Windows x64 提供未签名 MSI 和便携 ZIP。核对 SHA-256 后再使用。便携版需完整解压，再运行 Start RyoLume.cmd。两个包均内置 Python，需 WebView2。安装与回退见[版本说明](docs/V04-RELEASE.md)。
 
 从源码启动请按以下步骤操作。
 
-本次发布是开发者 Alpha 预览，优先面向 Windows 10 / Windows 11 x64。建议试用者首先使用一个临时工作区，避免用重要文件直接验证。
+本次为开发者本地预览，优先面向 Windows 10 / Windows 11 x64。建议试用者首先使用一个临时工作区，避免用重要文件直接验证。
 
 1. 安装 Python 3.12 x64 和 Microsoft Edge WebView2 Runtime。
 2. 从 GitHub Releases 下载源码压缩包，解压至可写目录，运行 Setup.cmd 安装依赖。
@@ -100,7 +116,7 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 ### 验证与后续路线
 
-Alpha 3 在开发机通过 112 项自动化测试、113 项 WebView2 实际窗口检查、5 项离线端到端任务和 3 项模拟协议检查。独立 Windows 机器上的安装、真实模型能力与费用对照仍需后续验证。
+自动化、真实 WebView2、协议和十项场景结果见[验收报告](docs/V04-ACCEPTANCE.md)。未使用付费模型，真实模型质量与费用对照标为 NOT_RUN。
 
 未来方向包括：提升同等任务质量下的 Token 效率、增强通用扩展兼容与插件开发接口、可控的内置浏览器和多智能体协作。每一项都以实际可复现的验收为目标，不把路线图中的计划当成已实现功能。
 
@@ -109,5 +125,11 @@ Alpha 3 在开发机通过 112 项自动化测试、113 项 WebView2 实际窗�
 **项目作者：纸谢（Copyright (c) 2026 纸谢）。** 代码与关联文档按照 [MIT 许可证](LICENSE) 开放；第三方组件保留各自许可证，项目名称与图形标识的使用请参阅 [BRAND.md](BRAND.md)。
 
 ### Chat attachments / 对话附件 (v0.3.0-alpha.2)
-Use the paperclip or drag files into the composer. Text/code, text-based PDF and DOCX are extracted locally (5 MiB per file, 5 files, 12,000 characters per file and 30,000 characters total). The selected excerpt is disclosed to the chosen remote provider only after one-task approval. Attachment bytes are not stored in chat history; attachment-related replies remain local and are not silently replayed. Scanned PDFs, encrypted documents and images are not supported yet. 
-点击回形针或拖入文件；支持文本、代码、可提取文本的 PDF 与 DOCX。每个文件上限 5 MiB，每条最多 5 个，单文件节选 12,000 字符、总计 30,000 字符；仅本次批准后向远程模型发送正文节选。暂不支持图片、扫描件 OCR 和加密文档。
+Use the paperclip or drag files into the composer. Text/code, text-based PDF and DOCX are extracted locally (5 MiB per file, 5 files, 12,000 characters per file and 30,000 characters total). The selected excerpt is disclosed to the chosen remote provider with task-specific consent. Attachment bytes are not stored in chat history; attachment-related replies remain local and are not silently replayed. Scanned PDFs, encrypted documents and images are not supported yet.
+点击回形针或拖入文件；支持文本、代码、可提取文本的 PDF 与 DOCX。每个文件上限 5 MiB，每条最多 5 个，单文件节选 12,000 字符、总计 30,000 字符；本批正文节选按当前档位的单次授权发送。暂不支持图片、扫描件 OCR 和加密文档。
+
+### 0.4.1 软件内更新
+
+设置旁的更新标志会在发现 GitHub 公开新版本时点亮（包括预发行版）。打开更新窗口可查看版本和更新说明；安装包已上传且提供 SHA-256 时才可在软件内下载并校验。下载后请退出旧程序并手动安装，保留本地配置。网络或安装包不可用时明确提示，不影响聊天。不需要模型调用，也不需要 GitHub 登录。
+
+[更新及安装说明](docs/V041-RELEASE.md)

@@ -60,4 +60,55 @@ class AttachmentTests(unittest.TestCase):
                 self.assertIn("ONLY_SELECTED_ATTACHMENT",run.call_args.args[0])
                 self.assertNotIn("ONLY_SELECTED_ATTACHMENT",str(bridge._history.load("one")))
                 self.assertTrue(bridge._history.load("one")["messages"][-1]["local_only"])
+
+
+class DirectSendTests(unittest.TestCase):
+    def setUp(self):
+        from permission_policy import FULL
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.bridge=Bridge(data_dir=Path(temp.name)/"data",credential_backend=InMemoryCredentialStore())
+        self.bridge.save_provider(dict(id="demo",kind="custom",name="Demo",base_url="https://example.com/v1",
+            credential_mode="windows",selected_model="fake"),"not-a-real-key")
+        aid=self.bridge.add_attachment("doc","test.txt",enc(b"LOCAL_FIXTURE"))["attachment"]["id"]
+        self.to=dict(mode=FULL,provider="demo",base="https://example.com/v1",workspace=temp.name,
+            model="fake",cid="doc",ids=[aid])
+        self.opts=dict(workspace=temp.name,mode=FULL,provider_id="demo",model="fake",
+            attachment_ids=[aid],attachment_send=self.to)
+
+    def run_task(self,response):
+        with patch.object(self.bridge,"_ask",return_value=False) as ask,patch("desktop_shell.agent_run",return_value=response) as run:
+            r=self.bridge.start_task("解析这个",self.opts,"doc")
+            self.assertTrue(r.get("ok"),r)
+            until=time.monotonic()+5
+            while self.bridge._running and time.monotonic()<until:time.sleep(.03)
+            self.assertFalse(self.bridge._running)
+            ask.assert_not_called()
+            self.assertIn("LOCAL_FIXTURE",run.call_args.args[0])
+            self.assertTrue(run.call_args.args[2].chat_only)
+            return next(e for e in self.bridge.poll() if e["kind"]=="done")["state"]
+
+    def test_explicit_send_is_single_use(self):
+        self.assertEqual(self.run_task("文档分析结果"),"complete")
+        self.assertIn("error",self.bridge.start_task("再来",self.opts,"doc"))
+        self.assertNotIn("LOCAL_FIXTURE",str(self.bridge._history.load("doc")))
+
+    def test_changed_scope_cannot_send(self):
+        for k in self.to:
+            cfg=dict(self.opts,attachment_send={**self.to,k:"changed"})
+            self.assertIn("error",self.bridge.start_task("解析这个",cfg,"doc"))
+        self.assertIn("error",self.bridge.start_task("解析这个",dict(self.opts,mode="严格确认"),"doc"))
+
+    def test_empty_is_not_complete(self):
+        self.assertEqual(self.run_task(" "),"failed")
+
+    def test_incomplete_and_private_blocks(self):
+        from agent_engine import final_answer,IncompleteAnswer
+        from langchain_core.messages import AIMessage
+        self.assertEqual(final_answer(AIMessage(content=[dict(type="reasoning",text="private"),dict(type="text",text="public")])),"public")
+        with self.assertRaisesRegex(IncompleteAnswer,"上限"):
+            final_answer(AIMessage(content="partial",response_metadata={"finish_reason":"length"}))
+        with self.assertRaisesRegex(IncompleteAnswer,"正文"):
+            final_answer(AIMessage(content="",additional_kwargs={"reasoning_content":"private"}))
+
 if __name__=="__main__":unittest.main()

@@ -51,11 +51,14 @@ class AccountTools(Tools):
                 return super().act(action)
             except (ValueError,OSError) as exc:return "访问拒绝："+str(exc)
         if name=="run_command":
-            from workspace_reads import classify
+            from workspace_reads import classify,repeatable
             if self.command_denied:return "用户拒绝执行，本任务不再运行命令"
             cmd=str(action.get("command",""))
             read=classify(cmd,self.root)
-            if self.endpoint and not self.endpoint.local and not read:
+            # The desktop can show a joint command+transfer decision only for
+            # the literal low-risk grammar, never for arbitrary shell output.
+            combined=(self.command_guard and getattr(self,"joint_command_review",False) and repeatable(cmd.strip(" \t")))
+            if self.endpoint and not self.endpoint.local and not read and not combined:
                 if not self.approve("全机访问 · 命令结果发送授权",cmd+"\n命令可能访问工作区之外；本次命令输出可能发送到 "+self.endpoint.base+"。"):
                     self.command_denied=True
                     return "未授权发送命令输出；本次命令未执行。"

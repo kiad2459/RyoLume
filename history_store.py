@@ -130,6 +130,17 @@ class ConversationStore:
             if p.exists():p.unlink();return True
             return False
 
+    def retain_previous_context(self,cid,limit,scope,prior_start):
+        """Keep a failed, stopped or manual turn on disk, out of future requests."""
+        with self._lock:
+            conv=self.load(cid)
+            if not 0<=limit<=len(conv["messages"]):raise ValueError("Invalid context boundary")
+            for message in conv["messages"][limit:]:
+                message["local_only"]=True
+            conv["context_scope"]=scope
+            conv["context_from_index"]=prior_start
+            return self.save(conv)
+
     def update_context(self,cid,scope,context_from_index):
         with self._lock:
             conv=self.load(cid);conv["context_scope"]=scope;conv["context_from_index"]=max(0,int(context_from_index))

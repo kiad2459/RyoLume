@@ -20,6 +20,7 @@ function approvalDisplay(s){
  return s;
 }
 const icons={
+ warning:'M10 2L19 17H1ZM10 7V11M10 14V14.1',
  min:'M2.5 10h15',max:'M3 3h14v14H3Z',restore:'M3 6H14V17H3ZM6 3H17V14',close:'M3.5 3.5l13 13M16.5 3.5l-13 13',
  side:'M2 4Q2 2.5 4 2.5H16Q18 2.5 18 4V16Q18 17.5 16 17.5H4Q2 17.5 2 16ZM7 3V17',
  sun:'M14 10A4 4 0 1 1 6 10A4 4 0 1 1 14 10M10 1V3M10 17V19M1 10H3M17 10H19M4 4L5 5M15 15L16 16M4 16L5 15M15 5L16 4',
@@ -69,6 +70,13 @@ function dismiss(focus=true){
  if(!owner)return;
  const old=owner;owner=null;popup.hidePopover();old.setAttribute('aria-expanded','false');if(focus)old.focus({preventScroll:true});
 }
+function focusChoice(button){
+ if(!button)return;
+ button.focus({preventScroll:true});
+ const item=button.getBoundingClientRect(),box=popup.getBoundingClientRect();
+ if(item.bottom>box.bottom)popup.scrollTop+=item.bottom-box.bottom+4;
+ else if(item.top<box.top)popup.scrollTop+=item.top-box.top-4;
+}
 function choices(b,items,wide=false){
  if(owner===b){dismiss();return}
  dismiss(false);closeMenus();owner=b;popup.replaceChildren();
@@ -85,7 +93,7 @@ function choices(b,items,wide=false){
  Object.assign(popup.style,{width:Math.min(innerWidth-24,Math.max(r.width,wide?362:218))+'px',maxHeight:Math.min(410,(above?r.top:innerHeight-r.bottom)-16)+'px'});
  popup.showPopover();
  popup.style.left=Math.max(10,Math.min(innerWidth-popup.offsetWidth-10,r.left))+'px';popup.style.top=(above?r.top-popup.offsetHeight-6:r.bottom+6)+'px';
- (popup.querySelector('[aria-selected=true]')||popup.firstElementChild)?.focus();
+ focusChoice(popup.querySelector('[aria-selected=true]')||popup.firstElementChild);
 }
 popup.onkeydown=e=>{
  const keys=['Escape','Tab','ArrowDown','ArrowUp','Home','End'];
@@ -93,7 +101,7 @@ popup.onkeydown=e=>{
  e.stopPropagation();if(e.key!=='Tab')e.preventDefault();
  if(keys.indexOf(e.key)<2){dismiss();return}
  const all=[...popup.children],i=all.indexOf(document.activeElement);
- all[e.key==='Home'?0:e.key==='End'?all.length-1:(i+(e.key==='ArrowDown'?1:-1)+all.length)%all.length].focus();
+ focusChoice(all[e.key==='Home'?0:e.key==='End'?all.length-1:(i+(e.key==='ArrowDown'?1:-1)+all.length)%all.length]);
 };
 document.addEventListener('pointerdown',e=>{if(owner&&!popup.contains(e.target)&&!owner.contains(e.target))dismiss(false)},true);
 window.addEventListener('resize',()=>dismiss());window.addEventListener('blur',()=>dismiss(false));
@@ -101,7 +109,7 @@ document.addEventListener('scroll',e=>{if(owner&&e.target!==popup&&e.target.cont
 function attachSelect(s){
  const b=mk('button','pick');b.id=s.id+'Pick';b.type='button';b.setAttribute('aria-haspopup','listbox');
  s.hidden=true;s.tabIndex=-1;s.after(b);
- if(s.id==='mode'){b.append(glyph('shield'));const warning=mk('span','full-warning','⚠');warning.hidden=true;warning.title='全机访问 · 高权限；在设置撤销 / Full access · revoke in Settings';warning.setAttribute('aria-hidden','true');b.append(warning);}
+ if(s.id==='mode'){b.append(glyph('shield'));const warning=mk('span','full-warning');warning.append(glyph('warning'));warning.hidden=true;warning.title='全机访问 · 高权限；在设置撤销 / Full access · revoke in Settings';warning.setAttribute('aria-hidden','true');b.append(warning);}
  b.append(mk('span','pick-label'),glyph('down'));
  b.onclick=()=>choices(b,[...s.options].filter(o=>!o.disabled).map(o=>({
   label:o.text,on:o.selected,help:permissionLabels[o.value]?localize(permissionLabels[o.value][2]):'',
@@ -145,7 +153,7 @@ function modelMenu(){
      switching=true;
      try{const res=await window.pywebview.api.select_provider(p.id,model);
       if(res.error)return showToast(res.error,'error');
-      state.lastMetrics=null;applyConfig(res.config);renderRuntimeStatus();
+      state.lastMetrics=null;applyConfig(res.config);renderAttachments();renderRuntimeStatus();
      }finally{switching=false}
     }});
   }
@@ -264,18 +272,88 @@ function renderTemplates(){
 
 
 // Attachments are scoped to a draft; only explicitly selected bytes reach Python.
-const attachmentDrafts=new Map();let attachmentBusy=false;
+const attachmentDrafts=new Map();let attachmentBusy=false,lastAttachmentRender=null,rangeEditor=null;
 function activeAttachments(){return attachmentDrafts.get(state.conversation?.id)||[];}
+function attachmentRecipient(){
+ const p=currentProvider(),files=activeAttachments();
+ if(terminal||!p?.selected_model||!files.length)return null;
+ return {cid:state.conversation.id,mode:state.mode,workspace:state.workspace,ids:files.map(a=>a.id),
+  provider:p.id,base:p.base_url.replace(/\/+$/,''),model:p.selected_model};
+}
+function chooseAttachmentRange(item,trigger){
+ const cid=state.conversation.id,strip=$('attachmentRange'),unit=item.unit==='page'?tr('页','Pages'):tr('行','Lines');
+ const previousFocus=document.activeElement,editor={cid,id:item.id,scope:JSON.stringify(attachmentRecipient())};rangeEditor=editor;
+ function closeRange(){if(rangeEditor===editor)rangeEditor=null;strip.hidden=true;}
+ strip.replaceChildren();strip.hidden=false;
+ strip.setAttribute('aria-label',item.name+' · '+unit);
+ function number(label,value){
+   const n=mk('input');n.setAttribute('aria-label',label);n.inputMode='numeric';n.type='number';
+   n.min=1;n.max=item.count;n.step=1;n.value=value;return n;
+ }
+ const start=number(tr('起始','Start')+unit,item.start),end=number(tr('结束','End')+unit,item.end);
+ const apply=mk('button','primary',tr('应用','Apply')),cancel=mk('button','secondary',tr('取消','Cancel'));
+ apply.type=cancel.type='button';
+ cancel.onclick=()=>{closeRange();const button=trigger.isConnected?trigger:[...document.querySelectorAll('.attachment-range')].find(x=>x.dataset.attachment===item.id);(button||$('attach')).focus({preventScroll:true})};
+ apply.onclick=async()=>{
+   if(attachmentBusy||state.conversation?.id!==cid)return;
+   if(!start.checkValidity()||!end.checkValidity()||+start.value<1||+start.value>+end.value){
+     showToast(tr('请检查范围','Check the range'),'error');return;
+   }
+   attachmentBusy=true;apply.disabled=true;cancel.disabled=true;
+   try{
+     const res=await window.pywebview.api.select_attachment_range(cid,item.id,+start.value,+end.value);
+     if(res.error){showToast(res.error,'error');return}
+     const items=attachmentDrafts.get(cid)||[],i=items.findIndex(x=>x.id===item.id);
+     if(i>=0)items[i]={...res.attachment,chars:res.chars};
+     closeRange();
+   }finally{attachmentBusy=false;apply.disabled=false;cancel.disabled=false;if(strip.hidden){renderAttachments();$('input').focus()}}
+ };
+ strip.onkeydown=e=>{if(e.key==='Escape'||e.key==='Enter'){e.preventDefault();e.stopPropagation();(e.key==='Escape'?cancel:apply).click()}};
+ strip.append(mk('span',null,unit+' · 1–'+item.count),start,mk('span',null,'–'),end,apply,cancel);
+ function focusRange(){
+   if(rangeEditor!==editor||strip.hidden||!start.isConnected)return;
+   if(strip.contains(document.activeElement))return;
+   if([previousFocus,trigger,document.body].includes(document.activeElement)){
+     start.focus({preventScroll:true});
+   }
+ }
+ // Native WebView can apply focus after layout. Do not steal focus from a
+ // deliberately selected different control or from a closed/replaced editor.
+ focusRange();requestAnimationFrame(focusRange);setTimeout(focusRange,80);
+}
 function renderAttachments(){
  const list=$('attachmentList'),button=$('attach');if(!list||!button)return;
- const items=activeAttachments();list.replaceChildren();list.hidden=!items.length||terminal;
+ const items=activeAttachments(),to=attachmentRecipient(),notice=$('attachmentDestination');
+ // Polling may call render repeatedly: preserve the range editor and focus
+ // while this exact draft, recipient, state and attachment data are unchanged.
+ const signature=JSON.stringify([state.conversation?.id,state.ready,state.workspace,state.mode,state.running,terminal,attachmentBusy,to,items]);
+ const same=signature===lastAttachmentRender;lastAttachmentRender=signature;
+ if(!same){
+   const keepRange=rangeEditor&&rangeEditor.cid===state.conversation?.id&&rangeEditor.scope===JSON.stringify(to)&&items.some(a=>a.id===rangeEditor.id)&&!state.running&&!terminal;
+   list.replaceChildren();if(!keepRange){rangeEditor=null;$('attachmentRange').hidden=true;}
+ }
+ notice.hidden=!to&&!attachmentBusy;
+ notice.textContent=to?tr('发送或按 Enter 将本批附件文本发至 ','Send or Enter shares this batch of extracted text with ')+to.base+' · '+to.model:'';
+ if(attachmentBusy)notice.textContent=tr('正在读取文档','Reading document');
+ notice.dataset.scope=JSON.stringify(to);
+ list.hidden=!items.length||terminal;
  button.disabled=!state.ready||!state.workspace||state.running||terminal||attachmentBusy||items.length>=5;
  button.title=tr('添加附件（文本、PDF、DOCX）','Add attachments (text, PDF, DOCX)');
  button.setAttribute('aria-label',button.title);
+ if(same)return;
  for(const a of items){
    const chip=mk('div','attachment-chip');const name=mk('span','attachment-name',a.name);
    name.title=a.name+' · '+a.chars+' chars'+(a.truncated?' · excerpt':'');
    chip.append(name);
+   if(a.count>1){
+     const label=a.start===1&&a.end===a.count?tr('全文','All'):a.start+'–'+a.end;
+     const part=mk('button','attachment-range',label+(a.unit==='page'?tr(' 页',' pp.'):tr(' 行',' lines')));
+     if(label===tr('全文','All'))part.textContent=label+' · '+a.count+(a.unit==='page'?tr(' 页',' pp.'):tr(' 行',' lines'));
+     part.type='button';part.dataset.attachment=a.id;part.disabled=state.running||attachmentBusy;
+     part.title=tr('选择发送范围','Choose what to share')+' · '+a.chars+' '+tr('字符','characters');
+     part.setAttribute('aria-label',a.name+' · '+part.title);
+     part.onclick=()=>chooseAttachmentRange(a,part);chip.append(part);
+   }
    if(a.truncated)chip.append(mk('span','attachment-excerpt',tr('节选','Excerpt')));
    const b=mk('button','attachment-remove','×');b.type='button';b.disabled=state.running;
    b.setAttribute('aria-label',tr('移除附件','Remove attachment')+' '+a.name);

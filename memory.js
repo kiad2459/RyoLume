@@ -150,14 +150,14 @@ function setEffortOptions(el,caps,preferred){
 async function refreshQuickEffort(){
   const p=currentProvider(), key=p?p.id+'|'+p.selected_model:'', el=$('quickEffort');
   if(key===quickKey&&quickCaps.length)return;
-  const serial=++quickSeq;quickKey=key;quickCaps=[];el.disabled=true;
+  const serial=++quickSeq;quickKey=key;quickCaps=[];el.disabled=true;$('quickEffortPick').classList.add('unavailable');
   el.replaceChildren();const blank=mk('option',null,tr('推理强度 · 不可调','Effort · unavailable'));blank.value='';el.append(blank);
   if(!p||!p.selected_model){syncSelects();return}
   try{
     const r=await window.pywebview.api.provider_capabilities(p.id,p.selected_model);
     if(serial!==quickSeq)return;
     const caps=r.capabilities?.reasoning;if(!caps?.adjustable){syncSelects();return}
-    quickCaps=caps.values;setEffortOptions(el,caps,p.reasoning_effort);el.disabled=state.running||terminal;
+    $('quickEffortPick').classList.remove('unavailable');quickCaps=caps.values;setEffortOptions(el,caps,p.reasoning_effort);el.disabled=state.running||terminal;
   }catch(e){el.disabled=true;syncSelects()}
 }
 $('archiveToggle').onclick=async()=>{if(state.running)return;showArchived=!showArchived;$('archiveToggle').textContent=showArchived?tr('返回会话','Active chats'):tr('已归档','Archived');await refreshConversations()};

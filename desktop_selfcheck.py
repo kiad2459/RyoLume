@@ -55,7 +55,9 @@ def _run_selfcheck(window,bridge):
         try:stage_path.write_text(value,encoding="utf-8")
         except OSError:pass
     stage("starting")
+    from version_info import APP_VERSION
     checks={};metrics={};server_holder={}
+    release_stream=threading.Event()
     def check(name,condition,detail=None):
         checks[name]={"ok":bool(condition)}
         if detail is not None:checks[name]["detail"]=detail
@@ -70,7 +72,7 @@ def _run_selfcheck(window,bridge):
         def do_GET(self):
             if self.path.endswith("/models"):
                 server_holder["models_calls"]=server_holder.get("models_calls",0)+1
-                return self._send(200,{"data":[{"id":"ui-test-model","context_length":16000,"supported_parameters":["tools","max_tokens"]},{"id":"fixture-second"}]})
+                return self._send(200,{"data":[{"id":"ui-test-model","context_length":16000,"supported_parameters":["tools","max_tokens","stream"]},{"id":"fixture-second"}]})
             self._send(404,{"error":"not found"})
         def do_POST(self):
             try:n=int(self.headers.get("Content-Length","0"));body=json.loads(self.rfile.read(n)) if n else {}
@@ -88,18 +90,48 @@ def _run_selfcheck(window,bridge):
                 payload["choices"][0]["message"]["content"]="SEQUENCE_OK"
                 server_holder["command_runs"]=sum("INLINE_TOOL_OK" in str(m.get("content")) and "EXIT 0" in str(m.get("content"))
                     for m in body.get("messages",[]) if m["role"]=="tool")
+            if server_holder.get("document"):
+                server_holder["outside_selection"]="LINE_PRIVATE" in str(body.get("messages"))
+                server_holder["doc_only"]=not body.get("tools") and "FIXTURE_TEXT" in str(body.get("messages"))
+                payload["choices"][0]["message"]["content"]="## 文档摘要\n\n这份计划分为两个阶段。\n\n1. **准备**：核对材料。\n2. **提交**：生成文件 \x60report.txt\x60。"
+            if server_holder.get("hold_stream"):
+                server_holder["stream_requested"]=body.get("stream") is True and not body.get("tools")
+                self.send_response(200)
+                self.send_header("Content-Type","text/event-stream")
+                self.end_headers()
+                def chunk(delta, finish=None):
+                    data=dict(id="ui-stream",object="chat.completion.chunk",model="ui-test-model",created=1,
+                              choices=[dict(index=0,delta=delta,finish_reason=finish)])
+                    self.wfile.write(("data: "+json.dumps(data)+"\n\n").encode())
+                    self.wfile.flush()
+                try:
+                    chunk(dict(reasoning_content="PRIVATE_REASONING"))
+                    chunk(dict(content="**先到的正文**"))
+                    if release_stream.wait(12):
+                        chunk(dict(content="，随后是结论。"),"stop")
+                        self.wfile.write(b"data: [DONE]\n\n")
+                except OSError:pass
+                return
+            if server_holder.get("empty"):
+                payload["choices"][0]["message"]["content"]=" "
             self._send(200,payload)
     server=ThreadingHTTPServer(("127.0.0.1",0),Handler);server.daemon_threads=True
     threading.Thread(target=server.serve_forever,daemon=True).start()
     base="http://127.0.0.1:"+str(server.server_port)+"/v1"
     try:
-        _wait(window,"window.pywebview && document.getElementById('versionFoot').textContent==='0.3.0-alpha.3' && document.getElementById('sidebarWorkspace').textContent.trim()!=='选择工作区'",25,"boot")
+        _wait(window,"window.pywebview && document.getElementById('versionFoot').textContent==='"+APP_VERSION+"' && document.getElementById('sidebarWorkspace').textContent.trim()!=='选择工作区'",25,"boot")
         _wait(window,"document.getElementById('send').disabled===false",8,"composer ready")
         info=_get(window,"({title:document.title,version:document.getElementById('versionFoot').textContent,tabs:document.querySelectorAll('.settings-tab').length,panels:document.querySelectorAll('.settings-section').length,drag:!!document.querySelector('.pywebview-drag-region'),vector:Array.from(document.images).some(function(i){return (i.src||'').indexOf('data:image/svg+xml')>=0;}),dpr:window.devicePixelRatio,innerWidth:innerWidth,innerHeight:innerHeight})")
         metrics["initial"]=info
         check("window_title",info.get("title")=="RyoLume",info.get("title"))
         _wait(window,"document.getElementById('startupVeil').hidden",12,"startup ready")
         check("splash_releases_after_initialization",True)
+        _wait(window,"!$('updateDot').hidden && $('updateBtn').title.includes('999.0.0')",12,"local release fixture")
+        check("update_badge_next_to_settings",window.evaluate_js("$('updateBtn').previousElementSibling===$('settingsBtn') && !!$('updateBtn').getClientRects().length"))
+        window.evaluate_js("$('updateBtn').click()")
+        check("update_dialog_has_verified_download",window.evaluate_js("$('updateDialog').open && $('updateStatus').textContent.includes('999.0.0') && !$('updateDownload').hidden && $('updateNotes').textContent==='Local update fixture'"))
+        window.evaluate_js("$('updateClose').click()")
+        check("update_dialog_closes",window.evaluate_js("!$('updateDialog').open"))
         error=getattr(bridge,"_startup_center_error",None)
         check("dpi_aware_startup_center",error is not None and max(error)<=2,error)
         draft=_get(window,"(()=>{const c=document.getElementById('composerWrap').getBoundingClientRect(),h=document.querySelector('.welcome h1').getBoundingClientRect(),f=document.querySelector('.runtime-footer').getBoundingClientRect();window.__draftComposer=document.getElementById('composerWrap');return {mode:document.querySelector('main').classList.contains('new-draft'),gap:c.top-h.bottom,space:f.top-c.bottom};})()")
@@ -206,7 +238,8 @@ def _run_selfcheck(window,bridge):
         _wait(window,"!document.getElementById('providerEditor').hidden",5,"provider editor")
         def set_value(element_id,value):
             window.evaluate_js("(function(){var e=document.getElementById("+json.dumps(element_id)+");e.value="+json.dumps(value,ensure_ascii=False)+";e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
-        secret="sk-ui-check-only-not-real-9ab17"
+        import secrets
+        secret="fixture-"+secrets.token_hex(16)
         set_value("pfKind","custom");set_value("pfName","UI Test Provider");set_value("pfBase",base);set_value("pfCred","session");set_value("pfSecret",secret)
         window.evaluate_js("document.getElementById('pfTest').click()")
         _wait(window,"document.getElementById('pfModel').value==='ui-test-model' && document.getElementById('pfMessage').innerText.indexOf('已拉取')>=0",15,"discover models")
@@ -258,8 +291,16 @@ def _run_selfcheck(window,bridge):
         window.evaluate_js("document.getElementById('manual').click()")
         check("draft_restored",window.evaluate_js("document.getElementById('input').value==='Agent draft'"))
 
-        window.evaluate_js("document.getElementById('modePick').click()")
+        window.evaluate_js("""(()=>{
+          window.__reviewEvents=[];
+          for(const type of ['blur','scroll','resize','focus','pointerdown']){
+            window.addEventListener(type,e=>window.__reviewEvents.push([type,e.target.id||e.target.nodeName||'window']),true)
+          }
+          document.getElementById('modePick').click();return true
+        })()""")
         capture("permissions")
+        focus_state=_get(window,"({open:$('choice').matches(':popover-open'),option:$('choice').contains(document.activeElement),events:window.__reviewEvents.slice(-10)})")
+        check("permission_popup_keeps_focus",focus_state["open"] and focus_state["option"],focus_state)
         check("all_custom_dropdowns",window.evaluate_js("Array.from(document.querySelectorAll('select')).every(s=>s.hidden&&document.getElementById(s.id+'Pick'))"))
         check("permission_selection",window.evaluate_js("document.querySelector('#choice [aria-selected=true]').innerText.includes('逐项审批')"))
 
@@ -409,7 +450,7 @@ def _run_selfcheck(window,bridge):
         about=window.evaluate_js("document.getElementById('aboutFacts').textContent")
         metrics["about_facts_excerpt"]=about[:700]
         check("about_identity_license_dependencies_and_no_fake_links","许可证" in about and "MIT" in about and "纸谢" in about and "langchain==1.7.1" in about and "项目主页" in about and "https://github.com/kiad2459/RyoLume" in about and "更新渠道" in about,about[:500])
-        check("diagnostics_include_real_build_identity","构建标识" in diag_text and "0.3.0-alpha.3" in diag_text,diag_text[:200])
+        check("diagnostics_include_real_build_identity","构建标识" in diag_text and APP_VERSION in diag_text,diag_text[:200])
         all_text=window.evaluate_js("document.body.innerText")
         check("secret_not_in_visible_ui",secret not in all_text)
         window.resize(1120,760);time.sleep(3)
@@ -476,9 +517,14 @@ def _run_selfcheck(window,bridge):
         server_holder["sequence"]=[("run_command",dict(command="Get-ChildItem -Path . -File")),run,
                                    ("write_file",dict(path="ui-state.txt",content="ok")),run]
         set_value("input","连续检查临时工作区并验证命令复用")
+        first_tool_started=time.monotonic()
         click("send")
         inline="!document.querySelector('#composer #approval').hidden && !document.querySelector('dialog[open]')"
-        _wait(window,inline,15,"local scope")
+        # On fresh MSI installs Windows may still scan the extracted dependency
+        # tree. Preserve the actual approval condition, measure cold latency,
+        # and use a bounded startup allowance instead of a flaky 15s deadline.
+        _wait(window,inline,45,"local scope")
+        metrics["cold_tool_scope_ms"]=round((time.monotonic()-first_tool_started)*1000)
         check("scope_inline",window.evaluate_js("document.getElementById('approvalTitle').textContent.includes('授权')"))
         click("accept")
         _wait(window,inline+" && !document.getElementById('acceptTask').hidden",15,"task scope choice")
@@ -500,6 +546,104 @@ def _run_selfcheck(window,bridge):
         click("send")
         _wait(window,"document.getElementById('chat').innerText.includes('SEQUENCE_OK') && !document.getElementById('send').disabled",20,"full greeting")
         check("full_greeting_no_review",window.evaluate_js("reviewedRequests.size===0 && document.getElementById('approval').hidden && !document.querySelector('dialog[open]')"))
+        click("newChat")
+        server_holder["document"]=True
+        window.evaluate_js("addAttachmentFiles([new File(['FIXTURE_TEXT'],'outline.txt',{type:'text/plain'})]); true")
+        _wait(window,"document.querySelector('#attachmentList .attachment-name')?.textContent==='outline.txt' && !attachmentBusy",10,"document")
+        check("destination_shown",window.evaluate_js("!$('attachmentDestination').hidden && $('attachmentDestination').textContent.includes('ui-test-model')"))
+        set_value('input','解析这个')
+        capture("attachment-send")
+        window.evaluate_js("$('input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));true")
+        _wait(window,"document.querySelector('#chat .prose strong')?.textContent==='准备' && !state.running",18,"document answer")
+        check("no_duplicate_send",window.evaluate_js("reviewedRequests.size===0 && $('attachmentDestination').hidden && !document.querySelector('dialog[open]')"))
+        check("attachment_no_workspace_tools",server_holder.get("doc_only"))
+        check("rich_text",window.evaluate_js("document.querySelectorAll('#chat ol li').length===2 && document.querySelector('#chat code').textContent==='report.txt' && !$('chat').innerText.includes('**')"))
+        check("html_inert",window.evaluate_js("!answerBubble('<img src=x onerror=alert(1)>').querySelector('img')"))
+        capture("document-answer")
+        sample="### 方案\n\n> 核对结果\n\n| 项目 | 值 |\n|---|---:|\n| 例 | $x^2$ |\n\n$$\\frac{a}{b}$$\n\n"+chr(96)*3+"python\nprint('** $x$')\n"+chr(96)*3
+        rendered=_get(window,"(()=>{const b=answerBubble("+json.dumps(sample)+");return {heading:!!b.querySelector('h3'),math:b.querySelectorAll('math').length,frac:!!b.querySelector('mfrac'),quote:!!b.querySelector('blockquote'),table:b.querySelectorAll('td').length,raw:b.querySelector('pre code')?.textContent,copy:!!b.querySelector('.prose-copy')};})()")
+        check("markdown_mathml_copy",rendered==dict(heading=True,math=2,frac=True,quote=True,table=2,raw="print('** $x$')\n",copy=True),rendered)
+        untrusted=r"![ignored](https://example.com/private) [unsafe](javascript:bad) <svg onload=alert(1)> $\href{https://example.com/}{x}$"
+        check("inert_media_and_math",window.evaluate_js("!answerBubble("+json.dumps(untrusted)+").querySelector('a,img,svg,script,iframe,[href],[src]')"))
+        click("newChat")
+        server_holder.update(document=False,exercise=False,hold_stream=True)
+        set_value("input","你好")
+        click("send")
+        try:
+            _wait(window,"!!document.querySelector('#chat .streaming strong') && state.running",7,"first visible text before server release")
+            check("text_before_done",server_holder["stream_requested"] and window.evaluate_js(
+                "$('chat').innerText.includes('先到的正文') && !$('chat').innerText.includes('PRIVATE_REASONING') && !$('chat').innerText.includes('结论') && $('activity').hidden && !state.pendingApproval"))
+            action_layout=_get(window,"""(()=>{
+                const a=$('stop').getBoundingClientRect(), m=$('modePick').getBoundingClientRect(), c=$('composer').getBoundingClientRect();
+                return {stop:a.width, edge:c.right-a.right, alignment:Math.abs(a.top+a.height/2-m.top-m.height/2),
+                        hiddenSend:!$('send').getClientRects().length, effortHidden:!$('quickEffortPick').getClientRects().length}
+            })()""")
+            check("single_stable_primary_action",action_layout["stop"]>=36 and 0<=action_layout["edge"]<=28 and action_layout["alignment"]<2 and action_layout["hiddenSend"] and action_layout["effortHidden"],action_layout)
+            capture("streaming")
+        finally:release_stream.set()
+        _wait(window,"!state.running && $('chat').innerText.includes('随后是结论')",7,"completion")
+        check("stream_one_final_bubble",window.evaluate_js(
+            "document.querySelectorAll('#chat .message.agent').length===1 && !document.querySelector('#chat .streaming,#chat .log-group') && !state.lastMetrics.usage_known && state.lastMetrics.first_text_ms>=0 && !!document.querySelector('#chat .copy-answer')"))
+        check("completed_action_restores_send",window.evaluate_js("$('send').getBoundingClientRect().width>=36 && !$('stop').getClientRects().length"))
+        check("stream_no_stale_events",window.evaluate_js("""(()=>{
+            const before=$('chat').innerText;
+            handleEvent({kind:'delta',value:'stale',task_id:'old',conversation:state.conversation.id});
+            return before===$('chat').innerText;
+        })()"""))
+        server_holder["hold_stream"]=False
+        click("newChat")
+        window.evaluate_js("""(()=>{const m=$('mode');m.value='严格确认';m.dispatchEvent(new Event('change',{bubbles:true}));return true})()""")
+        window.evaluate_js(r"addAttachmentFiles([new File(['LINE_PRIVATE\nFIXTURE_TEXT\nLINE_PRIVATE'],'range.txt',{type:'text/plain'})]);true")
+        _wait(window,"!!document.querySelector('.attachment-range')&&!attachmentBusy",6,"range button")
+        window.evaluate_js("document.querySelector('.attachment-range').click();true")
+        window.evaluate_js("renderAttachments();renderAttachments();true")
+        _wait(window,"!$('attachmentRange').hidden && $('attachmentRange').contains(document.activeElement)",4,"range focus after native layout")
+        focus_info=_get(window,"""(()=>{const e=$('attachmentRange');return {hidden:e.hidden,active:document.activeElement?.tagName,within:e.contains(document.activeElement),inputs:e.querySelectorAll('input').length};})()""")
+        check("range_keyboard_focus",not focus_info["hidden"] and focus_info["within"] and focus_info["inputs"]==2,focus_info)
+        window.evaluate_js("""(()=>{const r=$('attachmentRange').querySelectorAll('input');r[0].value=2;r[1].value=2;r[1].dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return true})()""")
+        _wait(window,"$('attachmentRange').hidden&&document.querySelector('.attachment-range')?.textContent.includes('2–2')&&!attachmentBusy",6)
+        check("visible_recipient_in_strict_mode",window.evaluate_js("!$('attachmentDestination').hidden && $('attachmentDestination').textContent.includes('ui-test-model')"))
+        server_holder.update(document=True)
+        set_value('input','请分析这一段')
+        click("send")
+        _wait(window,"document.querySelector('#chat .prose strong')?.textContent==='准备'&&!state.running",15,"strict send")
+        check("strict_selected_lines_only",server_holder.get("doc_only") and not server_holder.get("outside_selection") and window.evaluate_js("reviewedRequests.size===0"))
+        server_holder.update(document=False,empty=True)
+        click("newChat")
+        set_value("input","你好")
+        click("send")
+        _wait(window,"state.lastOutcome==='failed'&&!state.running",8,"empty body")
+        check("empty_response_marks_failure",window.evaluate_js(
+            "$('chat').innerText.includes('没有返回可显示的正文')&&!$('chat').innerText.includes('Agent 已结束')"))
+        server_holder.update(empty=False,hold_stream=True)
+        release_stream.clear()
+        click("newChat")
+        set_value("input","请回复测试")
+        click("send")
+        _wait(window,"!!document.querySelector('#chat .streaming strong')&&state.running",8,"stream before stop")
+        before=time.perf_counter()
+        click("stop")
+        try:
+            _wait(window,"!state.running&&state.lastOutcome==='cancelled'",3,"stop did not wait for a new frame")
+            check("stopped_stream",window.evaluate_js(
+                "!document.querySelector('#chat .streaming')&&!$('chat').innerText.includes('先到的正文')&&!$('chat').innerText.includes('PRIVATE_REASONING')"),round((time.perf_counter()-before)*1000))
+        finally:release_stream.set()
+        server_holder.update(hold_stream=False,exercise=True,sequence=[("run_command",dict(command="Get-Date"))])
+        click("newChat")
+        window.evaluate_js("(()=>{const m=$('mode');m.value='全机访问';m.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
+        set_value("input","运行命令验证撤销")
+        click("send")
+        _wait(window,inline,10,"full review")
+        check("full_warning_in_review",window.evaluate_js("!!$('reviewScope').querySelector('svg')"))
+        if window.evaluate_js("$('approvalTitle').textContent.includes('一次性授权')"):
+            click("accept")
+        _wait(window,inline+" && $('approvalText').textContent.includes('Get-Date')",10,"pending command")
+        window.evaluate_js("openSettings('permissions');true")
+        _wait(window,"!$('revokeAllGrants').disabled&&!$('revokeAllGrants').closest('.settings-section').inert",6,"revocation enabled")
+        click("revokeAllGrants")
+        _wait(window,"!state.running && state.lastOutcome==='cancelled'&&!state.pendingApproval",6,"revocation settled")
+        check("revoke_cancels_review",not bridge.list_grants()["grants"] and bridge._approval is None)
+        window.evaluate_js("closeSettings();true")
         check("inline_js_clean",_get(window,"window.__PLUME_JS_ERRORS__||[]")==[])
         # No plaintext secret anywhere in the temporary data directory.
         leaked=[]
