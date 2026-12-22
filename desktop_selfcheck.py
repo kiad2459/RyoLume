@@ -84,7 +84,7 @@ def _run_selfcheck(window,bridge):
     threading.Thread(target=server.serve_forever,daemon=True).start()
     base="http://127.0.0.1:"+str(server.server_port)+"/v1"
     try:
-        _wait(window,"window.pywebview && document.getElementById('versionFoot').textContent==='0.3.0-alpha.1' && document.getElementById('sidebarWorkspace').textContent.trim()!=='选择工作区'",25,"boot")
+        _wait(window,"window.pywebview && document.getElementById('versionFoot').textContent==='0.3.0-alpha.2' && document.getElementById('sidebarWorkspace').textContent.trim()!=='选择工作区'",25,"boot")
         _wait(window,"document.getElementById('send').disabled===false",8,"composer ready")
         info=_get(window,"({title:document.title,version:document.getElementById('versionFoot').textContent,tabs:document.querySelectorAll('.settings-tab').length,panels:document.querySelectorAll('.settings-section').length,drag:!!document.querySelector('.pywebview-drag-region'),vector:Array.from(document.images).some(function(i){return (i.src||'').indexOf('data:image/svg+xml')>=0;}),dpr:window.devicePixelRatio,innerWidth:innerWidth,innerHeight:innerHeight})")
         metrics["initial"]=info
@@ -95,6 +95,13 @@ def _run_selfcheck(window,bridge):
         check("dpi_aware_startup_center",error is not None and max(error)<=2,error)
         draft=_get(window,"(()=>{const c=document.getElementById('composerWrap').getBoundingClientRect(),h=document.querySelector('.welcome h1').getBoundingClientRect(),f=document.querySelector('.runtime-footer').getBoundingClientRect();window.__draftComposer=document.getElementById('composerWrap');return {mode:document.querySelector('main').classList.contains('new-draft'),gap:c.top-h.bottom,space:f.top-c.bottom};})()")
         check("new_draft_welcome_and_composer_centered",draft["mode"] and -2<=draft["gap"]<=50 and draft["space"]>35,draft)
+        check("attachment_button_visible",window.evaluate_js("document.getElementById('attach').getBoundingClientRect().width>0"))
+        window.evaluate_js("addAttachmentFiles([new File(['fixture content'],'fixture.txt',{type:'text/plain'})]); true")
+        _wait(window,"document.querySelector('#attachmentList .attachment-name')?.textContent==='fixture.txt'",12,"attachment import")
+        check("attachment_chip_visible",window.evaluate_js("!document.getElementById('attachmentList').hidden"))
+        window.evaluate_js("document.querySelector('.attachment-remove').click(); true")
+        _wait(window,"document.getElementById('attachmentList').hidden",8,"attachment remove")
+        check("attachment_removed",window.evaluate_js("activeAttachments().length===0"))
         check("typing_keeps_same_centered_composer",window.evaluate_js("(()=>{const i=document.getElementById('input');i.value='draft check';i.dispatchEvent(new Event('input',{bubbles:true}));const ok=document.querySelector('main').classList.contains('new-draft')&&window.__draftComposer===document.getElementById('composerWrap');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));return ok})()"))
         check("single_window_svg_ink",window.evaluate_js("document.querySelectorAll('#startupLetters path').length===7 && document.querySelector('#startupPen svg path')!==null && document.querySelector('#startupVeil img')===null && [...document.querySelectorAll('#startupLetters path')].every(p=>Number(p.style.strokeDashoffset)===0)"))
         check("sidebar_inline_vector",window.evaluate_js("document.querySelector('.brand svg path')!==null && document.querySelector('.brand img')===null && getComputedStyle(document.querySelector('.brand svg')).shapeRendering.toLowerCase()==='geometricprecision'"))
@@ -394,7 +401,7 @@ def _run_selfcheck(window,bridge):
         about=window.evaluate_js("document.getElementById('aboutFacts').textContent")
         metrics["about_facts_excerpt"]=about[:700]
         check("about_identity_license_dependencies_and_no_fake_links","许可证" in about and "MIT" in about and "纸谢" in about and "langchain==1.7.1" in about and "项目主页" in about and "https://github.com/kiad2459/RyoLume" in about and "更新渠道" in about,about[:500])
-        check("diagnostics_include_real_build_identity","构建标识" in diag_text and "0.3.0-alpha.1" in diag_text,diag_text[:200])
+        check("diagnostics_include_real_build_identity","构建标识" in diag_text and "0.3.0-alpha.2" in diag_text,diag_text[:200])
         all_text=window.evaluate_js("document.body.innerText")
         check("secret_not_in_visible_ui",secret not in all_text)
         window.resize(1120,760);time.sleep(3)

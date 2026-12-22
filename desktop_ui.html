@@ -459,6 +459,8 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
       </div>
       <div class="composer-wrap" id="composerWrap">
         <div id="composer">
+          <div id="attachmentList" class="attachment-list" hidden></div>
+          <input type="file" id="attachmentPicker" accept=".txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.html,.htm,.css,.js,.ts,.jsx,.tsx,.py,.c,.h,.cpp,.hpp,.java,.rs,.go,.sql,.log,.ini,.toml,.sh,.ps1,.rst,.tex,.v,.sv,.pat,.pdf,.docx" multiple hidden aria-hidden="true">
           <textarea id="input" rows="2" placeholder="告诉 RyoLume 你想完成什么…" aria-label="任务输入"></textarea>
           <div class="composer-tools">
             <button id="workspaceBtn" class="chip" type="button" title="选择工作区"><span aria-hidden="true">▱</span><span id="workspaceName">选择工作区</span><span aria-hidden="true">▾</span></button>
@@ -467,6 +469,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
             <select id="mode" aria-label="执行权限档位"><option>严格确认</option><option>受信任工作区</option><option>低打扰</option><option>只读规划</option></select>
             <div class="grow"></div>
 
+            <button id="attach" type="button" class="chip attachment-button" title="Add attachments" aria-label="Add attachments"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg></button>
             <button id="stop" type="button" title="停止正在执行的任务" hidden>■ 停止</button>
             <div class="terminalRow"><button id="manual" class="chip" type="button" title="把输入当作 PowerShell 命令；仍遵循当前权限与审批">终端</button><strong id="termLabel" hidden>PowerShell</strong></div>
             <button id="send" type="button" title="发送任务" aria-label="发送任务">↑</button>
@@ -1062,6 +1065,7 @@ function updateRunningControls(){
   $('deleteBtn').disabled=r||!state.conversation||!state.conversation.messages.length;
   $('resetSettings').disabled=r; $('revokeAllGrants').disabled=!state.grants.length;
   updateManualState();
+  if(typeof renderAttachments==="function")renderAttachments();
   $('activity').hidden=!r;
   $('extensions').disabled=r;openLibrary.disabled=r;
   $('settingsView').querySelectorAll('.settings-section').forEach(panel=>panel.inert=r&&panel.dataset.panel!=='diagnostics');
@@ -1182,7 +1186,9 @@ async function deleteCurrent(){
 
 async function send(manual){
   if(!state.ready||state.running||switching)return;
-  const input=$('input'); const task=input.value.trim(); if(!task)return;
+  const input=$('input'); const files=activeAttachments(); const task=input.value.trim()||(!manual&&files.length?tr('请分析附件。','Please analyze the attachments.'): ''); if(!task)return;
+  if(manual&&files.length){showToast(tr('请先移除附件或切回对话模式','Remove attachments or switch back to chat'),'error');return;}
+  if(attachmentBusy)return;
   if(manual&&(!terminal||state.mode==='只读规划'))return;
   if(manual&&!(await askConfirm(tr('确认作为本地 PowerShell 执行','Run in local PowerShell?'),state.workspace+'\n\n'+task,tr('继续审批','Continue'))))return;
   if(manual&&(!terminal||state.running||task!==input.value.trim()))return;
@@ -1197,13 +1203,13 @@ async function send(manual){
   }
   if(!state.conversation)state.conversation=newDraft(state.workspace);
   const convId=state.conversation.id;
-  const opts={workspace:state.workspace,mode:state.mode,remember:true};
+  const opts={workspace:state.workspace,mode:state.mode,remember:true,attachment_ids:files.map(a=>a.id)};
   if(!manual){ Object.assign(opts,taskOptions());const p=currentProvider(); opts.provider_id=p.id; opts.model=p.selected_model; if($('quickEffort').value)opts.effort=$('quickEffort').value; }
   state.lastOutcome=null;state.lastMetrics=null;setRunning(true); state.task={state:'preparing',label:'正在准备任务…'}; setTaskState('preparing','正在准备任务…');
   try{
     const r=await window.pywebview.api.start_task(task,opts,convId,!!manual);
     if(r.error){setRunning(false);setReadyStatus('就绪');showToast(r.error,'error',6000);return;}
-    $('input').value=''; if(manual)commandDraft='';else agentDraft='';autoGrow();
+    clearAttachments(convId); $('input').value=''; if(manual)commandDraft='';else agentDraft='';autoGrow();
   }catch(err){setRunning(false);setReadyStatus('就绪');showToast('无法开始任务：'+err,'error',5000);}
 }
 async function stopTask(){
@@ -1689,6 +1695,7 @@ function bindEvents(){
   $('workspaceChoose').addEventListener('click',function(){chooseWorkspace(true);});
   $('workspaceNewChat').addEventListener('click',function(){ if(!state.workspace){showToast('请先选择工作区','error');return;} state.conversation=newDraft(state.workspace); closeSettings(); renderAll(); $('input').focus(); });
   $('mode').addEventListener('change',function(){state.mode=$('mode').value;updateManualState();});
+  bindAttachments();
   $('send').addEventListener('click',function(){send(terminal);});
   $('manual').addEventListener('click',toggleTerminal);
   $('stop').addEventListener('click',stopTask);

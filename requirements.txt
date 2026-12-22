@@ -6,3 +6,5 @@ httpx>=0.28,<1
 
 pywebview==6.2.1
 mcp==1.30.0
+
+pypdf==6.21.4

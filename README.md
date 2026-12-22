@@ -91,3 +91,7 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 欢迎通过 GitHub Issues 反馈、提交可复现的问题或参与改进。完整的技术架构、扩展接口与贡献方式可查阅 [ARCHITECTURE.md](ARCHITECTURE.md)、[扩展文档](docs/EXTENSIONS.md) 和 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 **项目作者：纸谢（Copyright (c) 2026 纸谢）。** 代码与关联文档按照 [MIT 许可证](LICENSE) 开放；第三方组件保留各自许可证，项目名称与图形标识的使用请参阅 [BRAND.md](BRAND.md)。
+
+### Chat attachments / 对话附件 (v0.3.0-alpha.2)
+Use the paperclip or drag files into the composer. Text/code, text-based PDF and DOCX are extracted locally (5 MiB per file, 5 files, 12,000 characters per file and 30,000 characters total). The selected excerpt is disclosed to the chosen remote provider only after one-task approval. Attachment bytes are not stored in chat history; attachment-related replies remain local and are not silently replayed. Scanned PDFs, encrypted documents and images are not supported yet. 
+点击回形针或拖入文件；支持文本、代码、可提取文本的 PDF 与 DOCX。每个文件上限 5 MiB，每条最多 5 个，单文件节选 12,000 字符、总计 30,000 字符；仅本次批准后向远程模型发送正文节选。暂不支持图片、扫描件 OCR 和加密文档。

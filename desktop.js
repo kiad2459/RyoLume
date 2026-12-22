@@ -61,7 +61,7 @@ function toggleTerminal(){
  $('termLabel').textContent=tr('本地 PowerShell · 不调用模型','Local PowerShell · No model');
  input.placeholder=terminal?'PowerShell >':tr('告诉 RyoLume 你想完成什么…','What would you like RyoLume to do?');
  $('send').setAttribute('aria-label',terminal?'在本地执行 PowerShell 命令':'发送任务');
- $('modelChip').disabled=terminal;autoGrow();input.focus();
+ $('modelChip').disabled=terminal;renderAttachments();autoGrow();input.focus();
 }
 const popup=mk('div');popup.id='choice';popup.popover='manual';popup.setAttribute('role','listbox');document.body.append(popup);
 let owner=null;
@@ -262,3 +262,56 @@ function renderTemplates(){
  $('providerForm').before(row);
 }
 
+
+// Attachments are scoped to a draft; only explicitly selected bytes reach Python.
+const attachmentDrafts=new Map();let attachmentBusy=false;
+function activeAttachments(){return attachmentDrafts.get(state.conversation?.id)||[];}
+function renderAttachments(){
+ const list=$('attachmentList'),button=$('attach');if(!list||!button)return;
+ const items=activeAttachments();list.replaceChildren();list.hidden=!items.length||terminal;
+ button.disabled=!state.ready||!state.workspace||state.running||terminal||attachmentBusy||items.length>=5;
+ button.title=tr('添加附件（文本、PDF、DOCX）','Add attachments (text, PDF, DOCX)');
+ button.setAttribute('aria-label',button.title);
+ for(const a of items){
+   const chip=mk('div','attachment-chip');const name=mk('span','attachment-name',a.name);
+   name.title=a.name+' · '+a.chars+' chars'+(a.truncated?' · excerpt':'');
+   chip.append(name);
+   if(a.truncated)chip.append(mk('span','attachment-excerpt',tr('节选','Excerpt')));
+   const b=mk('button','attachment-remove','×');b.type='button';b.disabled=state.running;
+   b.setAttribute('aria-label',tr('移除附件','Remove attachment')+' '+a.name);
+   b.onclick=async()=>{const cid=state.conversation?.id;if(!cid)return;await window.pywebview.api.remove_attachment(cid,a.id);
+     attachmentDrafts.set(cid,(attachmentDrafts.get(cid)||[]).filter(x=>x.id!==a.id));renderAttachments();};
+   chip.append(b);list.append(chip);
+ }
+}
+function clearAttachments(cid){attachmentDrafts.delete(cid);renderAttachments();}
+async function addAttachmentFiles(files){
+ if(attachmentBusy||state.running||terminal||!state.ready||!state.workspace)return;
+ if(!state.conversation)state.conversation=newDraft(state.workspace);
+ const cid=state.conversation.id;attachmentBusy=true;renderAttachments();
+ try{
+   for(const f of files){
+     const items=attachmentDrafts.get(cid)||[];
+     if(items.length>=5){showToast(tr('每条消息最多 5 个附件','At most 5 attachments'),'error');break;}
+     if(f.size>5*1024*1024){showToast(f.name+' · 5 MiB limit','error');continue;}
+     try{
+       const bytes=new Uint8Array(await f.arrayBuffer());let raw='';
+       for(let i=0;i<bytes.length;i+=16384)raw+=String.fromCharCode(...bytes.subarray(i,i+16384));
+       const res=await window.pywebview.api.add_attachment(cid,f.name,btoa(raw));
+       if(res.error){showToast(res.error,'error',6000);continue;}
+       const entry={...res.attachment,chars:res.chars};items.push(entry);attachmentDrafts.set(cid,items);
+     }catch(err){showToast(tr('无法读取附件：','Unable to read attachment: ')+err,'error');}
+   }
+ }finally{attachmentBusy=false;renderAttachments();}
+}
+function bindAttachments(){
+ $('attach').onclick=()=>$('attachmentPicker').click();
+ $('attachmentPicker').onchange=e=>{const files=Array.from(e.target.files||[]);e.target.value='';addAttachmentFiles(files);};
+ const composer=$('composer');
+ composer.addEventListener('dragover',e=>{if(Array.from(e.dataTransfer?.types||[]).includes('Files'))e.preventDefault();});
+ composer.addEventListener('drop',e=>{if(e.dataTransfer?.files?.length){e.preventDefault();addAttachmentFiles(Array.from(e.dataTransfer.files));}});
+ $('input').addEventListener('paste',e=>{if(e.clipboardData?.files?.length){e.preventDefault();addAttachmentFiles(Array.from(e.clipboardData.files));}});
+ document.addEventListener('dragover',e=>{if(Array.from(e.dataTransfer?.types||[]).includes('Files'))e.preventDefault();});
+ document.addEventListener('drop',e=>{if(e.dataTransfer?.files?.length)e.preventDefault();});
+ renderAttachments();
+}

@@ -74,3 +74,12 @@ body.terminal #input{font-family:Consolas,monospace}
 #modePick>.full-warning{flex:0 0 16px;width:16px;min-width:16px;max-width:16px;text-align:center;overflow:visible;line-height:1;order:2}
 #modePick>.glyph:last-child{order:3}
 @container(max-width:625px){.composer-tools #modePick{gap:3px}.composer-tools #modePick>.full-warning{flex-basis:14px;width:14px;min-width:14px;max-width:14px;font-size:15px}}
+
+.attachment-list{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 6px}
+.attachment-list[hidden]{display:none}
+.attachment-chip{display:flex;align-items:center;gap:5px;max-width:100%;min-width:0;background:var(--accent-soft);color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:4px 7px;font-size:.75rem}
+.attachment-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
+.attachment-excerpt{color:var(--muted);font-size:.68rem}
+.attachment-remove{background:none;border:0;color:var(--muted);cursor:pointer;padding:0 3px;font-size:1em}
+.attachment-button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 26px;padding:3px!important}
+.attachment-button:disabled{opacity:.35}

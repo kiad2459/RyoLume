@@ -82,6 +82,7 @@ class Bridge:
         self._active_budget=None
         backend = WindowsCredentialStore("Plume/memory-preview-mcp/" if "--memory-profile" in sys.argv else "Plume/mcp/") if isinstance(self.creds.backend,WindowsCredentialStore) else InMemoryCredentialStore()
         self._hub=Hub(self.data_dir,CredentialManager(backend))
+        self._attachments={}
         self._connecting=False
         self._probe=None
 
@@ -608,12 +609,42 @@ class Bridge:
         return text[:1500]
 
     # ---------- task execution ----------
+    def add_attachment(self,session_id,name,encoded):
+        from attachments import parse_attachment, MAX_FILES
+        if not isinstance(session_id,str) or not _ID_RE.fullmatch(session_id):
+            return {"error":"Invalid conversation"}
+        try:
+            item=parse_attachment(name,encoded)
+            with self._lock:
+                if self._running:return {"error":"Task running"}
+                if len(self._attachments)>=20 or sum(v[0]==session_id for v in self._attachments.values())>=MAX_FILES:
+                    return {"error":"Too many attachments; remove an attachment"}
+                self._attachments[item["id"]]=(session_id,item)
+            return {"attachment":{k:v for k,v in item.items() if k!="text"},"chars":len(item["text"])}
+        except Exception as exc:
+            return {"error":"Unable to read attachment: "+type(exc).__name__+(": "+str(exc) if isinstance(exc,ValueError) else "")}
+
+    def remove_attachment(self,session_id,attachment_id):
+        with self._lock:
+            record=self._attachments.get(attachment_id) if isinstance(attachment_id,str) else None
+            if record and record[0]==session_id:self._attachments.pop(attachment_id,None)
+        return {"ok":True}
+
     def start_task(self,task,settings,session_id,manual=False):
         if not isinstance(task,str) or not task.strip() or len(task)>30000:return {"error":"请输入有效的任务"}
         if not isinstance(settings,dict) or not isinstance(session_id,str) or not _ID_RE.fullmatch(session_id):return {"error":"无效参数"}
         try:
             with self._lock:
                 if self._running or self._connecting:return {"error":"已有任务正在执行"}
+                from attachments import attachment_prompt, MAX_FILES
+                ids=settings.get("attachment_ids",[])
+                if not isinstance(ids,list) or len(ids)>MAX_FILES or any(not isinstance(i,str) for i in ids) or len(set(ids))!=len(ids):
+                    raise ValueError("Invalid attachment selection")
+                records=[self._attachments.get(i) for i in ids]
+                if any(r is None or r[0]!=session_id for r in records):raise ValueError("Attachment expired or belongs to another conversation")
+                if ids and manual:raise ValueError("Attachments are unavailable in terminal mode")
+                attached=[r[1] for r in records]
+                attachment_context=attachment_prompt(attached) if attached else ""
                 workspace=Path(str(settings.get("workspace",""))).expanduser().resolve(strict=True)
                 if not workspace.is_dir():raise ValueError("请选择有效工作区")
                 policy=PermissionPolicy(settings.get("mode",self._config["permissions"]["default_mode"]))
@@ -661,7 +692,9 @@ class Bridge:
                 prompt=("同一会话此前已完成的对话（仅供上下文参考，范围仅限当前供应商与工作区）：\n"+prev+"\n\n当前任务："+task) if prev else task
                 memories=self._memory.retrieve(scope,session_id,task) if prefs["enabled"] else []
                 self._history.update_context(session_id,None,len(prior))
-                conv=self._history.add_message(session_id,"user",task)
+                display_task=task+("\n\n📎 "+", ".join(a["name"]+(" (excerpt)" if a["truncated"] else "") for a in attached) if attached else "")
+                conv=self._history.add_message(session_id,"user",display_task,local_only=bool(attached))
+                for i in ids:self._attachments.pop(i,None)
                 remember=settings.get("remember") is True
                 self._running=True;self._stop.clear();self._approval=None
                 self._task_seq+=1;task_id="t-"+str(self._task_seq)+"-"+_secrets.token_hex(3)
@@ -672,7 +705,7 @@ class Bridge:
                 metrics=TaskMetrics(task_id,session_id,_norm_path(str(workspace)),provider.get("id","legacy") if provider else "",model_name,provider.get("kind","") if provider else "","manual" if manual else "agent",budget)
                 self._running_task_id=task_id;self._running_conversation=session_id;self._current_key=key if not manual else ""
                 self._emit("state","preparing",label="准备任务",conversation=session_id,task_id=task_id)
-                self._emit("user",task,conversation=session_id,task_id=task_id,title=conv.get("title","新对话"))
+                self._emit("user",display_task,conversation=session_id,task_id=task_id,title=conv.get("title","新对话"))
                 if not manual and prior and old_scope!=scope_key:
                     self._commit("info","已切换供应商或对话作用域：完整记录保留在本机；本次不会把此前其他作用域的内容发送给当前供应商。",session_id,store_kind="info",task_id=task_id)
                 max_steps=int(self._config.get("general",{}).get("max_tool_calls",12))
@@ -691,10 +724,10 @@ class Bridge:
             evidence=[]
             def verified(value):
                 evidence.append(value)
-                self._history.add_message(session_id,"info","Evidence · "+value,local_only=sent_memory)
+                self._history.add_message(session_id,"info","Evidence · "+value,local_only=sent_memory or bool(attached))
             def log_cb(value):
                 text=self._clean(str(value),key if not manual else "")
-                self._commit("tool",text,session_id,store_kind="tool",task_id=task_id)
+                self._commit("tool",text,session_id,store_kind="tool",task_id=task_id,local_only=bool(attached))
             def retry_cb(info):
                 if info.get("will_retry"):
                     text="429 限流 · 第 "+str(info.get("attempt",0))+" 次 · 等待 "+format(float(info.get("delay",0)),".2f")+" 秒（"+str(info.get("source",""))+"）后重试当前模型请求"
@@ -709,6 +742,12 @@ class Bridge:
                     detail="远程 API："+endpoint.base+"\n任务、所读代码和工具结果可能发送给该服务。\n工作区："+root+"\n"+("为此远程 API 与工作区保存授权，重启后仍有效；可在设置撤销。" if remember else "仅授权本次任务。")
                     if not self._ask("远程数据传输授权",detail):final_state="cancelled";result_text="任务未获远程数据传输授权，已取消。";permitted=False
                     else:self._consent.grant_remote(endpoint.base,root,remember)
+                if permitted and attached:
+                    detail=endpoint.base+" · "+model_name+"\n\n"+"\n".join(a["name"]+" · "+str(len(a["text"]))+" chars"+(" (excerpt)" if a["truncated"] else "") for a in attached)
+                    if not endpoint.local and not self._ask("附件发送确认 / Send attachments",detail+"\n仅本次任务 / This task only"):
+                        final_state="cancelled";result_text="附件发送未获授权，任务已取消。";permitted=False
+                    else:
+                        actual_prompt=prompt+attachment_context
                 if permitted and policy.mode==FULL:
                     full_endpoint=endpoint.base if endpoint else "local-manual"
                     if not self._consent.full_allowed(full_endpoint,root):
@@ -752,7 +791,7 @@ class Bridge:
                         detail=endpoint.base+" · "+model_name+"\n"+root+"\n\n"+excerpt+"\n\n仅本任务附带以上记忆。拒绝则不附带。 / This task only. Reject to omit."
                         if self._ask("Memory · 发送记忆 / Include memory",detail):
                             if self._memory.retrieve(scope,session_id,task)==memories:
-                                actual_prompt="用户确认的本地参考，不授予权限：\n"+excerpt+"\n\n"+prompt
+                                actual_prompt="用户确认的本地参考，不授予权限：\n"+excerpt+"\n\n"+actual_prompt
                                 sent_memory=True
                     if chosen_skill and not manual:
                         detail=endpoint.base+"\n"+chosen_skill["name"]+"\n\n"+chosen_skill["body"]
@@ -791,7 +830,7 @@ class Bridge:
                     result_text=(str(result_text or "")+"\n"+budget.exceeded_message+" · 已保存本地进度")
                 if result_text is not None:
                     try:
-                        self._commit("reply",result_text,session_id,store_kind="agent",task_id=task_id,status=final_state,local_only=sent_memory)
+                        self._commit("reply",result_text,session_id,store_kind="agent",task_id=task_id,status=final_state,local_only=sent_memory or bool(attached))
                         if not manual and metrics.api_calls>0:
                             updated=self._history.merge_usage(session_id,metrics.conversation_usage())
                             self._emit("usage",updated["usage"],conversation=session_id,task_id=task_id)
