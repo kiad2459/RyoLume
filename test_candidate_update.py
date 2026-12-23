@@ -48,8 +48,9 @@ class CandidateVersionTests(unittest.TestCase):
         from release_version import installer_version
         self.assertEqual(installer_version("0.4.1"), "0.4.2")
         self.assertEqual(installer_version(TARGET), "0.4.3")
+        self.assertEqual(installer_version(FOLLOW),"0.4.4")
         with self.assertRaises(ValueError):
-            installer_version(FOLLOW)
+            installer_version("0.4.1.03beta")
 
     def test_stable_and_beta_installer_and_profile_identity_differ(self):
         from release_version import installer_family,installer_registry_key,installer_version

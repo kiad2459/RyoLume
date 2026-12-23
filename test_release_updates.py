@@ -1,6 +1,8 @@
-import hashlib,io,tempfile,unittest
+import hashlib,io,tempfile,unittest,json,copy
+from unittest.mock import patch
+from urllib.error import HTTPError
 from pathlib import Path
-from release_updates import UpdateService,UpdateError,choose_release,fixture_release,fixture_channels,version_key
+from release_updates import UpdateService,UpdateError,choose_release,fixture_release,fixture_channels,version_key,fetch_releases,API,FEED
 
 class ReleaseUpdatesTests(unittest.TestCase):
     def test_semver(self):
@@ -18,6 +20,40 @@ class ReleaseUpdatesTests(unittest.TestCase):
         self.assertEqual(choose_release(r,"0.4.1",False)["status"],"current")
         r[0]["assets"][0]["digest"]=None
         self.assertIsNone(choose_release(r,"0.4.1")["asset"]["sha256"])
+    def test_legacy_migration_alias_does_not_repeat_update(self):
+        real=fixture_channels()[1]
+        old_tag=real["tag_name"]
+        real["tag_name"]="v0.4.1.02beta"
+        asset=real["assets"][0]
+        asset["name"]="RyoLume-v0.4.1.02beta-Windows-x64.msi"
+        asset["browser_download_url"]=asset["browser_download_url"].replace(old_tag,real["tag_name"])
+        alias=copy.deepcopy(real)
+        alias["tag_name"]="v0.4.2-beta.2"
+        alias["body"]="<!-- ryolume-legacy-bridge: v0.4.1.02beta -->"
+        self.assertEqual(choose_release([alias,real],"0.4.1",True,True)["version"],"0.4.1.02beta")
+        self.assertEqual(choose_release([alias,real],"0.4.1.02beta")["status"],"current")
+        alias["body"]="Real release"
+        self.assertEqual(choose_release([alias,real],"0.4.1.02beta")["version"],"0.4.2-beta.2")
+
+    def test_anonymous_rate_limit_falls_back_to_public_release_feed(self):
+        calls=[]
+        def opener(url):
+            calls.append(url)
+            if url==API:raise HTTPError(API,403,"rate limited",{"X-RateLimit-Remaining":"0"},None)
+            self.assertEqual(url,FEED)
+            return io.BytesIO(json.dumps(fixture_channels()).encode())
+        with patch("release_updates.open_public",side_effect=opener):
+            releases=fetch_releases()
+        self.assertEqual(calls,[API,FEED])
+        self.assertEqual(choose_release(releases,"0.4.1",True,True)["version"],"999.0.0.01beta")
+
+    def test_both_public_sources_fail_preserves_rate_limit(self):
+        def opener(url):
+            if url==API:raise HTTPError(API,403,"rate limited",{"X-RateLimit-Remaining":"0"},None)
+            raise OSError("offline")
+        with patch("release_updates.open_public",side_effect=opener):
+            with self.assertRaises(HTTPError):fetch_releases()
+
     def test_check_cache(self):
         with tempfile.TemporaryDirectory() as d:
             calls=[]
@@ -51,6 +87,7 @@ class ReleaseUpdatesTests(unittest.TestCase):
             service.check();result=service.download("999.0.0")
             self.assertEqual((Path(d)/result["name"]).read_bytes(),b"test")
             self.assertEqual(service.download("999.0.0"),result)
+            self.assertEqual(service.progress(),{"active":False,"received":4,"total":4})
     def test_mismatch_cleanup_and_wrong_version(self):
         with tempfile.TemporaryDirectory() as d:
             service=UpdateService("0.4.1",d,fixture_release,lambda _:io.BytesIO(b"evil"))

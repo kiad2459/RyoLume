@@ -3,9 +3,14 @@
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
-> Beta v0.4.1.01beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
+> Beta v0.4.1.02beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
 
 ## Beta highlights
+
+- Discrete animated reasoning controls follow supported model capabilities; opt-in Persistent tasks have explicit request, token, time and tool budgets.
+- Duplicate completed model payloads and repeated non-code context are suppressed; no live cost reduction claim.
+- Native-feeling right-click editing, clickable saved-file feedback and smooth sidebar transitions.
+- Dual update notices, rendered Markdown release notes, an anonymous public metadata fallback, and a legacy migration bridge.
 
 - Real DOCX/XLSX/CSV/TXT/Markdown generation with verified local file receipts; Excel previews render as tables.
 - Scoped worksheet and image attachments, cancellation, verified provider capability gates.
@@ -15,7 +20,7 @@
 - Separate Beta install/profile and credentials, distinct startup/sidebar badges, two update choices and a per-version release announcement.
 - Offline verification includes unit, WebView2, end-to-end and protocol checks; public search uses fixtures and general computer/browser automation remains unimplemented. No live-model performance claim.
 
-[Beta release notes and evidence](docs/V04101BETA-CANDIDATE.md). [Beta release](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1.01beta) · [Previous public baseline](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1).
+[Beta release notes](docs/V04102BETA-CANDIDATE.md). [Beta release](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1.02beta) · [Previous public baseline](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1).
 
 RyoLume is a Windows-first personal agent built with Python, LangChain and WebView2. It brings model providers, local development tools, conversation history and user-controlled permissions into one application.
 

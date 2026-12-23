@@ -17,15 +17,16 @@ def digest(rows):
     for i,m in enumerate(rows):
         role,text=m["kind"],m["value"]
         if role=="info" and text.startswith("Evidence · "):
-            sections["已验证结果"].append(f"#{i+1} {text}")
+            if (role,text) in seen:continue
+            seen.add((role,text));sections["已验证结果"].append(f"#{i+1} {text}")
             continue
         if role not in ("user","agent"):continue
         code=False
         for line in text.splitlines():
             if line.lstrip().startswith(("~~~",chr(96)*3)):code=not code
             if not line.strip():continue
-            if role=="agent" and not code and line in seen:continue
-            seen.add(line)
+            if not code and (role,line) in seen:continue
+            seen.add((role,line))
             key=next((k for k,v in CATEGORIES.items() if re.search(v,line,re.I)),None)
             if code:key="代码事实与版本"
             if role=="user" and not sections["用户目标"]:key="用户目标"

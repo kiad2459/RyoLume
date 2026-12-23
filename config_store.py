@@ -127,6 +127,11 @@ def _meta(raw):
     return out
 
 
+def public_plan_label(profile_id):
+    """Stable non-identifying label; never include an OAuth email in UI/config."""
+    return "Account "+str(profile_id)[-8:].upper()
+
+
 def normalize_provider(raw,existing=None):
     if not isinstance(raw,dict):raise ConfigError("供应商配置不合法")
     kind=_text(raw.get("kind"),"",40)
@@ -140,6 +145,7 @@ def normalize_provider(raw,existing=None):
     if mode not in {"windows","session","none"}:raise ConfigError("未知密钥保存方式")
     if kind=="chatgpt_plan" and (base!="https://api.openai.com/v1" or mode!="none" or not re.fullmatch(r"plan-[a-f0-9]{32}",pid)):
         raise ConfigError("ChatGPT plan provider must be bound to its app-owned OAuth registration")
+    if kind=="chatgpt_plan":name="ChatGPT · "+public_plan_label(pid)
     models=[]
     if isinstance(raw.get("models"),list):
         for m in raw["models"]:
@@ -267,6 +273,12 @@ class ConfigStore:
                 if isinstance(version,int) and version>CONFIG_VERSION:
                     raise ValueError("配置来自更新版本的 Plume")
                 result=normalize_config(raw)
+                # Remove legacy email-derived provider labels from plaintext preferences.
+                # The protected OAuth vault and profile bindings are not changed.
+                providers=raw.get("providers",[])
+                if isinstance(providers,list) and any(isinstance(row,dict) and row.get("kind")=="chatgpt_plan" and "@" in str(row.get("name","")) for row in providers):
+                    try:self.save(result)
+                    except OSError:pass  # still use the sanitized in-memory configuration
                 return result
             except Exception as exc:
                 self.load_warning="配置文件无法读取，已使用默认值并保留原文件副本："+str(exc)[:180]

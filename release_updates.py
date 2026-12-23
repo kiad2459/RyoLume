@@ -11,6 +11,7 @@ from urllib.error import HTTPError
 REPO="kiad2459/RyoLume"
 API="https://api.github.com/repos/"+REPO+"/releases?per_page=100"
 PAGE="https://github.com/"+REPO+"/releases"
+FEED="https://raw.githubusercontent.com/"+REPO+"/update-feed/releases.json"
 MAX_METADATA=2*1024*1024
 MAX_ASSET=256*1024*1024
 _DIGEST=re.compile(r"sha256:([0-9a-fA-F]{64})\Z")
@@ -42,27 +43,56 @@ def valid_asset_url(url):
 
 class RestrictedRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if req.full_url==API or not valid_asset_url(newurl):
+        if req.full_url in (API,FEED) or not valid_asset_url(newurl):
             raise UpdateError("Unexpected update redirect.")
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
-def open_public(url, timeout=15):
-    if url!=API and not valid_asset_url(url):
+def open_public(url, timeout=None):
+    if timeout is None:timeout=15 if url in (API,FEED) else 60
+    if url not in (API,FEED) and not valid_asset_url(url):
         raise UpdateError("Untrusted download address.")
-    return build_opener(RestrictedRedirect()).open(Request(url,headers={"User-Agent":"RyoLume-Updates","Accept":"application/vnd.github+json" if url==API else "application/octet-stream"}),timeout=timeout)
+    return build_opener(RestrictedRedirect()).open(Request(url,headers={"User-Agent":"RyoLume-Updates","Accept":"application/vnd.github+json" if url==API else "application/json" if url==FEED else "application/octet-stream"}),timeout=timeout)
 
-def fetch_releases():
-    with open_public(API) as f:
+def _read_release_list(url):
+    with open_public(url) as f:
         raw=f.read(MAX_METADATA+1)
     if len(raw)>MAX_METADATA:raise UpdateError("Release metadata too large.")
-    return json.loads(raw)
+    result=json.loads(raw)
+    if not isinstance(result,list):raise UpdateError("Invalid release list.")
+    return result
+
+
+def fetch_releases():
+    # Public raw index is a fallback when the unauthenticated API is rate-limited.
+    # Release assets still require the exact official URL and SHA-256.
+    try:
+        return _read_release_list(API)
+    except (OSError, ValueError, TypeError, UpdateError) as primary:
+        try:
+            return _read_release_list(FEED)
+        except (OSError, ValueError, TypeError, UpdateError):
+            raise primary
+
+# Migration releases use a legacy-compatible tag only for 0.4.1 clients.
+# Current clients select the real version tag and must never loop on the alias.
+_BRIDGE_TAG=re.compile(r"v0\.4\.2-beta\.([0-9]+)\Z")
+_BRIDGE_NOTE=re.compile(r"<!-- ryolume-legacy-bridge: v0\.4\.1\.([0-9]{2})beta -->")
+
+
+def is_legacy_bridge(release):
+    tag=release.get("tag_name")
+    body=release.get("body")
+    a=_BRIDGE_TAG.fullmatch(tag) if isinstance(tag,str) else None
+    b=_BRIDGE_NOTE.search(body) if isinstance(body,str) else None
+    return bool(a and b and release.get("prerelease") is True and int(a.group(1))==int(b.group(1)))
+
 
 def choose_release(releases,current,include_preview=True,only_preview=False):
     cur=version_key(current)
     if not cur or not isinstance(releases,list):raise UpdateError("Invalid version or release response.")
     options=[]
     for r in releases:
-        if not isinstance(r,dict) or r.get("draft") is not False:continue
+        if not isinstance(r,dict) or r.get("draft") is not False or is_legacy_bridge(r):continue
         tag=r.get("tag_name"); key=version_key(tag)
         if not key or key<=cur:continue
         is_preview=bool(r.get("prerelease")) or preview_version(key)
@@ -98,6 +128,9 @@ class UpdateService:
         self._stop=None
         self._verified=None
         self._retry_after=0
+        self._progress={"active":False,"received":0,"total":0}
+    def progress(self):
+        with self._signal_lock:return dict(self._progress)
     def _selection(self,releases,channel):
         choices={"stable":choose_release(releases,self.current,include_preview=False),
                  "beta":choose_release(releases,self.current,include_preview=True,only_preview=True)}
@@ -168,11 +201,14 @@ class UpdateService:
             self._stop=stop
             self.downloaded=None
             self._verified=None
+            self._progress={"active":True,"received":0,"total":a["size"]}
         try:
             self._receive(a,stop)
             return {"ok":True,"name":a["name"]}
         finally:
-            with self._signal_lock:self._stop=None
+            with self._signal_lock:
+                self._stop=None
+                self._progress["active"]=False
             self._download_lock.release()
 
     def _receive(self,a,stop):
@@ -197,6 +233,7 @@ class UpdateService:
                             n+=len(chunk)
                             if n>a["size"]:raise UpdateError("Update size mismatch.")
                             h.update(chunk);out.write(chunk)
+                            with self._signal_lock:self._progress["received"]=n
                     out.flush()
                     os.fsync(out.fileno())
                 if self.clock()>deadline:raise UpdateError("Update download timed out.")
@@ -211,6 +248,7 @@ class UpdateService:
                     else:os.link(tmp,path);tmp.unlink()
                     tmp=None
                 self._verified=a
+                self._progress["received"]=a["size"]
                 self.downloaded=path
                 self._stop=None
         finally:

@@ -15,6 +15,7 @@ import uuid
 import webbrowser
 
 from chatgpt_plan import Attempt, PlanError, PlanSession, PlanProtocol, new_host_id
+from config_store import public_plan_label
 
 
 class _Blob(ctypes.Structure):
@@ -79,7 +80,7 @@ class Vault:
 
     def registrations(self):
         with self.lock:
-            return [{"id":pid,"label":row.get("email") or "ChatGPT account","connected":bool(row.get("session"))}
+            return [{"id":pid,"label":public_plan_label(pid),"connected":bool(row.get("session"))}
                     for pid,row in self._read()["profiles"].items()]
 
     def get(self,pid):

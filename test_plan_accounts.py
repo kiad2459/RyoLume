@@ -19,6 +19,8 @@ class VaultTests(unittest.TestCase):
             self.assertEqual(v2.get(pid)["session"].access_token,"secret-fixture-access")
             self.assertNotIn(b"secret-fixture-access",p.read_bytes())
             self.assertNotIn("secret-fixture-access",str(v2.registrations()))
+            self.assertNotIn("fixture@example.test",str(v2.registrations()))
+            self.assertTrue(v2.registrations()[0]["label"].startswith("Account "))
             other=PlanSession("client-b","subject-b","fixture@example.test","other-access","other-refresh","other-id",tuple(SCOPES.split()),10000)
             oid=v2.save(other)
             self.assertNotEqual(pid,oid)

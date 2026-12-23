@@ -7,6 +7,21 @@ class ConfigStoreTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name).resolve()
+    def test_plan_email_label_is_migrated_to_nonidentifying_account_code(self):
+        import tempfile,json
+        from pathlib import Path
+        from config_store import ConfigStore,default_config
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"settings.json";cfg=default_config()
+            pid="plan-"+"a"*32
+            cfg["providers"]=[dict(id=pid,name="ChatGPT · fixture@example.test",kind="chatgpt_plan",base_url="https://api.openai.com/v1",credential_mode="none",models=["model-a"],selected_model="model-a")]
+            cfg["selected_provider"]=pid
+            p.write_text(json.dumps(cfg),encoding="utf-8")
+            out=ConfigStore(p).load()
+            self.assertEqual(out["selected_provider"],pid)
+            self.assertEqual(out["providers"][0]["name"],"ChatGPT · Account AAAAAAAA")
+            self.assertNotIn("fixture@example.test",p.read_text("utf-8"))
+
     def test_defaults_and_roundtrip(self):
         s=ConfigStore(self.root/"settings.json")
         cfg=s.load();self.assertEqual(cfg["schema_version"],CONFIG_VERSION)
@@ -14,6 +29,20 @@ class ConfigStoreTests(unittest.TestCase):
         cfg["appearance"]={"theme":"dark","font_size":18,"density":"comfortable","sidebar_visible":True}
         saved=s.save(cfg);again=s.load()
         self.assertEqual(again["appearance"],saved["appearance"])
+    def test_default_personal_workspace_is_not_profile_root(self):
+        from desktop_shell import Bridge
+        from credential_store import InMemoryCredentialStore
+        profile=self.root/"new-profile"
+        bridge=Bridge(profile,credential_backend=InMemoryCredentialStore())
+        self.assertEqual(bridge.initial()["config"]["workspaces"],[])
+        bridge.ensure_personal_workspace()
+        initial=bridge.initial()
+        self.assertEqual(len(initial["config"]["workspaces"]),1)
+        path=Path(initial["workspace"])
+        self.assertEqual(path.resolve().parent,profile.resolve())
+        self.assertEqual(path.name,"personal-workspace")
+        bridge.ensure_personal_workspace()
+        self.assertEqual(len(bridge.initial()["config"]["workspaces"]),1)
     def test_release_notice_per_version_persists(self):
         from desktop_shell import Bridge
         from credential_store import InMemoryCredentialStore

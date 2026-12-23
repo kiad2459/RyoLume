@@ -102,6 +102,13 @@ class MemoryTests(unittest.TestCase):
         pack.render("one",rows+[dict(kind="agent",value="done")],1000)
         self.assertEqual(pack.builds,1)
         self.assertLess(len(result),1000)
+    def test_context_duplicate_user_constraints_keep_provenance(self):
+        from context_pack import digest
+        rows=[dict(kind="user",value="不得修改 ACL\n目标 A17"),dict(kind="user",value="不得修改 ACL\n目标 A17"),dict(kind="agent",value="不得修改 ACL"),dict(kind="user",value="下一步：新证据")]
+        text=digest(rows)
+        self.assertEqual(text.count("user 不得修改 ACL"),1)
+        self.assertIn("agent 不得修改 ACL",text)
+        self.assertIn("下一步：新证据",text)
     def test_file_revision_bypasses_stale_loop_signature(self):
         f=self.root/"calc.py"
         f.write_text("def add(): return 1")

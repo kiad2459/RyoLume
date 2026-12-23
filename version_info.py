@@ -1,12 +1,12 @@
 """Honest build identity for UI diagnostics; not a release publication record."""
-APP_VERSION="0.4.1.01beta"
+APP_VERSION="0.4.1.02beta"
 # Notes belong to a specific installed version, not a network response.
-RELEASE_NOTICE_VERSION="0.4.1.01beta"
+RELEASE_NOTICE_VERSION="0.4.1.02beta"
 RELEASE_NOTICE={
-    "zh-CN":["新增 ChatGPT 订阅文字预览及多模型快捷切换。","按模型与接口的官方能力提供推理档位。","正式版与测试版更新渠道独立选择，下载前校验。","优化启动与侧栏识别、模型名称显示及附件体验。","测试版功能仍需实测，订阅工具执行引擎尚未接通。"],
-    "en":["ChatGPT plan text preview and quick model switching.","Reasoning choices follow model and endpoint capabilities.","Choose stable or beta updates; installer downloads are verified.","Improved launch and sidebar identity, model labels and attachments.","Experimental features require live validation; subscription tool execution is not yet connected."]
+    "zh-CN":["新增随模型能力变化的离散推理强度滑条与鸢尾紫反馈动效。","新增客户端 Persistent 长任务模式，可显式选择请求、Token、时间与工具上限。","支持右键复制粘贴、文件保存反馈气泡、侧栏平滑收展与双色更新提醒。","减少相同模型请求与重复上下文；公开更新索引备用通道无需登录。","测试版功能仍需实测，订阅工具执行引擎尚未接通。"],
+    "en":["Model-aware discrete reasoning slider with iris-purple visual feedback.","Opt-in local Persistent mode with explicit request, token, time and tool budgets.","Right-click editing, saved-file feedback, smooth sidebar transitions and separate update notifications.","Deduplicated model requests and context; a public update-feed fallback requires no login.","Experimental features require live validation; subscription tool execution is not yet connected."]
 }
-BUILD_ID="0.4.1.01beta+chatgpt-plan-experiment"
+BUILD_ID="0.4.1.02beta+next-experiment"
 BUILD_DATE="2026-12-23"
 LICENSE_STATUS="MIT"
 PROJECT_HOMEPAGE="https://github.com/kiad2459/RyoLume"

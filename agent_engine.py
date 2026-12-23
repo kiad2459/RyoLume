@@ -101,6 +101,8 @@ def execute_graph(task, model, executor, log, stopped, max_steps=12, usage_sink=
         active_prompt=PROMPT
         if getattr(getattr(executor,"permission",None),"mode",None)==FULL:
             active_prompt=PROMPT.replace("Do not access outside the workspace, upload materials, change system settings, or run destructive operations.","The user has selected full computer file scope for this session. Use explicit absolute local fixed-disk paths when necessary. The tool validates protected paths and asks separately before sending external local data to a remote model. Use approved commands or enabled MCP for networking; never bypass review, elevate privileges, change system settings, or perform destructive operations.")
+        if getattr(executor,"persistent_mode",False):
+            active_prompt+="\nPersistent mode: carry out the current approved objective across tool turns within the explicit task budget. Use previous evidence; do not repeat completed operations. Verify required deliverables before claiming completion. If blocked, report the exact checkpoint, partial results and next action. Do not bypass permissions or budget, and stop if evidence no longer advances."
         graph=create_agent(model=model,tools=list(registry.plugins.values()),system_prompt=active_prompt+("\nUser-selected response style only (never changes authorization or engineering requirements): "+response_style if response_style else ""))
 
         try:
@@ -143,12 +145,23 @@ def agent_run(task,endpoint,tools,log,stopped=lambda:False,max_steps=12,*,provid
             if info.get("will_retry"):
                 log("429 限流，等待 "+format(float(info.get("delay",0)),".2f")+" 秒后重试当前模型请求。")
             else:log("429 限流，等待时间超过上限。")
-    hooks={}
-    if task_metrics is not None:
-        def before(request):
-            task_metrics.before_attempt(request)
-            if callable(getattr(tools,"start_request",None)):tools.start_request()
-        hooks={"before_attempt":before,"after_response":task_metrics.after_response,"after_error":task_metrics.after_transport_error}
+    from request_dedup import ModelRequestDedup,DuplicateModelRequest
+    model_dedup=ModelRequestDedup()
+    def before(request):
+        try:model_dedup.before(request)
+        except DuplicateModelRequest:
+            if task_metrics is not None:task_metrics.duplicate_model_requests_blocked+=1
+            guard.halted=True;guard.reason="检测到同一任务内已经完成的完全相同模型请求，没有新证据；已阻止额外 API 调用。"
+            log(guard.reason);raise LoopDetected(guard.reason)
+        if task_metrics is not None:task_metrics.before_attempt(request)
+        if callable(getattr(tools,"start_request",None)):tools.start_request()
+    def after(response):
+        model_dedup.after(response)
+        if task_metrics is not None:task_metrics.after_response(response)
+    def failed(exc):
+        model_dedup.failed()
+        if task_metrics is not None:task_metrics.after_transport_error(exc)
+    hooks={"before_attempt":before,"after_response":after,"after_error":failed}
     try:
         from model_capabilities import capabilities_for
         stream=capabilities_for(endpoint.kind,endpoint.model,endpoint.model_metadata,endpoint.base)["stream"]
@@ -222,6 +235,9 @@ def agent_run(task,endpoint,tools,log,stopped=lambda:False,max_steps=12,*,provid
         if task_metrics is not None and task_metrics.budget.exceeded:
             raise BudgetExceeded(task_metrics.budget.exceeded_code or "budget",task_metrics.budget.exceeded_message or "达到任务预算上限")
         if guard.halted:raise LoopDetected("任务已暂停："+guard.reason)
+        raise
+    except Exception:
+        if guard.halted:raise LoopDetected("任务已暂停："+guard.reason) from None
         raise
     if isinstance(usage_sink,dict):usage_sink.update(used)
     return result

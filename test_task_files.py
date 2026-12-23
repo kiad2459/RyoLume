@@ -193,8 +193,16 @@ class FileTasksTests(unittest.TestCase):
         bridge._window.create_file_dialog.return_value=str(self.root/"copy.exe")
         self.assertIn("error",bridge.result_file("a",rid,"save"))
         bridge._window.create_file_dialog.return_value=str(self.root/"copy.txt")
-        self.assertTrue(bridge.result_file("a",rid,"save")["ok"])
+        saved=bridge.result_file("a",rid,"save")
+        self.assertTrue(saved["ok"])
+        self.assertEqual(saved["saved_location"]["path"],str(self.root/"copy.txt"))
         self.assertEqual((self.root/"copy.txt").read_bytes(),(self.root/"note.txt").read_bytes())
+        with patch.object(HOST,"open_local") as folder_open:
+            self.assertTrue(bridge.result_file("a",rid,"folder")["ok"])
+            self.assertTrue(bridge.open_saved_location(saved["saved_location"]["id"])["ok"])
+            self.assertEqual(folder_open.call_count,2)
+            self.assertEqual(folder_open.call_args.args[0],self.root)
+            self.assertIn("error",bridge.open_saved_location("not-receipt"))
         self.assertIn("error",bridge.result_file("a",rid,"save"))
         with patch.object(HOST,"open_local") as op:
             self.assertTrue(bridge.result_file("a",rid,"open")["ok"])

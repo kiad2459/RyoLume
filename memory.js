@@ -11,7 +11,7 @@ function memoryOptions(){
 function contextId(){return JSON.stringify([memoryOptions(),currentProvider()?.base_url,currentProvider()?.selected_model])}
 function taskOptions(){
  const data=nextTask.scope===contextId()?{effort:nextTask.effort,use_mcp:nextTask.use_mcp}:{use_mcp:false};
- nextTask={};Object.assign(data,extensionTaskOptions());return data;
+ nextTask={};Object.assign(data,extensionTaskOptions());if(persistentSelection?.scope===persistentScope())data.persistent={...persistentSelection.limits};return data;
 }
 async function localRequest(op,fields={}){
  if(memoryScope!==contextId())throw Error(tr('范围已变化，请重新打开','Scope changed. Reopen panel.'));
@@ -140,7 +140,7 @@ library.onclose=()=>library.replaceChildren();
 
 
 let showArchived=false,quickCaps=[],quickKey=null,quickSeq=0;
-const effortTitles={none:['关闭思考','Thinking off'],minimal:['极低','Minimal'],low:['低','Low'],medium:['中','Medium'],high:['高','High'],xhigh:['超高','Extra high'],max:['最高','Max'],ultra:['极高','Ultra']};
+const effortTitles={none:['关闭思考','Thinking off'],minimal:['极低','Minimal'],low:['低','Low'],medium:['中','Medium'],high:['高','High'],xhigh:['极高','Extra high'],max:['最高','Max'],ultra:['Ultra','Ultra']};
 function setEffortOptions(el,caps,preferred){
   const old=preferred||el.value;el.replaceChildren();
   for(const v of caps.values||[]){const title=effortTitles[v]||[v,v];const o=mk('option',null,tr(title[0],title[1]));o.value=v;el.append(o);}
@@ -151,7 +151,7 @@ async function refreshQuickEffort(){
   const p=currentProvider(), el=$('quickEffort');
   const key=JSON.stringify([p?.id,p?.kind,p?.base_url,p?.selected_model,p?.reasoning_effort,p?.model_metadata?.[p?.selected_model],document.documentElement.lang]);
   if(key===quickKey)return;
-  const serial=++quickSeq;quickKey=key;quickCaps=[];el.disabled=true;$('quickEffortPick').classList.add('unavailable');
+  const serial=++quickSeq;quickKey=key;quickCaps=[];el.disabled=true;$('quickEffortPick').classList.add('unavailable');if($('effortSliderPanel').matches(':popover-open'))$('effortSliderPanel').hidePopover();
   el.replaceChildren();const blank=mk('option',null,tr('推理强度 · 不可调','Effort · unavailable'));blank.value='';el.append(blank);
   if(!p||!p.selected_model){syncSelects();return}
   try{
@@ -161,6 +161,71 @@ async function refreshQuickEffort(){
     $('quickEffortPick').classList.remove('unavailable');quickCaps=caps.values;setEffortOptions(el,caps,p.reasoning_effort);el.disabled=state.running||terminal;
   }catch(e){if(serial===quickSeq){quickKey=null;el.disabled=true;syncSelects()}}
 }
+let persistentSelection=null;
+function persistentScope(){const p=currentProvider();return p&&p.kind!=="chatgpt_plan"?JSON.stringify([p.id,p.selected_model,state.workspace]):null}
+function renderPersistent(){
+  const scope=persistentScope(),row=$('persistentRow'),b=$('persistentToggle');
+  row.hidden=!scope||terminal;
+  if(persistentSelection?.scope!==scope)persistentSelection=null;
+  b.disabled=state.running||terminal||!scope;
+  b.setAttribute('aria-pressed',String(!!persistentSelection));
+  $('persistentSummary').textContent=persistentSelection?tr('本次长任务上限','Long-task caps')+' · '+persistentSelection.limits.max_model_requests+' / '+persistentSelection.limits.max_total_tokens.toLocaleString()+' Token / '+persistentSelection.limits.max_seconds+' s':'';
+  if(state.running&&$('effortSliderPanel').matches(':popover-open'))$('effortSliderPanel').hidePopover();
+}
+$('persistentToggle').onclick=()=>{
+  if(!persistentScope()||state.running)return;
+  if(persistentSelection){persistentSelection=null;renderPersistent();return}
+  const b=state.config?.budgets||{};
+  $('persistentRequests').value=Math.max(30,b.max_model_requests||12);
+  $('persistentTokens').value=Math.max(120000,b.max_total_tokens||50000);
+  $('persistentSeconds').value=Math.max(900,b.max_seconds||300);
+  $('persistentTools').value=Math.max(24,state.config?.general?.max_tool_calls||12);
+  $('persistentDialog').showModal();
+};
+$('persistentCancel').onclick=()=>$('persistentDialog').close();
+$('persistentConfirm').onclick=()=>{
+  const scope=persistentScope();if(!scope||state.running)return;
+  const fields=[['max_model_requests','persistentRequests'],['max_total_tokens','persistentTokens'],['max_seconds','persistentSeconds'],['max_tool_calls','persistentTools']];
+  const limits={};
+  for(const [key,id] of fields){const el=$(id),v=el.valueAsNumber;if(!el.checkValidity()||!Number.isInteger(v)){el.reportValidity();el.focus();return}limits[key]=v;}
+  persistentSelection={scope,limits};$('persistentDialog').close();renderPersistent();
+};
+Object.assign(I18N_EN,{'持续任务预算':'Persistent task budget','仅长任务使用独立预算。普通对话仍走一次请求；权限、取消和重复执行保护不变。':'Long tasks use a separate budget. Plain chat remains one request; permissions, cancellation and loop protection stay in place.','模型请求上限':'Maximum model requests','累计观测 Token 上限':'Observed token cap','运行时间上限（秒）':'Time limit (seconds)','工具步数上限':'Maximum tool steps','启用':'Enable','持续模式':'Persistent mode'});
+function renderEffortSlider(){
+  const range=$('effortSlider'),values=quickCaps,select=$('quickEffort'),panel=$('effortSliderPanel');
+  const index=Math.max(0,values.indexOf(select.value)),last=Math.max(0,values.length-1);
+  range.max=String(last);range.value=String(index);range.disabled=last===0||select.disabled;
+  const title=effortTitles[values[index]]||[values[index]||'—',values[index]||'—'];
+  const label=tr(title[0],title[1]);$('effortSliderValue').textContent=label;
+  range.setAttribute('aria-valuetext',label);
+  const strength=last?index/last:0;
+  panel.style.setProperty('--effort-progress',String(strength*100)+'%');
+  panel.style.setProperty('--effort-intensity',String(strength));
+  const ticks=clear($('effortTicks'));
+  values.forEach((v,i)=>{
+    const label=effortTitles[v]||[v,v],b=mk('button',null,tr(label[0],label[1]));
+    b.type='button';b.classList.toggle('active',i===index);b.onclick=()=>chooseEffortIndex(i);ticks.append(b);
+  });
+  $('effortSliderTitle').textContent=tr('推理强度','Reasoning effort');
+  $('effortSliderHint').textContent=tr('档位来自当前模型能力。较高档位通常消耗更多时间与用量。','Options follow the model capability; higher effort may use more time and tokens.');
+}
+function chooseEffortIndex(index){
+  if($('quickEffort').disabled||!Number.isInteger(index)||!quickCaps[index])return;
+  $('quickEffort').value=quickCaps[index];$('quickEffort').dispatchEvent(new Event('change',{bubbles:true}));renderEffortSlider();
+}
+$('effortSlider').oninput=e=>chooseEffortIndex(Number(e.target.value));
+$('quickEffortPick').setAttribute('aria-haspopup','dialog');
+$('quickEffortPick').onclick=()=>{
+  const panel=$('effortSliderPanel'),button=$('quickEffortPick');
+  if(button.disabled||!quickCaps.length)return;
+  if(panel.matches(':popover-open')){panel.hidePopover();return}
+  renderEffortSlider();panel.showPopover();
+  const r=button.getBoundingClientRect();
+  panel.style.left=Math.max(10,Math.min(innerWidth-panel.offsetWidth-10,r.left))+'px';
+  panel.style.top=Math.max(10,r.top-panel.offsetHeight-9)+'px';
+  $('effortSlider').focus();
+};
+$('effortSliderPanel').addEventListener('toggle',()=>{$('quickEffortPick').setAttribute('aria-expanded',String($('effortSliderPanel').matches(':popover-open')))});
 $('archiveToggle').onclick=async()=>{if(state.running)return;showArchived=!showArchived;$('archiveToggle').textContent=showArchived?tr('返回会话','Active chats'):tr('已归档','Archived');await refreshConversations()};
 function historyActions(anchor,row){
  if(state.running)return;

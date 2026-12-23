@@ -1,3 +1,4 @@
+Object.assign(I18N_EN,{'打开所在文件夹 ↗':'Open containing folder ↗','文件已保存':'File saved'});
 // Keep persisted permission values stable across locales.
 const permissionLabels={
  '只读规划':['只读模式','Read-only','仅分析和读取允许的文件，不写入、不运行命令。','Analyze and read allowed files only. No edits or commands.'],
@@ -107,6 +108,45 @@ popup.onkeydown=e=>{
 document.addEventListener('pointerdown',e=>{if(owner&&!popup.contains(e.target)&&!owner.contains(e.target))dismiss(false)},true);
 window.addEventListener('resize',()=>dismiss());window.addEventListener('blur',()=>dismiss(false));
 document.addEventListener('scroll',e=>{if(owner&&e.target!==popup&&e.target.contains(owner))dismiss(false)},true);
+// The WebView runs trusted local UI; only a clicked text-menu action accesses
+// the clipboard, and only the composer or already-visible response text.
+const textMenu=$('textContextMenu');
+function hideTextMenu(){if(textMenu.matches(':popover-open'))textMenu.hidePopover()}
+function showTextMenu(e){
+ const input=e.target.closest('#input');
+ const content=e.target.closest('.bubble,.log-entry,.result-table,.result-raw pre');
+ if(!input&&!content)return;
+ e.preventDefault();hideTextMenu();dismiss(false);
+ const selected=window.getSelection()?.toString()||'';
+ const start=input?input.selectionStart:0,end=input?input.selectionEnd:0,original=input?.value;
+ const text=input?input.value.slice(start,end):(selected||content.innerText||content.textContent||'');
+ const edit=!!(input&&!input.readOnly&&!input.disabled);
+ const entries=[];
+ const add=(id,label,enabled,run)=>entries.push({id,label,enabled,run});
+ const write=async(value)=>{const r=await window.pywebview.api.clipboard_write_text(value);if(!r.ok)throw Error(r.error);};
+ const replace=(value)=>{if(!input||input.disabled||input.readOnly||input.value!==original)throw Error('Input changed');
+  input.focus();input.setRangeText(value,start,end,'end');input.dispatchEvent(new Event('input',{bubbles:true}));};
+ if(input)add('textCut',tr('剪切','Cut'),edit&&!!text,async()=>{await write(text);replace('')});
+ add('textCopy',tr('复制','Copy'),!!text,async()=>{await write(text);});
+ if(input)add('textPaste',tr('粘贴','Paste'),edit,async()=>{const r=await window.pywebview.api.clipboard_read_text();if(!r.ok)throw Error(r.error);if(r.text)replace(r.text);});
+ add('textSelectAll',tr('全选','Select all'),!!(input?input.value:content.textContent),async()=>{
+  if(input){input.focus();input.select()}else{const range=document.createRange();range.selectNodeContents(content);const s=window.getSelection();s.removeAllRanges();s.addRange(range)}
+ });
+ textMenu.replaceChildren();
+ for(const entry of entries){const b=mk('button',null,entry.label);b.id=entry.id;b.type='button';b.setAttribute('role','menuitem');b.disabled=!entry.enabled;
+   b.onclick=async()=>{hideTextMenu();try{await entry.run()}catch{showToast(tr('剪贴板操作失败或内容已改变','Clipboard operation failed or content changed'),'error')}};textMenu.append(b)}
+ textMenu.showPopover();
+ textMenu.style.left=Math.max(8,Math.min(innerWidth-textMenu.offsetWidth-8,e.clientX))+'px';
+ textMenu.style.top=Math.max(8,Math.min(innerHeight-textMenu.offsetHeight-8,e.clientY))+'px';
+ textMenu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+}
+document.addEventListener('contextmenu',showTextMenu);
+textMenu.addEventListener('keydown',e=>{
+ if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+ const buttons=Array.from(textMenu.querySelectorAll('button:not(:disabled)'));if(!buttons.length)return;
+ e.preventDefault();const i=buttons.indexOf(document.activeElement),n=e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;buttons[n].focus();
+});
+Object.assign(I18N_EN,{'文本操作':'Text actions','剪切':'Cut','复制':'Copy','粘贴':'Paste','全选':'Select all'});
 function attachSelect(s){
  const b=mk('button','pick');b.id=s.id+'Pick';b.type='button';b.setAttribute('aria-haspopup','listbox');
  s.hidden=true;s.tabIndex=-1;s.after(b);
@@ -139,7 +179,7 @@ document.addEventListener('keydown',e=>{
  if(b&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();b.click()}
 });
 function workspaceMenu(b){
- const rows=state.config.workspaces.map(path=>({label:path,on:path===state.workspace,run:()=>switchWorkspace(path,false)}));
+ const rows=state.config.workspaces.map(path=>({label:state.boot?.personal_workspace&&path.toLowerCase()===state.boot.personal_workspace.toLowerCase()?tr("个人空间","Personal space"):path,on:path===state.workspace,run:()=>switchWorkspace(path,false)}));
  rows.push({label:tr('选择其他文件夹','Choose another folder'),run:()=>chooseWorkspace(false)});choices(b,rows,true);
 }
 function modelMenu(){
@@ -509,6 +549,35 @@ function bindAttachments(){
  renderAttachments();
 }
 
+// Only actual native save receipts can open a folder. No model-provided URL
+// or path is used as an open command; the bridge accepts the receipt ID.
+let savedFeedbackTimer=null,savedFeedbackAction=null,pendingSavedFeedback=null;
+function hideSavedFileToast(){clearTimeout(savedFeedbackTimer);$('fileSavedToast').hidden=true;savedFeedbackAction=null}
+function startSavedFeedbackTimer(){clearTimeout(savedFeedbackTimer);savedFeedbackTimer=setTimeout(hideSavedFileToast,12000)}
+function showSavedFileToast(path,action,count=1){
+ savedFeedbackAction=action;
+ $('fileSavedTitle').textContent=count>1?tr('文件已保存','Files saved')+' · '+count:tr('文件已保存','File saved');
+ $('fileSavedPath').textContent=path;$('fileSavedPath').title=path;
+ $('fileSavedAction').textContent=tr('打开所在文件夹 ↗','Open containing folder ↗');
+ $('fileSavedToast').hidden=false;startSavedFeedbackTimer();
+}
+function rememberSavedFiles(task,conv,files){
+ const item=files[files.length-1],workspace=conv.workspace||state.workspace||'';
+ if(!item?.id||!item.path)return;
+ const path=workspace.replace(/[\\/]+$/,'')+'\\'+item.path.replace(/\//g,'\\');
+ pendingSavedFeedback={task,path,count:files.length,action:()=>window.pywebview.api.result_file(conv.id,item.id,'folder')};
+}
+function showPendingSavedFile(task){
+ if(!pendingSavedFeedback||pendingSavedFeedback.task!==task)return;
+ const p=pendingSavedFeedback;pendingSavedFeedback=null;showSavedFileToast(p.path,p.action,p.count);
+}
+$('fileSavedOpen').onclick=async()=>{const action=savedFeedbackAction;if(!action)return;
+ try{const r=await action();if(!r.ok)throw Error(r.error);hideSavedFileToast()}
+ catch{showToast(tr('无法打开文件夹','Could not open folder'),'error')}
+};
+$('fileSavedClose').onclick=hideSavedFileToast;
+$('fileSavedToast').onmouseenter=()=>clearTimeout(savedFeedbackTimer);
+$('fileSavedToast').onmouseleave=startSavedFeedbackTimer;
 // Only server-generated receipts can become interactive file cards.
 function resultCard(cid,file){
  const card=mk('section','result-card'),top=mk('div','result-head'),details=mk('div','result-title');
@@ -518,7 +587,7 @@ function resultCard(cid,file){
  subtitle.title=file.sha256;details.append(name,subtitle);
  top.append(glyph('document'),details,actions);body.hidden=true;
  card.append(top,body);card.setAttribute('aria-label',file.path);
- for(const [op,label] of [['preview',tr('预览','Preview')],['open',tr('打开','Open')],['save',tr('另存为','Save as')]]){
+ for(const [op,label] of [['preview',tr('预览','Preview')],['open',tr('打开','Open')],['folder',tr('所在位置','Folder')],['save',tr('另存为','Save as')]]){
    const button=mk('button','text-button',label);button.type='button';
    if(op==='preview')button.setAttribute('aria-expanded','false');
    button.onclick=async()=>{
@@ -550,7 +619,7 @@ function resultCard(cid,file){
          if(r.clipped)body.append(mk('small',null,tr('仅预览前 24,000 字符，打开文件可查看全文。','Preview limited to 24,000 characters. Open the file for all content.')));
          button.textContent=tr('收起','Collapse');button.setAttribute('aria-expanded','true');
          card.scrollIntoView({block:'nearest'});
-       }else if(op==='save')showToast(tr('副本已保存并核对','Saved and verified'));
+       }else if(op==='save'&&r.saved_location)showSavedFileToast(r.saved_location.path,()=>window.pywebview.api.open_saved_location(r.saved_location.id));
      }catch{showToast(tr('无法处理该文件','Unable to process file'),'error');}
      finally{for(const b of actions.children)b.disabled=false;}
    };

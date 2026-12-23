@@ -144,7 +144,7 @@ class TaskMetrics:
         self.provider_id=provider_id;self.model=model;self.provider_kind=provider_kind;self.kind=kind
         self.budget=budget or TaskBudget()
         self.started_at=utc_now();self.started_mono=time.perf_counter()
-        self.api_calls=0;self.successful_responses=0;self.rate_limited_responses=0
+        self.api_calls=0;self.successful_responses=0;self.rate_limited_responses=0;self.duplicate_model_requests_blocked=0
         self.retries=0;self.retry_wait_seconds=0.0;self.errors=0;self.error_types={}
         self.input_tokens=0;self.output_tokens=0;self.total_tokens=0
         self.cache_read_tokens=0;self.cache_miss_tokens=0;self.cache_write_tokens=0
@@ -219,13 +219,13 @@ class TaskMetrics:
                 "total_tokens":self.total_tokens,"cache_read_tokens":self.cache_read_tokens,
                 "cache_write_tokens":self.cache_write_tokens,"cache_miss_tokens":self.cache_miss_tokens,
                 "cache_known":self.cache_stats_known(),"model_requests":self.api_calls,
-                "unknown_requests":self.unknown_usage_responses,"api_calls":self.api_calls,
+                "unknown_requests":self.unknown_usage_responses,"api_calls":self.api_calls,"duplicate_model_requests_blocked":self.duplicate_model_requests_blocked,
                 "retries":self.retries,"errors":self.errors,"unknown_usage_responses":self.unknown_usage_responses}
     def to_record(self):
         return {"task_id":self.task_id,"conversation_id":self.conversation_id,"workspace":self.workspace,
                 "provider_id":self.provider_id,"provider_kind":self.provider_kind,"model":self.model,"kind":self.kind,
                 "started_at":self.started_at,"finished_at":self.finished_at,"duration_ms":self.duration_ms,
-                "api_duration_ms":round(self.api_duration_ms,1),"api_calls":self.api_calls,
+                "api_duration_ms":round(self.api_duration_ms,1),"api_calls":self.api_calls,"duplicate_model_requests_blocked":self.duplicate_model_requests_blocked,
                 "first_text_ms":self.first_text_ms,"first_request_ms":self.first_request_ms,
                 "observed_output_tps":round(self.output_tokens*1000/self.api_duration_ms,2) if
                     self.api_duration_ms>0 and self.output_tokens and self.full_usage and not self.errors else None,
