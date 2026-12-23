@@ -1,0 +1,146 @@
+[
+  {
+    "tag_name": "v0.4.2-beta.1",
+    "draft": false,
+    "prerelease": true,
+    "body": "<!-- ryolume-legacy-bridge: v0.4.1.01beta -->\n# 旧版兼容更新 / Legacy updater migration\n本入口只为 v0.4.1 等三段式旧更新器提供一次兼容下载；**实际软件仍为 0.4.1.01beta**，与原 Beta 的 MSI 字节及 SHA-256 完全一致，不是 0.4.2 新功能版。\nBeta 独立安装，不覆盖旧版，不自动迁移旧配置。新版旧更新器可能重复提示该兼容标签；已安装 0.4.1.01beta 的用户可忽略，下一次 Beta 更新会修正此行为。\n正常下载和说明：https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1.01beta\n安装包未签名；请核对 SHA-256。此兼容入口不属于正式发布渠道。\n",
+    "assets": [
+      {
+        "name": "RyoLume-v0.4.2-beta.1-Windows-x64.msi",
+        "state": "uploaded",
+        "size": 40627715,
+        "digest": "sha256:bc6fb61c0279ee5d5fd83374c6c9e83548aa2e4a8d3eb1c5b948591ce7b989e6",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2-beta.1/RyoLume-v0.4.2-beta.1-Windows-x64.msi"
+      },
+      {
+        "name": "RyoLume-v0.4.2-beta.1-Windows-x64.msi.sha256",
+        "state": "uploaded",
+        "size": 104,
+        "digest": "sha256:f180d5a625e23c1a04927fca4079019307c82cd1e6e13299f63de57e9d10e98b",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2-beta.1/RyoLume-v0.4.2-beta.1-Windows-x64.msi.sha256"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.4.1.01beta",
+    "draft": false,
+    "prerelease": true,
+    "body": "# RyoLume 0.4.1.01beta\n\nBeta 测试版，不替换原有 0.4.1；正式版将另行评估与发布。\n\n- 模型快捷切换、ChatGPT 订阅文字预览、官方推理档位。订阅真实推理尚未独立验收，Codex 工具执行引擎未接通。\n- 本地文件交付、附件分析及 Excel 预览、记忆去重、可选三角色协作。\n- 正式版与 Beta 两条更新提示、按版本公告、自选渠道和 SHA-256 校验。\n- Beta 有独立安装身份、存储和凭据命名空间。和旧版本分开，首次使用需配置自己的模型；不自动导入正式版数据。\n- 验收：196 项自动化测试、162 项包内实际 WebView2 界面检查、5 项 E2E、3 项协议检查，固定场景 9/10 通过；MSI 解包 8463 个文件逐项一致。模型响应为离线模拟，不宣称真实模型速度或收费优势。通用桌面/浏览器操作仍未实现。\n\nWindows x64 安装使用 MSI 或完整解压便携 ZIP（内置 Python，需 WebView2）。安装包尚未签名，请核对附带 SHA-256 文件。未验证第二台机器、真实升级/卸载和 macOS/Linux。\n\nExperimental beta. Stable promotion requires user testing and review. ChatGPT plan text is experimental; no actual Codex execution backend. No silent installation or downgrade.\n",
+    "assets": [
+      {
+        "name": "RyoLume-v0.4.1.01beta-Windows-x64-portable.zip",
+        "state": "uploaded",
+        "size": 54428535,
+        "digest": "sha256:9ba31be8a1a9ab471193dc5e483b77402c366dd460a7fbc7714b31090e9e7842",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.1.01beta/RyoLume-v0.4.1.01beta-Windows-x64-portable.zip"
+      },
+      {
+        "name": "RyoLume-v0.4.1.01beta-Windows-x64-portable.zip.sha256",
+        "state": "uploaded",
+        "size": 114,
+        "digest": "sha256:bc90ab910c9b2718717bf327ad6a830d9514ecbf6bb227036b21a7f28b251823",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.1.01beta/RyoLume-v0.4.1.01beta-Windows-x64-portable.zip.sha256"
+      },
+      {
+        "name": "RyoLume-v0.4.1.01beta-Windows-x64.msi",
+        "state": "uploaded",
+        "size": 40627715,
+        "digest": "sha256:bc6fb61c0279ee5d5fd83374c6c9e83548aa2e4a8d3eb1c5b948591ce7b989e6",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.1.01beta/RyoLume-v0.4.1.01beta-Windows-x64.msi"
+      },
+      {
+        "name": "RyoLume-v0.4.1.01beta-Windows-x64.msi.sha256",
+        "state": "uploaded",
+        "size": 105,
+        "digest": "sha256:e0caf07fd8c7a3cd3a4c1b0904df3b64629f70e55bb8c5a31f68ba675c09576e",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.1.01beta/RyoLume-v0.4.1.01beta-Windows-x64.msi.sha256"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.4.1",
+    "draft": false,
+    "prerelease": true,
+    "body": "## RyoLume 0.4.1 · 基础体验与软件内更新\n\n- 设置旁新增软件更新图标，后台定期检查官方公开 GitHub Releases，显示真实版本及安装包状态。\n- 用户手动下载 MSI 时验证文件长度与 SHA-256；未签名安装包不会静默执行。\n- 自然聊天与附件按需处理，流式响应；Markdown、公式及执行状态分离。\n- 修复重复授权、撤销与拒绝并发、附件范围键盘焦点和运行时发送/停止布局。\n- 保留个人记忆、Skills、MCP、插件、模型适配及托盘运行。\n\n### 验收\n\n140 项自动化、真实桌面及已安装程序 136 项 WebView2、5 项离线端到端及 3 项协议测试通过。实际升级和卸载均返回成功；此前真实安装态的输入区域命中异常已修复，并用可信鼠标事件及键盘焦点验证。十项研发场景中五项已实现并验证，其余仍为后续研发。真实付费模型和其他 Windows 机器未测试。Windows 10 1809+/11 x64 需要 WebView2（实测系统为本机 Windows 11）；开发者预览安装包未签名。关闭旧版本后再安装，建议先备份用户数据。\n\n### 下载与截图\n\nWindows x64 MSI 内含 Python 运行时及依赖，不需要自行安装 Python。便携 ZIP 请完整解压后启动。首次安装需要 WebView2；旧 Alpha 用户请退出旧程序后手动安装此版。此前私下测试的 0.4.1 候选包已被此修复版取代。\n\n[真实运行测试截图](https://github.com/kiad2459/RyoLume/tree/v0.4.1/docs/evidence/v041/screenshots)\n\n## English\n\nUpdate notifications beside Settings, explicit SHA-256 verified MSI downloads, streamed and safely rendered replies, lower-interruption scoped permissions, stable attachment selection and composer. Model-free release checks; no silent installation. Developer preview, MIT for original code; bundled third-party notices retained.\n\n### SHA-256\n\n- RyoLume-v0.4.1-Windows-x64.msi: 038b34ae219d1a9e7298ada26d6c809a7352e21d26ae62ab3600b416206e9c7c\n- RyoLume-v0.4.1-Windows-x64-portable.zip: ec82027fa63c1614cd2b32cae5a45e9583a0f492e1e409d2d22663670893824d",
+    "assets": [
+      {
+        "name": "RyoLume-v0.4.1-Windows-x64-portable.zip",
+        "state": "uploaded",
+        "size": 42237036,
+        "digest": "sha256:ec82027fa63c1614cd2b32cae5a45e9583a0f492e1e409d2d22663670893824d",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.1/RyoLume-v0.4.1-Windows-x64-portable.zip"
+      },
+      {
+        "name": "RyoLume-v0.4.1-Windows-x64-portable.zip.sha256",
+        "state": "uploaded",
+        "size": 107,
+        "digest": "sha256:f470dafc779742bb2aacb9c65f3662f9b894326e06f7acff8883c362e4eca522",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.1/RyoLume-v0.4.1-Windows-x64-portable.zip.sha256"
+      },
+      {
+        "name": "RyoLume-v0.4.1-Windows-x64.msi",
+        "state": "uploaded",
+        "size": 32217500,
+        "digest": "sha256:038b34ae219d1a9e7298ada26d6c809a7352e21d26ae62ab3600b416206e9c7c",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.1/RyoLume-v0.4.1-Windows-x64.msi"
+      },
+      {
+        "name": "RyoLume-v0.4.1-Windows-x64.msi.sha256",
+        "state": "uploaded",
+        "size": 98,
+        "digest": "sha256:3ff4f2519fcaffaf272ae60dab486f24011a337ad927d9977ba8d64a5af62425",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.1/RyoLume-v0.4.1-Windows-x64.msi.sha256"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.3.0-alpha.3",
+    "draft": false,
+    "prerelease": true,
+    "body": "## 输入框审批与访问权限\n\n- 普通聊天不预先申请本地执行权限。操作详情、拒绝、仅本次批准和符合条件的任务授权都在输入框内显示。\n- 受信任执行和全机访问优先使用结构化工具。支持的工作区目录、元数据和局部读取不启动 PowerShell。授权与实际任务、档位、工作区和精确命令绑定。拒绝、停止或撤销后阻止重试。\n- 全机访问需要主动选择，按 Windows 当前账户权限访问支持的本地文件。工作区外修改、向远程模型披露外部文件和风险命令仍需确认。可使用支持工具调用的模型请求 Bing 公开搜索，例如 `/search Python pathlib 文档`。搜索词可能发送至 Bing。\n- [操作与边界](https://github.com/kiad2459/RyoLume/blob/v0.3.0-alpha.3/docs/ALPHA-3.md)\n\n## Windows x64\n\nMSI 和便携 ZIP **未签名**。内置 Python，需 WebView2。退出托盘中的旧版本后再升级。便携版请完整解压并运行 Start RyoLume.cmd。两种包共享本地用户配置。请使用可信的工作区与服务器，授权的命令可以影响本机文件和网络。\n\n## 验证\n\n112 项本地单元测试、5 项离线端到端、3 项模拟协议检查、113 项真实 WebView2 检查通过。已校验 MSI 管理解包后的内容，使用包内运行时重复通过 113 项窗口检查。未进行第二台机器安装、旧版覆盖安装或付费模型测试。\n\n## SHA-256\n\n- RyoLume-v0.3.0-alpha.3-Windows-x64-portable.zip  \n  `c85677a44f82e1e5776a71a253657662640c2d966e9db5cccba10738c3c278cf`\n- RyoLume-v0.3.0-alpha.3-Windows-x64.msi  \n  `b50f2fc766016fd534e96994a53aecd50298226cdd39b736dad9cf3af99b889f`\n\nBuilt on the work of others, built for others to build upon.",
+    "assets": [
+      {
+        "name": "RyoLume-v0.3.0-alpha.3-Windows-x64-portable.zip",
+        "state": "uploaded",
+        "size": 41681107,
+        "digest": "sha256:c85677a44f82e1e5776a71a253657662640c2d966e9db5cccba10738c3c278cf",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.3.0-alpha.3/RyoLume-v0.3.0-alpha.3-Windows-x64-portable.zip"
+      },
+      {
+        "name": "RyoLume-v0.3.0-alpha.3-Windows-x64-portable.zip.sha256",
+        "state": "uploaded",
+        "size": 115,
+        "digest": "sha256:5c859295ba724235cfb13fa39075db6d6cc190026b3de2b0fd88bfa28ad25110",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.3.0-alpha.3/RyoLume-v0.3.0-alpha.3-Windows-x64-portable.zip.sha256"
+      },
+      {
+        "name": "RyoLume-v0.3.0-alpha.3-Windows-x64.msi",
+        "state": "uploaded",
+        "size": 31694223,
+        "digest": "sha256:b50f2fc766016fd534e96994a53aecd50298226cdd39b736dad9cf3af99b889f",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.3.0-alpha.3/RyoLume-v0.3.0-alpha.3-Windows-x64.msi"
+      },
+      {
+        "name": "RyoLume-v0.3.0-alpha.3-Windows-x64.msi.sha256",
+        "state": "uploaded",
+        "size": 106,
+        "digest": "sha256:dfd05b77d7a6f76b679f2f2210b257220d39fada9561efe7fcdce1afd66ea3e9",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.3.0-alpha.3/RyoLume-v0.3.0-alpha.3-Windows-x64.msi.sha256"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.3.0-alpha.2",
+    "draft": false,
+    "prerelease": true,
+    "body": "## Alpha 2 · 对话附件\n- Paperclip and drag-and-drop file selection, removable attachment chips.\n- Local text/code, text-based PDF, DOCX extraction. 5 MiB/file, 5 files, 12,000 characters/file, 30,000 characters per task; explicit approval for remote transmission.\n- Images and scanned PDF OCR are not supported yet.\n- Verified 101 offline automated tests and 106 WebView2 window checks on Windows 11. No paid-model calls used.\n\nMIT · Copyright (c) 2026 纸谢. Early alpha, not production-ready.",
+    "assets": []
+  },
+  {
+    "tag_name": "v0.3.0-alpha.1",
+    "draft": false,
+    "prerelease": true,
+    "body": "## First public alpha\r\n\r\nRyoLume is a Windows-first personal AI agent with bring-your-own model providers. Built on the work of others, built for others to build upon.\r\n\r\n- Local conversation history, editable memory, and response preferences.\r\n- MCP, text-based Agent Skills, and declarative tool extensions.\r\n- Observable tool execution, provider-reported token/cache/context metrics, and capability-aware reasoning controls.\r\n- Opt-in account-scope access with explicit session consent and protected-path boundaries. This is not an OS sandbox or automatic administrator elevation.\r\n- Native tray lifecycle and original vector branding.\r\n\r\n**Validation:** 96 offline automated tests and 103 WebView2 window checks on the development Windows computer. An earlier clean-source install on that same computer passed. Independent-machine testing and controlled live-provider benchmarks remain pending; API costs depend on the chosen provider.\r\n\r\n**Install from source:** Windows 10/11 x64, Python 3.12 and Microsoft Edge WebView2 Runtime. Follow the README and run Setup.cmd. Use a disposable test workspace first.\r\n\r\nMIT License · Copyright (c) 2026 纸谢. Branding is handled separately in BRAND.md.\r\n\r\n感谢每一位愿意试用、反馈和一起改进的朋友。",
+    "assets": []
+  }
+]
