@@ -9,7 +9,7 @@ RyoLume is a Windows-first personal agent built with Python, LangChain and WebVi
 
 Built on the work of others, built for others to build upon.
 
-## What works in the current candidate
+## What works in 0.4.1
 
 - Model-provider setup, model discovery and capability-aware reasoning controls.
 - Workspace file analysis, editing and approved PowerShell commands.
@@ -30,7 +30,7 @@ With any permission preset, check the endpoint, model and selected attachment ra
 
 ## Windows packages and permission controls
 
-Developer preview. The optional unsigned Windows x64 MSI and portable ZIP require WebView2. Check the adjacent SHA-256 file. Close older versions in the tray first. Preview and earlier installed versions use the same per-user profile. [Details and rollback](docs/V04-RELEASE.md).
+Developer preview. The optional unsigned Windows x64 MSI and portable ZIP require WebView2. Check the adjacent SHA-256 file. Close older versions in the tray first. Preview and earlier installed versions use the same per-user profile. [0.4.1 downloads](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1) · [update and upgrade guide](docs/V041-RELEASE.md).
 
 All task approvals appear in the composer. Use Trusted execution for everyday workspace checks. Full computer access is an opt-in for the current Windows account. It enables supported paths outside the workspace and a public Bing search tool. Review the destination and scope before approving. Read-only commands use a restricted grammar and native file operations. A task grant covers only the exact eligible command. See [approval boundaries and testing](docs/ALPHA-3.md).
 
@@ -45,6 +45,10 @@ All task approvals appear in the composer. Use Trusted execution for everyday wo
 
 Local command execution is not an operating-system sandbox. A process can act with the current Windows account's privileges. Opt-in full computer access is an experimental account-scope mode, not admin elevation or an OS sandbox. It is not a default; sensitive/reparse paths are blocked, workspace text edits and allowlisted read-only commands use explicit session consent; external file disclosure, outside edits and other commands remain reviewed, and unsupported paths are rejected. MCP servers are executable third-party software or remote services; connect only trusted servers and review their permissions. Private workspace contents can be sent to the configured model after applicable user approval. API charges are model/provider dependent. Local memory and conversation archives are not separately encrypted; use the UI to manage or remove records. No guaranteed token savings or model-quality superiority are claimed.
 
+## Real application screenshots / 实际运行截图
+
+[See the 0.4.1 isolated Windows UI test captures](docs/evidence/v041/screenshots/README.md). Model replies use a loopback fixture; tool commands run for real.
+
 ## Tests
 
 [Verification and latency fixtures](docs/V04-ACCEPTANCE.md) · [Roadmap](ROADMAP.md) · [Development log](DEVELOPMENT_LOG.md). Paid model latency, quality and prices remain unmeasured.
@@ -54,7 +58,7 @@ Set PYTHONPATH to the local .deps directory or use a Python virtual environment 
 ## Open development
 
 We aim to make the core understandable, extensible and reproducible for other contributors. See ARCHITECTURE.md, ACKNOWLEDGEMENTS.md and docs/REFERENCES.md.
-RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 2026 纸谢. MIT permits commercial use, modification and distribution while requiring retention of the copyright and license notice. Branding is handled separately; see [BRAND.md](BRAND.md). First public Alpha; see the release notes for limitations. Trademark screening is preliminary, not legal clearance.
+RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 2026 纸谢. MIT permits commercial use, modification and distribution while requiring retention of the copyright and license notice. Branding is handled separately; see [BRAND.md](BRAND.md). Developer preview; see the release notes for limitations. Trademark screening is preliminary, not legal clearance.
 
 ## 中文简介
 
@@ -73,7 +77,7 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 ### 当前版本能做什么？
 
-| 模块 | v0.4.0-preview.1 当前能力 |
+| 模块 | v0.4.1 当前能力 |
 | --- | --- |
 | 模型与对话 | 自定义供应商、模型列表、能力适配、个性化回复；历史会话独立保存、重命名、归档及恢复 |
 | 本地执行 | 工作区文件查看与编辑、经过授权的 PowerShell 命令、手动终端模式 |
@@ -96,11 +100,11 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 ### 安装与初次使用
 
-这是本地候选版。Windows x64 提供未签名 MSI 和便携 ZIP。核对 SHA-256 后再使用。便携版需完整解压，再运行 Start RyoLume.cmd。两个包均内置 Python，需 WebView2。安装与回退见[版本说明](docs/V04-RELEASE.md)。
+这是 0.4.1 开发者预览版。[GitHub Releases 下载](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1) 提供 Windows x64 未签名 MSI 和便携 ZIP。核对 SHA-256 后再使用。便携版需完整解压，再运行 Start RyoLume.cmd。两个包均内置 Python，需 WebView2。安装与回退见[0.4.1 版本说明](docs/V041-RELEASE.md)。
 
 从源码启动请按以下步骤操作。
 
-本次为开发者本地预览，优先面向 Windows 10 / Windows 11 x64。建议试用者首先使用一个临时工作区，避免用重要文件直接验证。
+本次为开发者预览，优先面向 Windows 10 / Windows 11 x64。建议试用者首先使用一个临时工作区，避免用重要文件直接验证。
 
 1. 安装 Python 3.12 x64 和 Microsoft Edge WebView2 Runtime。
 2. 从 GitHub Releases 下载源码压缩包，解压至可写目录，运行 Setup.cmd 安装依赖。
@@ -124,7 +128,7 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 **项目作者：纸谢（Copyright (c) 2026 纸谢）。** 代码与关联文档按照 [MIT 许可证](LICENSE) 开放；第三方组件保留各自许可证，项目名称与图形标识的使用请参阅 [BRAND.md](BRAND.md)。
 
-### Chat attachments / 对话附件 (v0.3.0-alpha.2)
+### Chat attachments / 对话附件
 Use the paperclip or drag files into the composer. Text/code, text-based PDF and DOCX are extracted locally (5 MiB per file, 5 files, 12,000 characters per file and 30,000 characters total). The selected excerpt is disclosed to the chosen remote provider with task-specific consent. Attachment bytes are not stored in chat history; attachment-related replies remain local and are not silently replayed. Scanned PDFs, encrypted documents and images are not supported yet.
 点击回形针或拖入文件；支持文本、代码、可提取文本的 PDF 与 DOCX。每个文件上限 5 MiB，每条最多 5 个，单文件节选 12,000 字符、总计 30,000 字符；本批正文节选按当前档位的单次授权发送。暂不支持图片、扫描件 OCR 和加密文档。
 

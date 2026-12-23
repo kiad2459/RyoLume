@@ -321,6 +321,31 @@ function chooseAttachmentRange(item,trigger){
  // deliberately selected different control or from a closed/replaced editor.
  focusRange();requestAnimationFrame(focusRange);setTimeout(focusRange,80);
 }
+let composerHitRefreshQueued=false;
+function queueComposerHitRefresh(){
+ if(composerHitRefreshQueued)return;
+ composerHitRefreshQueued=true;
+ requestAnimationFrame(async()=>{
+   const wrap=$('composerWrap');
+   await Promise.allSettled(wrap.getAnimations().map(a=>a.finished));
+   requestAnimationFrame(()=>{
+     composerHitRefreshQueued=false;
+     if(state.running||state.settingsOpen||document.querySelector(':modal,:popover-open'))return;
+     const target=wrap.querySelector('.attachment-range:not(:disabled)')||$('input');
+     const r=target.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+     if(!r.width||!r.height)return;
+     const hit=document.elementFromPoint(x,y);
+     // WebView2 can retain a stale hit-test layer after the interactive
+     // composer moves/reflows. Only rebuild its size containment when the
+     // painted control's center resolves to an ancestor instead of a child.
+     if(!hit||hit===wrap||!hit.contains(wrap))return;
+     const previous=wrap.style.containerType;
+     wrap.style.containerType='normal';
+     void wrap.offsetWidth;
+     requestAnimationFrame(()=>{wrap.style.containerType=previous;});
+   });
+ });
+}
 function renderAttachments(){
  const list=$('attachmentList'),button=$('attach');if(!list||!button)return;
  const items=activeAttachments(),to=attachmentRecipient(),notice=$('attachmentDestination');
@@ -361,6 +386,7 @@ function renderAttachments(){
      attachmentDrafts.set(cid,(attachmentDrafts.get(cid)||[]).filter(x=>x.id!==a.id));renderAttachments();};
    chip.append(b);list.append(chip);
  }
+ queueComposerHitRefresh();
 }
 function clearAttachments(cid){attachmentDrafts.delete(cid);renderAttachments();}
 async function addAttachmentFiles(files){

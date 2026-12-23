@@ -166,13 +166,13 @@
   },
   {
     "path": "desktop.js",
-    "sha256": "05d8b33f3e8841b036aed10bf4604cec021742acc53fc47b65d165ef34e6d191",
-    "bytes": 29330
+    "sha256": "df993fa9a58f1bbf027a2978a3fb0cdc72764cf088cc4ee1dbc3ee16db5a6ed4",
+    "bytes": 30552
   },
   {
     "path": "desktop_selfcheck.py",
-    "sha256": "b70eba25a4a0b75cd1d12b6d2bd03fa3e1bd95c662d28ee351003386ad3d6f8b",
-    "bytes": 62717
+    "sha256": "14bd53239e4e82c9a0055111fb5b59a77a537e1c27b7b0f5e9cf1da42dcaf846",
+    "bytes": 64744
   },
   {
     "path": "desktop_shell.py",
@@ -186,8 +186,8 @@
   },
   {
     "path": "DEVELOPMENT_LOG.md",
-    "sha256": "22a3c3020504c85f0f35ca749b5dddc9574079f0669aa0ab0744b5675b7adae6",
-    "bytes": 1672
+    "sha256": "b09ee3cc1fbbf3adc9f68b040d716f6194ecc27b7e7f2461646e83a4b9154732",
+    "bytes": 1948
   },
   {
     "path": "docs/ALPHA-3.md",
@@ -218,6 +218,31 @@
     "path": "docs/evidence/v041/checks.json",
     "sha256": "a90a7325480b0ecde829ca446d86e85dff905502aaa1588998516d15aae012d2",
     "bytes": 6245
+  },
+  {
+    "path": "docs/evidence/v041/screenshots/document-answer.png",
+    "sha256": "b1af347853c54a77c40cd61c939ecd39d5257e5a45e4845e9d88c67f2f95fb93",
+    "bytes": 93999
+  },
+  {
+    "path": "docs/evidence/v041/screenshots/permissions.png",
+    "sha256": "9670dea9a365ed6d62877397714d7d5b22273862e96e666b5bba84677127baf6",
+    "bytes": 120799
+  },
+  {
+    "path": "docs/evidence/v041/screenshots/README.md",
+    "sha256": "32c65e342a94b082c95b95648dbc5afb349a3f7a0d7e312a90d1e4da25d02073",
+    "bytes": 473
+  },
+  {
+    "path": "docs/evidence/v041/screenshots/streaming.png",
+    "sha256": "661c042b711abc4372295f6b1d3aaebeb779335d77f6d332ad2af083f984e1c9",
+    "bytes": 73868
+  },
+  {
+    "path": "docs/evidence/v041/screenshots/usage.png",
+    "sha256": "b186a61ac32f64b228c3aedb91eb5a24f9f7102049167226210f1db677f8827c",
+    "bytes": 90372
   },
   {
     "path": "docs/EXTENSIONS.md",
@@ -251,8 +276,8 @@
   },
   {
     "path": "docs/V041-RELEASE.md",
-    "sha256": "996bf25f20f972acd5f6a0eb4f23e9071fb71a0d76d7cb96ed4459fa90402f9d",
-    "bytes": 2321
+    "sha256": "091e4b2f190fad3a943f585741c892d9c88af53004684ff436d1fb6ac5387c3b",
+    "bytes": 2894
   },
   {
     "path": "example_plugins/__init__.py",
@@ -366,13 +391,13 @@
   },
   {
     "path": "README.md",
-    "sha256": "a7597f045ecd0da0007bed26e1bde15dd18bf02bdeb5866d935ea810aa7a312e",
-    "bytes": 13973
+    "sha256": "8b6b3c4c8a89c9c88869134fca753822b3c46818b6b095dc6ed4f32731981cae",
+    "bytes": 14324
   },
   {
     "path": "RELEASE-CHECKLIST.md",
-    "sha256": "239a91969a96641a9b037c0d60e47bfb2ab568e8b300011fa91f77a10e39418e",
-    "bytes": 1452
+    "sha256": "33ed6d9c3ed6efabc1239b34fba638fd76c793b0a16fe41bccb1c4a4a35f4dfc",
+    "bytes": 2053
   },
   {
     "path": "release_updates.py",
@@ -386,8 +411,8 @@
   },
   {
     "path": "ROADMAP.md",
-    "sha256": "ddac73916a29377c5d05e04aab63b39cf8c1a83a0850ce0cbc4cbb5919cffdfb",
-    "bytes": 915
+    "sha256": "d042cc1ee484742abde226d2f2051ef74b700e04a4f8f744b1c6b1c0b0806530",
+    "bytes": 1052
   },
   {
     "path": "SECURITY.md",

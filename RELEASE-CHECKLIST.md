@@ -1,4 +1,4 @@
-# Alpha release gates (not a publication record)
+# Release gates and verification history
 
 - [x] Baseline: 95 offline automated tests and 100 WebView2 smoke checks.
 - [x] RyoLume branding, scoped-access regression and warning-label layout: 96 automated tests, 103 real WebView2 checks.
@@ -14,4 +14,11 @@
 - [ ] Review experimental account-scope limitations, command egress and revocation before publication.
 - [x] Owner approved initial public Alpha, tag v0.3.0-alpha.1. External live cost metrics and independent Windows machine remain unverified.
 
-No public repository has been created by this draft.
+## v0.4.1 developer preview
+
+- [x] 140 offline automated tests, 136 desktop and real installed WebView2 checks, five E2E and three protocol checks.
+- [x] Same-machine MSI preview upgrade, manifest integrity, uninstall and cleanup.
+- [x] Public source manifest and MIT notices checked; no private configuration, keys, chat history or local runtime included.
+- [ ] Independent Windows machine and live paid model tests remain outside this preview.
+
+The official repository is public: https://github.com/kiad2459/RyoLume. Release-specific source and packages are tied to the version tag; follow-up documentation on main may clarify the release verification.

@@ -595,9 +595,30 @@ def _run_selfcheck(window,bridge):
         window.evaluate_js("""(()=>{const m=$('mode');m.value='严格确认';m.dispatchEvent(new Event('change',{bubbles:true}));return true})()""")
         window.evaluate_js(r"addAttachmentFiles([new File(['LINE_PRIVATE\nFIXTURE_TEXT\nLINE_PRIVATE'],'range.txt',{type:'text/plain'})]);true")
         _wait(window,"!!document.querySelector('.attachment-range')&&!attachmentBusy",6,"range button")
-        window.evaluate_js("document.querySelector('.attachment-range').click();true")
+        from System import Action
+        view=window.native.webview
+        def cdp(method,params):
+            tasks=[]
+            def begin():tasks.append(view.CoreWebView2.CallDevToolsProtocolMethodAsync(method,json.dumps(params)))
+            view.Invoke(Action(begin))
+            deadline=time.monotonic()+5
+            while not tasks[0].IsCompleted and time.monotonic()<deadline:time.sleep(.03)
+            assert tasks[0].IsCompleted and not tasks[0].IsFaulted
+            return tasks[0].Result
+        window.evaluate_js("""(()=>{window.__trustedRangeEvents=[];for(const t of ['pointerdown','mousedown','click','focus','blur'])window.addEventListener(t,e=>window.__trustedRangeEvents.push([t,e.isTrusted,e.target.id||e.target.className||e.target.tagName]),true);return true})()""")
+        _wait(window,"!$('composerWrap').getAnimations().length && (()=>{const b=document.querySelector('.attachment-range'),a=b.getBoundingClientRect();return b.contains(document.elementFromPoint(a.x+a.width/2,a.y+a.height/2))})()",4,"range button hit-testable after new draft transition")
+        pt=_get(window,"(()=>{const a=document.querySelector('.attachment-range').getBoundingClientRect();return {x:a.x+a.width/2,y:a.y+a.height/2,visible:document.elementFromPoint(a.x+a.width/2,a.y+a.height/2)?.className}})()")
+        metrics['range_click_point']=pt
+        assert 'attachment-range' in pt['visible']
+        for kind in ('mousePressed','mouseReleased'):
+            cdp('Input.dispatchMouseEvent',dict(type=kind,x=pt['x'],y=pt['y'],button='left',clickCount=1))
+        metrics['trusted_range_before_wait']=_get(window,"({native:document.hasFocus(),active:document.activeElement?.outerHTML.slice(0,250),events:window.__trustedRangeEvents})")
         window.evaluate_js("renderAttachments();renderAttachments();true")
-        _wait(window,"!$('attachmentRange').hidden && $('attachmentRange').contains(document.activeElement)",4,"range focus after native layout")
+        try:
+            _wait(window,"!$('attachmentRange').hidden && $('attachmentRange').contains(document.activeElement)",4,"range focus after native layout")
+        finally:
+            metrics['trusted_range_after_wait']=_get(window,"({native:document.hasFocus(),active:document.activeElement?.outerHTML.slice(0,250),events:window.__trustedRangeEvents})")
+        assert any(e[0]=='click' and e[1] and 'attachment-range' in e[2] for e in metrics['trusted_range_after_wait']['events'])
         focus_info=_get(window,"""(()=>{const e=$('attachmentRange');return {hidden:e.hidden,active:document.activeElement?.tagName,within:e.contains(document.activeElement),inputs:e.querySelectorAll('input').length};})()""")
         check("range_keyboard_focus",not focus_info["hidden"] and focus_info["within"] and focus_info["inputs"]==2,focus_info)
         window.evaluate_js("""(()=>{const r=$('attachmentRange').querySelectorAll('input');r[0].value=2;r[1].value=2;r[1].dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return true})()""")
