@@ -1,8 +1,8 @@
 [
   {
     "path": ".github/workflows/windows-build.yml",
-    "sha256": "714103776456814bdf13d8a9cc6e1befbf2aa11c4670f5593e8cc2a006e4a3a8",
-    "bytes": 4605
+    "sha256": "707f715b96daf25027ba04af094f0c9420ede65230d47cffaf43fc5b48be53b1",
+    "bytes": 4586
   },
   {
     "path": ".gitignore",
@@ -271,8 +271,8 @@
   },
   {
     "path": "docs/SIGNING.md",
-    "sha256": "8fdea8828a966086212f445971054b8adbf1ee1c41b5bcb1b16b2602a74de679",
-    "bytes": 1374
+    "sha256": "db91568e9a27155c38b9f49ce7b58095755cf214d5cde944cca7ac5ca900fa10",
+    "bytes": 1389
   },
   {
     "path": "docs/V04-ACCEPTANCE.md",
@@ -551,12 +551,27 @@
   },
   {
     "path": "tools/windows/build_preview.py",
-    "sha256": "6a6595a0963a6fe450fe87c959c8120e17d0d71116e064a89380a3c1bbba7954",
-    "bytes": 9298
+    "sha256": "07a19629ee8d4d99886d32037cdf6d8705af48b229d12d001f588d5152012d34",
+    "bytes": 8658
+  },
+  {
+    "path": "tools/windows/launcher/FIRST-RUN.txt",
+    "sha256": "b0f93e9e4f28587d3f8374933feb02cce34810e1815d7fff1960fe2121c5ec68",
+    "bytes": 2151
+  },
+  {
+    "path": "tools/windows/launcher/RyoLumeLauncher.pyw",
+    "sha256": "c7bf4daed7788a31d50bbaee1263f56429576fd2bee67e2654c22e45ff79685a",
+    "bytes": 531
+  },
+  {
+    "path": "tools/windows/launcher/Start RyoLume.cmd",
+    "sha256": "3d0c338dea2a23adf939bfc0489f49504b86d9b061de18ab1f8593e28a4288b3",
+    "bytes": 87
   },
   {
     "path": "tools/windows/README.md",
-    "sha256": "64590e6cd3283938ec50ba0a6736ca9d822359f481a35a49507a07e82ec9abae",
+    "sha256": "c9160b9894ffebd2431d8db06063ee3051448e95ab5ade5f528027f22fb9d4b1",
     "bytes": 1238
   },
   {

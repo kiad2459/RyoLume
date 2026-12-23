@@ -1,0 +1,25 @@
+RyoLume v@APP_VERSION@ — Windows x64 安装试用版
+版权所有 (c) 2026 纸谢 · MIT（源代码及文档授权）；品牌标识另见 BRAND.md。
+
+双击 MSI；选择安装位置，按引导完成。桌面/开始菜单出现 RyoLume 0.4 Preview。
+环境要求：Windows 10 1809 及以上 x64 或 Windows 11 x64（非 32 位、非 ARM64）。
+需要 Microsoft Edge WebView2 Runtime（Windows 11 通常自带）；缺少时从微软官网安装：
+https://developer.microsoft.com/microsoft-edge/webview2/
+安装包自带 Python 3.12 x64 与依赖，不需要另外安装 Python。无需管理员身份运行。
+首次运行是空白配置；在设置中填入你自己的模型供应商和 API Key。模型请求可能产生账单。
+初次选择空工作区做测试，不要导入重要文件、凭据。使用联网模型时数据可能送往你选择的服务商。
+这是开发预览版，并不是操作系统沙箱；全机访问为非默认的当前 Windows 用户级功能，
+外部文件、外传和命令仍需要按权限审批。不要依赖它处理敏感或关键生产任务。
+关闭窗口会缩至托盘；从托盘选择完全退出来真正关闭应用。
+卸载：Windows 设置→应用→已安装应用→RyoLume 0.4 Preview。用户数据保留于 %LOCALAPPDATA%\RyoLume，
+卸载不删除聊天、记忆和密钥；通过程序自身设置清理密钥。
+未经数字签名；只从可信来源接收，先核对 SHA-256，不建议关闭安全软件。
+项目主页：https://github.com/kiad2459/RyoLume
+
+Third-party licenses: Python license in runtime/LICENSE.txt; bundled libraries retain distribution
+metadata and license notices in .deps/*dist-info. See bundled-dependencies.txt and docs/DEPENDENCIES.md.
+
+Portable ZIP: extract the entire archive first, then double-click Start RyoLume.cmd. Python is bundled. User data remains in %LOCALAPPDATA%\RyoLume. Do not run the app directly from the ZIP.
+
+See vendor/README.md for local Markdown and math rendering licenses.
+本预览版可与旧版并存。请先从托盘退出旧版。它们共享同一用户配置，试用前请备份数据。

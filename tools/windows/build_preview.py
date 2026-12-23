@@ -1,7 +1,7 @@
 """Build a local, versioned, side-by-side preview. No setup, upload or signing.
 
 Use python tools/windows/build_preview.py --help. Staging reads Git-tracked
-source and only the runtime portion of the hash-pinned Alpha 2 portable ZIP.
+source and only the runtime portion of the hash-pinned v0.4.1 portable ZIP.
 """
 import argparse
 import hashlib
@@ -18,7 +18,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from version_info import APP_VERSION
 
-BASE_SHA="b5e5dde5fa87d09060a21db623cef63d6f3623362b348385c7a42a843e9b27a8"
+BASE_SHA="ec82027fa63c1614cd2b32cae5a45e9583a0f492e1e409d2d22663670893824d"
 FAMILY="RyoLume "+".".join(APP_VERSION.split(".")[:2])+" Preview"
 PRODUCT="RyoLume-v"+APP_VERSION+"-Windows-x64"
 
@@ -71,23 +71,19 @@ def prepare(runtime,stage):
         for name in z.namelist():
             assert name.startswith("RyoLume/")
             rel=name[8:]
-            if not rel.startswith((".deps/","runtime/")) and rel not in ("Start RyoLume.cmd","RyoLumeLauncher.pyw","FIRST-RUN.txt"):
+            if not rel.startswith((".deps/","runtime/")):
                 continue
             p=stage/rel
             assert p.resolve().is_relative_to(stage.resolve())
             p.parent.mkdir(parents=True,exist_ok=True)
-            data=z.read(name)
-            if rel=="Start RyoLume.cmd":
-                data=data.replace(b' -I ',b' -I -B ')
-            if rel=="RyoLumeLauncher.pyw":
-                data=data.replace(b'sys.dont_write_bytecode = True',b'sys.dont_write_bytecode = True\nos.environ["PYTHONDONTWRITEBYTECODE"] = "1"')
-            if rel=="FIRST-RUN.txt":
-                text=data.decode("utf8").replace("0.3.0-alpha.2",APP_VERSION).replace("RyoLume (Alpha)",FAMILY)
-                text=text.replace("RyoLume Alpha",FAMILY).replace("早期 Alpha","开发预览版")
-                text+="\nSee vendor/README.md for local Markdown and math rendering licenses.\n"
-                text+="本预览版可与旧版并存。请先从托盘退出旧版。它们共享同一用户配置，试用前请备份数据。\n"
-                data=text.encode("utf8")
-            p.write_bytes(data)
+            p.write_bytes(z.read(name))
+    # Launcher files are maintained in the repository, not reused from a binary.
+    templates=Path(__file__).with_name("launcher")
+    shutil.copyfile(templates/"Start RyoLume.cmd",stage/"Start RyoLume.cmd")
+    shutil.copyfile(templates/"RyoLumeLauncher.pyw",stage/"RyoLumeLauncher.pyw")
+    text=(templates/"FIRST-RUN.txt").read_text("utf-8-sig").replace("@APP_VERSION@",APP_VERSION)
+    (stage/"FIRST-RUN.txt").write_text(text,encoding="utf8",newline="\n")
+
 
 
 def source_manifest(files):
@@ -163,7 +159,7 @@ if __name__=="__main__":
     if not __debug__:raise SystemExit("Build checks require an interpreter without -O")
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--base",type=Path,required=True,help="New private output directory, outside the repository")
-    cli.add_argument("--runtime",type=Path,help="Pinned Windows x64 Alpha 2 portable archive")
+    cli.add_argument("--runtime",type=Path,help="Pinned Windows x64 v0.4.1 portable archive")
     cli.add_argument("--wix",type=Path,help="WiX 5 CLI, with WixToolset.UI.wixext available")
     cli.add_argument("--reports",type=Path,required=True,help="Local test logs")
     cli.add_argument("--step",choices=("prepare","build","verify","all"),default="all")

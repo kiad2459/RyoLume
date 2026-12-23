@@ -29,10 +29,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $base = Join-Path $env:RUNNER_TEMP 'ryolume-build'
           $reports = Join-Path $env:RUNNER_TEMP 'ryolume-reports'
-          $runtime = Join-Path $env:RUNNER_TEMP 'alpha2-runtime.zip'
+          $runtime = Join-Path $env:RUNNER_TEMP 'v041-runtime.zip'
           New-Item -ItemType Directory -Path $reports | Out-Null
-          Invoke-WebRequest -Uri 'https://github.com/kiad2459/RyoLume/releases/download/v0.3.0-alpha.2/RyoLume-v0.3.0-alpha.2-Windows-x64-portable.zip' -OutFile $runtime
-          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'b5e5dde5fa87d09060a21db623cef63d6f3623362b348385c7a42a843e9b27a8') { throw 'Runtime digest mismatch' }
+          Invoke-WebRequest -Uri 'https://github.com/kiad2459/RyoLume/releases/download/v0.4.1/RyoLume-v0.4.1-Windows-x64-portable.zip' -OutFile $runtime
+          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'ec82027fa63c1614cd2b32cae5a45e9583a0f492e1e409d2d22663670893824d') { throw 'Runtime digest mismatch' }
           python tools/windows/build_preview.py --step prepare --base $base --runtime $runtime --reports $reports
           if ($LASTEXITCODE -ne 0) { throw 'Runtime preparation failed' }
           $wixDir = Join-Path $env:RUNNER_TEMP 'ryolume-wix'
@@ -88,4 +88,3 @@ jobs:
           path: ${{ runner.temp }}/ryolume-reports/
           if-no-files-found: warn
           retention-days: 14
-
