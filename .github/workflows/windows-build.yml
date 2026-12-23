@@ -60,6 +60,18 @@ jobs:
           $env:PLUME_WEBVIEW_REPORT = Join-Path $reports 'webview.json'
           python desktop_shell.py --self-check
           if ($LASTEXITCODE -ne 0) { throw 'WebView2 check failed' }
+          # The GUI callback writes its actual result even if the Python process exits 0.
+          # Print only the isolated fixture's diagnostic fields, and fail explicitly.
+          $view = Get-Content -LiteralPath $env:PLUME_WEBVIEW_REPORT -Raw -Encoding UTF8 | ConvertFrom-Json
+          $completed = @($view.checks.PSObject.Properties)
+          Write-Host "WebView2 result: $($view.status); checks: $($completed.Count)"
+          if ($view.status -ne 'PASS' -or $completed.Count -lt 118) {
+            Write-Host "Last check: $($completed[-1].Name)"
+            Write-Host "Error: $($view.error)"
+            Write-Host "Traceback: $($view.traceback)"
+            $completed | Where-Object {-not $_.Value.ok} | ForEach-Object {Write-Host "Failed: $($_.Name) $($_.Value.detail | ConvertTo-Json -Compress -Depth 6)"}
+            throw 'WebView2 acceptance report failed'
+          }
       - name: Compile and validate unsigned packages
         shell: pwsh
         run: |
