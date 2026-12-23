@@ -211,29 +211,24 @@ body:has(#fileSavedToast:not([hidden])) #updateNudge{top:165px}
 #persistentToggle[aria-pressed=true]{color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
 #persistentSummary{font-size:12px;color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .persistent-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}.persistent-fields label{display:flex;flex-direction:column;gap:5px}.persistent-fields input{width:100%;min-width:0;border:1px solid var(--border);border-radius:8px;background:var(--paper);color:var(--ink);padding:8px}
-#effortSliderPanel{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(406px,calc(100vw - 24px));padding:16px 18px 13px;border:1px solid var(--border);border-radius:15px;background:var(--card);color:var(--ink);box-shadow:var(--shadow-strong);--effort-progress:0%;--effort-intensity:0}
-.effort-heading{display:flex;justify-content:space-between;gap:8px;align-items:center}
-#effortSliderValue{color:var(--accent);font-weight:600}
-/* RyoLume iris ribbon: the moving field communicates the chosen setting, not model work. */
-#effortTrack{position:relative;height:43px;margin:13px 0 11px;border-radius:14px;isolation:isolate;background:var(--accent-soft);border:1px solid var(--border);overflow:hidden}
-#effortPulse{position:absolute;inset:0;overflow:hidden;border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 44%,var(--card)),color-mix(in srgb,var(--accent) calc(38% + 34% * var(--effort-intensity)),var(--card)) var(--effort-progress),var(--accent-soft) var(--effort-progress))}
-#effortPulse::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 18% 15%,#e7d9fa 0,transparent 48%),linear-gradient(150deg,transparent 32%,#6b5ba8 71%,transparent 100%);opacity:calc(.22 + .25 * var(--effort-intensity))}
-#effortPulse i{position:absolute;left:-68%;width:68%;height:100%;top:0;border-radius:60%;background:linear-gradient(99deg,transparent 0%,#d7c6ff 28%,#a18ddd 50%,#f1e8ff 63%,transparent 100%);filter:blur(8px);opacity:var(--effort-brightness,.38);transform:translateX(0) skewX(-19deg);animation:iris-drift var(--effort-duration,6.5s) linear infinite;animation-play-state:paused;will-change:transform}
-#effortPulse i:nth-child(2){height:62%;top:16%;width:58%;opacity:calc(var(--effort-brightness,.38) * .78);animation-delay:-2.2s;animation-direction:reverse}
-#effortPulse i:nth-child(3){height:45%;top:42%;width:75%;opacity:calc(var(--effort-brightness,.38) * .56);animation-delay:-3.6s}
-#effortSliderPanel:popover-open:not(.effort-inactive) #effortPulse i{animation-play-state:running}
-@keyframes iris-drift{from{transform:translateX(-5%) skewX(-19deg)}to{transform:translateX(255%) skewX(-19deg)}}
-#effortSlider{position:absolute;inset:0;appearance:none;width:100%;height:100%;display:block;margin:0;border:0;border-radius:14px;background:transparent;cursor:pointer;accent-color:var(--accent);z-index:1}
-#effortSlider:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
-#effortSlider::-webkit-slider-runnable-track{height:100%;background:transparent}
-#effortSlider::-webkit-slider-thumb{appearance:none;width:27px;height:29px;margin-top:6px;border:2px solid color-mix(in srgb,var(--card) 80%,white);background:color-mix(in srgb,var(--accent) 70%,var(--card));border-radius:9px;box-shadow:0 2px 8px #291d5b55;transition:box-shadow .18s ease}
-#effortSlider::-webkit-slider-thumb:hover{box-shadow:0 0 11px var(--accent)}
-#effortSliderPanel.effort-inactive #effortPulse{opacity:.5}
-#effortTicks{display:flex;justify-content:space-between;gap:3px;flex-wrap:wrap}
-#effortTicks button{font-size:12px;padding:3px 5px;border-radius:6px;color:var(--muted)}
-#effortTicks button.active{font-weight:600;color:var(--accent);background:var(--accent-soft)}
-#effortSliderHint{font-size:12px;line-height:1.5;color:var(--muted);margin-top:9px}
-@media(prefers-reduced-motion:reduce){#effortPulse i,#effortSlider::-webkit-slider-thumb{animation:none!important;transition:none}}
+/* Inline vector iris band. One transform-only layer, no blur or layout-driven animation. */
+.effort-inline{display:flex;align-items:center;gap:5px;flex:0 1 228px;min-width:148px;max-width:228px}
+.effort-inline[hidden],body.terminal .effort-inline{display:none!important}
+#composer .composer-tools #quickEffortPick{max-width:none;min-width:48px;flex:0 0 auto;white-space:nowrap;padding:4px 5px}
+#effortSliderPanel{flex:1;min-width:92px;--effort-progress:0%;--effort-intensity:0;--effort-duration:8s}
+#effortTrack{position:relative;height:30px;border-radius:999px;isolation:isolate;overflow:hidden;background:linear-gradient(105deg,#463177,#705db0 57%,#4b347b);border:1px solid color-mix(in srgb,var(--accent) 60%,var(--border));box-sizing:border-box}
+#effortPulse{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;opacity:calc(.32 + .55 * var(--effort-intensity));transition:opacity .22s ease-out}
+#effortPulse svg{display:block;position:absolute;inset:0 auto 0 0;width:200%;height:100%;animation:iris-vector-drift var(--effort-duration) linear infinite;will-change:transform}
+@keyframes iris-vector-drift{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
+#effortSlider{position:absolute;inset:0;appearance:none;box-sizing:border-box;width:100%;height:100%;display:block;margin:0;padding:0;border:0;border-radius:999px;background:transparent;cursor:pointer;z-index:1}
+#effortSlider:focus-visible{outline:2px solid #e9dcff;outline-offset:-2px}
+#effortSlider::-webkit-slider-runnable-track{height:100%;background:transparent;border-radius:999px}
+#effortSlider::-webkit-slider-thumb{appearance:none;width:28px;height:28px;margin-top:0;border:2px solid #fff;background:#f6f1ff;border-radius:50%;box-shadow:0 1px 3px #291d5b66;box-sizing:border-box}
+#effortSliderPanel.effort-inactive #effortPulse{opacity:.25}
+#effortSliderPanel.effort-inactive #effortPulse svg,.effort-window-hidden #effortPulse svg{animation-play-state:paused}
+#effortSliderValue.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@container(max-width:690px){#composer .composer-tools{flex-wrap:wrap}#composer .effort-inline{flex:0 1 180px;min-width:132px}#composer .composer-tools .grow{min-width:2px}}
+@media(prefers-reduced-motion:reduce){#effortPulse{transition:none}#effortPulse svg{animation:none!important;will-change:auto}}
 .sidebar-actions{display:flex;align-items:center;gap:4px;min-width:0}
 .update-button{position:relative;display:grid;place-items:center;width:29px;height:29px;padding:3px;color:var(--muted)}
 .update-button:hover,.update-button.has-update{color:var(--accent)}
@@ -276,3 +271,13 @@ body:has(#fileSavedToast:not([hidden])) #updateNudge{top:165px}
 @media(max-width:780px){.result-card{margin-left:0;margin-right:0}.result-actions{gap:.25em}}
 
 #updateNotes.prose h1,#updateNotes.prose h2,#updateNotes.prose h3{font-size:1rem;margin:5px 0 7px;line-height:1.35} #updateNotes.prose p{margin:4px 0 7px} #updateNotes.prose ul,#updateNotes.prose ol{padding-left:1.3em;margin:5px 0 7px} #updateNotes.prose li{margin:3px 0} #updateNotes.prose pre{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Persistent is a separate compact icon; unavailable providers never add an extra notch. */
+#composer .composer-tools #persistentRow{flex:0 0 auto;display:flex;align-items:center;padding:0;margin:0;min-height:0}
+#composer .composer-tools #persistentRow[hidden]{display:none}
+#composer .composer-tools #persistentToggle{display:grid;place-items:center;width:30px;height:30px;padding:4px;border-radius:50%;border:1px solid var(--border)}
+#composer .composer-tools #persistentSummary{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+body.terminal #composer .composer-tools #persistentRow{display:none!important}
+
+body.is-running #composer .composer-tools :is(.effort-inline,#persistentRow){display:none!important}

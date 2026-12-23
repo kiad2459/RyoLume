@@ -69,6 +69,7 @@ def default_config():
         "workspaces":[],
         "last_workspace":"",
         "last_conversation":"",
+        "favorite_models":[],
     }
 
 def _valid_base_url(value):
@@ -240,6 +241,12 @@ def normalize_config(raw):
         seen.add(p["id"]);providers.append(p)
     out["providers"]=providers or seed["providers"]
     ids={p["id"] for p in out["providers"]}
+    valid_models={(p["id"],m) for p in out["providers"] for m in [p.get("selected_model"),*p.get("models",[])] if m}
+    favorites=raw.get("favorite_models",[])
+    for pair in favorites[:200] if isinstance(favorites,list) else []:
+        if not isinstance(pair,list) or len(pair)!=2 or not all(isinstance(v,str) for v in pair):continue
+        if tuple(pair) in valid_models and pair not in out["favorite_models"]:out["favorite_models"].append(pair)
+
     out["selected_provider"]=raw.get("selected_provider") if raw.get("selected_provider") in ids else next((p["id"] for p in providers if p["selected_model"]),"")
     workspaces=[]
     for item in raw.get("workspaces",[]) if isinstance(raw.get("workspaces"),list) else []:

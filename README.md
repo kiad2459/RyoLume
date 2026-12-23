@@ -3,9 +3,13 @@
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
-> Beta v0.4.1.03beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
+> Beta v0.4.1.04beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
 
 ## Beta highlights
+
+- Inline and rounded vector reasoning slider with continuous drag and discrete model-supported selection.
+- Provider-grouped model picker with a separate local favorites section.
+- Unsupported accelerated consumption modes remain unavailable until supported by the actual provider integration.
 
 - Redesigned themed text-edit menu with icons and keyboard shortcuts.
 - Wider animated iris reasoning ribbon, responsive to the selected supported effort and respecting reduced motion.

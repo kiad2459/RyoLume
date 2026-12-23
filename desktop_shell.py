@@ -226,6 +226,7 @@ class Bridge:
                 if isinstance(budgets,dict):
                     for k in ("max_model_requests","max_total_tokens","max_seconds"):
                         if k in budgets:cfg["budgets"][k]=budgets[k]
+                if "favorite_models" in payload:cfg["favorite_models"]=payload["favorite_models"]
                 saved=self._save_config(cfg)
             return {"ok":True,"config":deepcopy(saved)}
         except Exception as exc:return {"error":str(exc)}

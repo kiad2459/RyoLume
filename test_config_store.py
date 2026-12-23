@@ -22,6 +22,18 @@ class ConfigStoreTests(unittest.TestCase):
             self.assertEqual(out["providers"][0]["name"],"ChatGPT · Account AAAAAAAA")
             self.assertNotIn("fixture@example.test",p.read_text("utf-8"))
 
+    def test_favorites_roundtrip_and_removed_models(self):
+        store=ConfigStore(self.root/"settings.json")
+        cfg=default_config()
+        cfg["providers"]=[dict(id="p-a",name="Local",kind="ollama",base_url="http://127.0.0.1:11434/v1",credential_mode="none",models=["a","b"],selected_model="a")]
+        cfg["favorite_models"]=[["p-a","b"],["p-a","b"],["p-a","unknown"],["missing","b"],{"invalid":True}]
+        store.save(cfg)
+        saved=store.load()
+        self.assertEqual(saved["favorite_models"],[["p-a","b"]])
+        saved["providers"][0]["models"]=["a"]
+        store.save(saved)
+        self.assertEqual(store.load()["favorite_models"],[])
+
     def test_defaults_and_roundtrip(self):
         s=ConfigStore(self.root/"settings.json")
         cfg=s.load();self.assertEqual(cfg["schema_version"],CONFIG_VERSION)

@@ -85,25 +85,35 @@ function choices(b,items,wide=false){
  dismiss(false);closeMenus();owner=b;popup.replaceChildren();
  b.setAttribute('aria-controls','choice');b.setAttribute('aria-expanded','true');
  popup.setAttribute('aria-label',b.getAttribute('aria-label')||b.textContent);
+ let group=null,groupLabel=null;
  for(const item of items){
+  if(item.group){if(item.group!==groupLabel){group=mk('div','choice-group');group.setAttribute('role','group');group.setAttribute('aria-label',item.group);group.dataset.title=item.group;popup.append(group);groupLabel=item.group;}}else{group=null;groupLabel=null;}
   const btn=mk('button'),text=mk('span',null,item.label);
   btn.type='button';btn.tabIndex=-1;btn.setAttribute('role','option');btn.setAttribute('aria-selected',String(!!item.on));
   if(item.help)text.append(mk('small',null,item.help));
   btn.append(text);if(item.on)btn.append(glyph('check'));
-  btn.onclick=()=>{dismiss();item.run()};popup.append(btn);
+  btn.onclick=()=>{dismiss();item.run()};
+  if(item.favoriteAction){
+   const row=mk('div','choice-model-row');row.setAttribute('role','presentation');
+   const star=mk('button','choice-star',item.favorite?'★':'☆');star.type='button';star.tabIndex=-1;
+   star.setAttribute('aria-label',item.favorite?tr('取消收藏 '+item.label,'Unfavorite '+item.label):tr('收藏 '+item.label,'Favorite '+item.label));star.title=star.getAttribute('aria-label');star.setAttribute('aria-pressed',String(item.favorite));
+   star.onclick=async e=>{e.stopPropagation();await item.favoriteAction()};btn._favoriteAction=item.favoriteAction;
+   row.append(btn,star);(group||popup).append(row);
+  }else (group||popup).append(btn);
  }
  const r=b.getBoundingClientRect(),above=r.top>innerHeight-r.bottom;
  Object.assign(popup.style,{width:Math.min(innerWidth-24,Math.max(r.width,wide?362:218))+'px',maxHeight:Math.min(410,(above?r.top:innerHeight-r.bottom)-16)+'px'});
  popup.showPopover();
  popup.style.left=Math.max(10,Math.min(innerWidth-popup.offsetWidth-10,r.left))+'px';popup.style.top=(above?r.top-popup.offsetHeight-6:r.bottom+6)+'px';
- focusChoice(popup.querySelector('[aria-selected=true]')||popup.firstElementChild);
+ focusChoice(popup.querySelector('[aria-selected=true]')||popup.querySelector('button'));
 }
 popup.onkeydown=e=>{
+ if(e.key.toLowerCase()==='f'&&document.activeElement?._favoriteAction){e.preventDefault();document.activeElement._favoriteAction();return;}
  const keys=['Escape','Tab','ArrowDown','ArrowUp','Home','End'];
  if(!keys.includes(e.key))return;
  e.stopPropagation();if(e.key!=='Tab')e.preventDefault();
  if(keys.indexOf(e.key)<2){dismiss();return}
- const all=[...popup.children],i=all.indexOf(document.activeElement);
+ const all=[...popup.querySelectorAll('button[role=option]')],i=all.indexOf(document.activeElement);
  focusChoice(all[e.key==='Home'?0:e.key==='End'?all.length-1:(i+(e.key==='ArrowDown'?1:-1)+all.length)%all.length]);
 };
 document.addEventListener('pointerdown',e=>{if(owner&&!popup.contains(e.target)&&!owner.contains(e.target))dismiss(false)},true);
@@ -178,6 +188,7 @@ function syncSelects(){
   const title=(s.getAttribute('aria-label')||s.closest('label')?.firstElementChild.textContent||'')+' '+label;
   if(b.getAttribute('aria-label')!==title)b.setAttribute('aria-label',title);
  }
+ if(window.__effortInlineReady)renderEffortSlider();
 }
 document.querySelectorAll('select').forEach(attachSelect);
 document.addEventListener('keydown',e=>{
@@ -188,13 +199,27 @@ function workspaceMenu(b){
  const rows=state.config.workspaces.map(path=>({label:state.boot?.personal_workspace&&path.toLowerCase()===state.boot.personal_workspace.toLowerCase()?tr("个人空间","Personal space"):path,on:path===state.workspace,run:()=>switchWorkspace(path,false)}));
  rows.push({label:tr('选择其他文件夹','Choose another folder'),run:()=>chooseWorkspace(false)});choices(b,rows,true);
 }
+let favoriteBusy=false;
+async function toggleFavoriteModel(id,model){
+ if(favoriteBusy||state.running)return;
+ favoriteBusy=true;
+ try{
+  const list=(state.config.favorite_models||[]).filter(pair=>!(pair[0]===id&&pair[1]===model));
+  if(list.length===(state.config.favorite_models||[]).length)list.push([id,model]);
+  const saved=await savePrefs({favorite_models:list},true);
+  if(saved&&owner===$('modelChip')){dismiss(false);modelMenu()}
+ }finally{favoriteBusy=false}
+}
 function modelMenu(){
  if(!state.providers.length){openSettings('providers');startAddProvider();return}
- const rows=[];
+ const sections=new Map();
  for(const p of state.providers){
   if(!state.credentialStatus[p.id]?.stored&&!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(p.base_url))continue;
+  const group=p.kind==='chatgpt_plan'?tr('ChatGPT 订阅','ChatGPT subscription'):p.name;
+  if(!sections.has(group))sections.set(group,[]);
+  const rows=sections.get(group);
   for(const model of new Set([p.selected_model,...(p.models||[])].filter(Boolean))){
-   rows.push({label:p.model_metadata?.[model]?.display_name||model,help:p.name,on:p.id===state.config.selected_provider&&p.selected_model===model,
+   rows.push({group,label:p.model_metadata?.[model]?.display_name||model,help:p.kind==='chatgpt_plan'?p.name:undefined,providerName:p.name,favorite:(state.config.favorite_models||[]).some(pair=>pair[0]===p.id&&pair[1]===model),favoriteAction:()=>toggleFavoriteModel(p.id,model),on:p.id===state.config.selected_provider&&p.selected_model===model,
     run:async()=>{
      if(state.running||switching)return;
      switching=true;
@@ -205,6 +230,9 @@ function modelMenu(){
     }});
   }
  }
+ const models=[...sections.values()].flat();
+ const favorites=models.filter(item=>item.favorite).map(item=>({...item,group:tr("★ 收藏模型","★ Favorites"),help:item.providerName}));
+ const rows=[...favorites,...models];
  rows.push({label:tr('管理供应商','Manage providers'),help:currentProvider()?.name,run:()=>openSettings('providers')});
  choices($('modelChip'),rows,true);
 }

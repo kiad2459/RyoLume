@@ -86,3 +86,14 @@ body.terminal #input{font-family:Consolas,monospace}
 .attachment-remove{background:none;border:0;color:var(--muted);cursor:pointer;padding:0 3px;font-size:1em}
 .attachment-button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 26px;padding:3px!important}
 .attachment-button:disabled{opacity:.35}
+
+/* Provider sections preserve fast model switching and keyboard traversal. */
+#choice .choice-group{padding:3px 0 6px}
+#choice .choice-group+.choice-group,#choice .choice-group+button{border-top:1px solid var(--border)}
+#choice .choice-group::before{content:attr(data-title);display:block;padding:7px 12px 4px;font-size:11px;letter-spacing:.015em;color:var(--muted);font-weight:650;overflow-wrap:anywhere}
+#choice .choice-group button{padding:8px 12px}
+
+#choice .choice-model-row{display:flex;align-items:center;gap:3px;min-width:0}
+#choice .choice-model-row>button[role=option]{flex:1;min-width:0}
+#choice .choice-star{flex:0 0 36px;width:36px;height:36px;display:grid;place-items:center;padding:0;color:var(--muted);font-size:20px;line-height:1;border-radius:50%}
+#choice .choice-star[aria-pressed=true]{color:var(--accent)}

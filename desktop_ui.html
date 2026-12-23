@@ -479,11 +479,20 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
           </section>
           <textarea id="input" rows="2" placeholder="告诉 RyoLume 你想完成什么…" aria-label="任务输入"></textarea>
           <div id="planComposer" class="form-note" hidden><span>使用 ChatGPT 订阅 · 文本预览</span> <button id="planComposerUsage" type="button" class="text-button">管理用量</button></div>
-          <div id="persistentRow" hidden><button id="persistentToggle" type="button" aria-pressed="false" title="持续模式">Persistent</button><span id="persistentSummary"></span></div>
           <div class="composer-tools">
             <button id="workspaceBtn" class="chip" type="button" title="选择工作区"><span aria-hidden="true">▱</span><span id="workspaceName">选择工作区</span><span aria-hidden="true">▾</span></button>
             <button id="modelChip" class="model-chip" type="button" title="模型与供应商设置"><span class="model-dot" aria-hidden="true"></span><span id="modelChipText">未配置供应商</span></button>
+            <div id="effortInline" class="effort-inline" hidden>
             <select id="quickEffort" aria-label="推理强度"><option value="">推理强度 · 未配置</option></select>
+              <div id="effortSliderPanel" role="group" aria-label="推理强度">
+                <div id="effortTrack" class="effort-track">
+                  <div id="effortPulse" aria-hidden="true"><svg viewBox="0 0 384 28" preserveAspectRatio="none" focusable="false"><g fill="#f3eaff"><circle cx="12" cy="8" r="1.1" opacity="0.55"/><circle cx="25" cy="19" r="1.4" opacity="0.73"/><circle cx="39" cy="10" r="0.9" opacity="0.91"/><circle cx="51" cy="23" r="1.2" opacity="0.55"/><circle cx="64" cy="5" r="0.8" opacity="0.73"/><circle cx="76" cy="15" r="1.6" opacity="0.91"/><circle cx="91" cy="21" r="1.0" opacity="0.55"/><circle cx="105" cy="9" r="1.2" opacity="0.73"/><circle cx="119" cy="18" r="0.8" opacity="0.91"/><circle cx="131" cy="6" r="1.4" opacity="0.55"/><circle cx="143" cy="22" r="1.1" opacity="0.73"/><circle cx="156" cy="11" r="1.5" opacity="0.91"/><circle cx="171" cy="17" r="0.8" opacity="0.55"/><circle cx="185" cy="7" r="1.2" opacity="0.73"/><circle cx="204" cy="8" r="1.1" opacity="0.55"/><circle cx="217" cy="19" r="1.4" opacity="0.73"/><circle cx="231" cy="10" r="0.9" opacity="0.91"/><circle cx="243" cy="23" r="1.2" opacity="0.55"/><circle cx="256" cy="5" r="0.8" opacity="0.73"/><circle cx="268" cy="15" r="1.6" opacity="0.91"/><circle cx="283" cy="21" r="1.0" opacity="0.55"/><circle cx="297" cy="9" r="1.2" opacity="0.73"/><circle cx="311" cy="18" r="0.8" opacity="0.91"/><circle cx="323" cy="6" r="1.4" opacity="0.55"/><circle cx="335" cy="22" r="1.1" opacity="0.73"/><circle cx="348" cy="11" r="1.5" opacity="0.91"/><circle cx="363" cy="17" r="0.8" opacity="0.55"/><circle cx="377" cy="7" r="1.2" opacity="0.73"/></g></svg></div>
+                  <input id="effortSlider" type="range" min="0" max="0" step="1" value="0" aria-label="推理强度">
+                </div>
+                <span id="effortSliderValue" class="sr-only"></span>
+              </div>
+            </div>
+            <div id="persistentRow" hidden><button id="persistentToggle" type="button" aria-pressed="false" aria-label="Persistent · 持续模式" title="持续模式"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 12c-2-3-3.6-5-6-5a5 5 0 1 0 0 10c2.4 0 4-2 6-5s3.6-5 6-5a5 5 0 1 1 0 10c-2.4 0-4-2-6-5Z"/></svg></button><span id="persistentSummary" class="sr-only"></span></div>
             <select id="mode" aria-label="执行权限档位"><option>严格确认</option><option>受信任工作区</option><option>低打扰</option><option>只读规划</option></select>
             <div class="grow"></div>
 
@@ -775,11 +784,6 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
   </div>
   <div class="modalFoot"><button id="persistentCancel" class="secondary" type="button">取消</button><button id="persistentConfirm" class="primary" type="button">启用</button></div>
 </dialog>
-<div id="effortSliderPanel" popover="auto" role="dialog" aria-label="推理强度">
-  <div class="effort-heading"><strong id="effortSliderTitle">推理强度</strong><span id="effortSliderValue"></span></div>
-  <div id="effortTrack" class="effort-track"><div id="effortPulse" aria-hidden="true"><i></i><i></i><i></i></div><input id="effortSlider" type="range" min="0" max="0" step="1" value="0" aria-label="推理强度"></div>
-  <div id="effortTicks"></div>
-  <div id="effortSliderHint"></div>
 </div>
 <dialog id="releaseNoticeDialog" aria-labelledby="releaseNoticeTitle">
   <div class="dialogPadding"><div class="eyebrow" id="releaseNoticeEyebrow">RyoLume</div><h2 id="releaseNoticeTitle" style="margin:2px 0 0;font-size:1.25rem">版本更新公告</h2><p id="releaseNoticeVersion"></p><ul id="releaseNoticeNotes"></ul></div>

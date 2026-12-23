@@ -139,7 +139,7 @@ async function libraryPage(tab){
 library.onclose=()=>library.replaceChildren();
 
 
-let showArchived=false,quickCaps=[],quickKey=null,quickSeq=0;
+let showArchived=false,quickCaps=[],quickKey=null,quickSeq=0,quickPersistent=false;
 const effortTitles={none:['关闭思考','Thinking off'],minimal:['极低','Minimal'],low:['低','Low'],medium:['中','Medium'],high:['高','High'],xhigh:['极高','Extra high'],max:['最高','Max'],ultra:['Ultra','Ultra']};
 function setEffortOptions(el,caps,preferred){
   const old=preferred||el.value;el.replaceChildren();
@@ -151,87 +151,116 @@ async function refreshQuickEffort(){
   const p=currentProvider(), el=$('quickEffort');
   const key=JSON.stringify([p?.id,p?.kind,p?.base_url,p?.selected_model,p?.reasoning_effort,p?.model_metadata?.[p?.selected_model],document.documentElement.lang]);
   if(key===quickKey)return;
-  const serial=++quickSeq;quickKey=key;quickCaps=[];el.disabled=true;$('quickEffortPick').classList.add('unavailable');if($('effortSliderPanel').matches(':popover-open'))$('effortSliderPanel').hidePopover();
+  const serial=++quickSeq;quickKey=key;quickCaps=[];quickPersistent=false;el.disabled=true;$('quickEffortPick').classList.add('unavailable');renderEffortSlider();
   el.replaceChildren();const blank=mk('option',null,tr('推理强度 · 不可调','Effort · unavailable'));blank.value='';el.append(blank);
   if(!p||!p.selected_model){syncSelects();return}
   try{
     const r=await window.pywebview.api.provider_capabilities(p.id,p.selected_model);
     if(serial!==quickSeq)return;
-    const caps=r.capabilities?.reasoning;if(!caps?.adjustable){syncSelects();return}
-    $('quickEffortPick').classList.remove('unavailable');quickCaps=caps.values;setEffortOptions(el,caps,p.reasoning_effort);el.disabled=state.running||terminal;
+    quickPersistent=p.kind!=='chatgpt_plan'&&r.capabilities?.tool_calling?.declared===true;
+    const caps=r.capabilities?.reasoning;if(!caps?.adjustable){syncSelects();renderPersistent();return}
+    $('quickEffortPick').classList.remove('unavailable');quickCaps=caps.values;setEffortOptions(el,caps,p.reasoning_effort);el.disabled=state.running||terminal;renderPersistent();
   }catch(e){if(serial===quickSeq){quickKey=null;el.disabled=true;syncSelects()}}
 }
-let persistentSelection=null;
-function persistentScope(){const p=currentProvider();return p&&p.kind!=="chatgpt_plan"?JSON.stringify([p.id,p.selected_model,state.workspace]):null}
+let persistentSelection=null,persistentGrant=null;
+function persistentScope(){const p=currentProvider();return quickPersistent&&p?.selected_model&&p.kind!=="chatgpt_plan"?JSON.stringify([p.id,p.selected_model,state.workspace]):null}
 function renderPersistent(){
   const scope=persistentScope(),row=$('persistentRow'),b=$('persistentToggle');
   const p=currentProvider(),plan=p?.kind==="chatgpt_plan";
-  row.hidden=!p||terminal;
+  row.hidden=!p||terminal||(!scope&&!plan);
   if(persistentSelection?.scope!==scope)persistentSelection=null;
+  if(persistentGrant?.scope!==scope)persistentGrant=null;
   b.disabled=state.running||terminal||!scope;
   b.setAttribute('aria-pressed',String(!!persistentSelection));
   const why=plan?tr('订阅文字预览尚未接入 Codex 持续执行引擎','Codex persistent execution is not connected in plan text preview'):'';
-  b.title=why||tr('持续模式 · 有限任务预算','Persistent mode · bounded task budget');
-  $('persistentSummary').textContent=persistentSelection?tr('本次长任务上限','Long-task caps')+' · '+persistentSelection.limits.max_model_requests+' / '+persistentSelection.limits.max_total_tokens.toLocaleString()+' Token / '+persistentSelection.limits.max_seconds+' s':why;
-  if(state.running&&$('effortSliderPanel').matches(':popover-open'))$('effortSliderPanel').hidePopover();
+  const budget=persistentSelection?tr('本次长任务上限','Long-task caps')+' · '+persistentSelection.limits.max_model_requests+' / '+persistentSelection.limits.max_total_tokens.toLocaleString()+' Token / '+persistentSelection.limits.max_seconds+' s':'';
+  b.title=why||budget||tr('持续模式 · 有限任务预算','Persistent mode · bounded task budget');
+  $('persistentSummary').textContent=budget||why;
+  renderEffortSlider();
 }
-$('persistentToggle').onclick=()=>{
-  if(!persistentScope()||state.running)return;
-  if(persistentSelection){persistentSelection=null;renderPersistent();return}
+function enablePersistent(){
+  const scope=persistentScope();
+  if(!scope||state.running||terminal)return;
+  if(persistentSelection)return;
+  if(persistentGrant?.scope===scope){persistentSelection=persistentGrant;if(quickCaps.length)$('quickEffort').value=quickCaps.at(-1);renderPersistent();return}
   const b=state.config?.budgets||{};
   $('persistentRequests').value=Math.max(30,b.max_model_requests||12);
   $('persistentTokens').value=Math.max(120000,b.max_total_tokens||50000);
   $('persistentSeconds').value=Math.max(900,b.max_seconds||300);
   $('persistentTools').value=Math.max(24,state.config?.general?.max_tool_calls||12);
-  $('persistentDialog').showModal();
-};
-$('persistentCancel').onclick=()=>$('persistentDialog').close();
+  if(!$('persistentDialog').open)$('persistentDialog').showModal();
+}
+$('persistentToggle').onclick=()=>{if(persistentSelection){persistentSelection=null;renderPersistent()}else enablePersistent()};
+$('persistentCancel').onclick=()=>{$('persistentDialog').close();renderPersistent()};
 $('persistentConfirm').onclick=()=>{
   const scope=persistentScope();if(!scope||state.running)return;
   const fields=[['max_model_requests','persistentRequests'],['max_total_tokens','persistentTokens'],['max_seconds','persistentSeconds'],['max_tool_calls','persistentTools']];
   const limits={};
   for(const [key,id] of fields){const el=$(id),v=el.valueAsNumber;if(!el.checkValidity()||!Number.isInteger(v)){el.reportValidity();el.focus();return}limits[key]=v;}
-  persistentSelection={scope,limits};$('persistentDialog').close();renderPersistent();
+  persistentGrant=persistentSelection={scope,limits};
+  if(quickCaps.length)$('quickEffort').value=quickCaps.at(-1);
+  $('persistentDialog').close();renderPersistent();
 };
 Object.assign(I18N_EN,{'持续任务预算':'Persistent task budget','仅长任务使用独立预算。普通对话仍走一次请求；权限、取消和重复执行保护不变。':'Long tasks use a separate budget. Plain chat remains one request; permissions, cancellation and loop protection stay in place.','模型请求上限':'Maximum model requests','累计观测 Token 上限':'Observed token cap','运行时间上限（秒）':'Time limit (seconds)','工具步数上限':'Maximum tool steps','启用':'Enable','持续模式':'Persistent mode'});
+let effortDragging=false;
 function renderEffortSlider(){
   const range=$('effortSlider'),values=quickCaps,select=$('quickEffort'),panel=$('effortSliderPanel');
-  const index=Math.max(0,values.indexOf(select.value)),last=Math.max(0,values.length-1);
-  range.max=String(last);range.value=String(index);range.disabled=last===0||select.disabled;
-  const title=effortTitles[values[index]]||[values[index]||'—',values[index]||'—'];
-  const label=tr(title[0],title[1]);$('effortSliderValue').textContent=label;
-  range.setAttribute('aria-valuetext',label);
+  const inline=$('effortInline'),button=$('quickEffortPick');
+  inline.hidden=!values.length||terminal;
+  const hasPersistent=!!persistentScope()&&values.length>0;
+  const active=hasPersistent&&!!persistentSelection;
+  const index=active?values.length:Math.max(0,values.indexOf(select.value)),last=Math.max(0,values.length-1+(hasPersistent?1:0));
+  if(range.max!==String(last))range.max=String(last);
+  if(!effortDragging&&range.value!==String(index))range.value=String(index);
+  range.disabled=last===0||select.disabled;
+  const title=active?['持续','Persistent']:effortTitles[values[index]]||[values[index]||'—',values[index]||'—'],label=tr(title[0],title[1]);
+  $('effortSliderValue').textContent=label;range.setAttribute('aria-valuetext',label);
   const strength=last?index/last:0;
   panel.style.setProperty('--effort-progress',String(strength*100)+'%');
   panel.style.setProperty('--effort-intensity',String(strength));
-  panel.style.setProperty('--effort-duration',(7.5-3.8*strength).toFixed(2)+'s');
-  panel.style.setProperty('--effort-brightness',String(.28+.58*strength));
+  // Keep animation phase stable while crossing effort thresholds; brightness changes smoothly.
   panel.classList.toggle('effort-inactive',range.disabled);
-  const ticks=clear($('effortTicks'));
-  values.forEach((v,i)=>{
-    const label=effortTitles[v]||[v,v],b=mk('button',null,tr(label[0],label[1]));
-    b.type='button';b.classList.toggle('active',i===index);b.onclick=()=>chooseEffortIndex(i);ticks.append(b);
-  });
-  $('effortSliderTitle').textContent=tr('推理强度','Reasoning effort');
-  $('effortSliderHint').textContent=tr('档位遵循当前模型能力。光带仅表达所选强度，不代表正在推理。','Options follow the model. The flowing band shows the selected effort, not live reasoning.');
+  button.title=tr('推理强度 · '+label+'（滑动调整）','Reasoning effort · '+label+' (slide to change)');
 }
 function chooseEffortIndex(index){
   if($('quickEffort').disabled||!Number.isInteger(index)||!quickCaps[index])return;
-  $('quickEffort').value=quickCaps[index];$('quickEffort').dispatchEvent(new Event('change',{bubbles:true}));renderEffortSlider();
+  if(persistentSelection){persistentSelection=null;renderPersistent();}
+  if($('quickEffort').value!==quickCaps[index]){
+    $('quickEffort').value=quickCaps[index];$('quickEffort').dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  renderEffortSlider();
 }
-$('effortSlider').oninput=e=>chooseEffortIndex(Number(e.target.value));
-$('quickEffortPick').setAttribute('aria-haspopup','dialog');
-$('quickEffortPick').onclick=()=>{
-  const panel=$('effortSliderPanel'),button=$('quickEffortPick');
-  if(button.disabled||!quickCaps.length)return;
-  if(panel.matches(':popover-open')){panel.hidePopover();return}
-  renderEffortSlider();panel.showPopover();
-  const r=button.getBoundingClientRect();
-  panel.style.left=Math.max(10,Math.min(innerWidth-panel.offsetWidth-10,r.left))+'px';
-  panel.style.top=Math.max(10,r.top-panel.offsetHeight-9)+'px';
-  $('effortSlider').focus();
-};
-$('effortSliderPanel').addEventListener('toggle',()=>{$('quickEffortPick').setAttribute('aria-expanded',String($('effortSliderPanel').matches(':popover-open')))});
+const effortRange=$('effortSlider');
+effortRange.addEventListener('pointerdown',()=>{if(effortRange.disabled)return;effortDragging=true;effortRange.step='any';});
+effortRange.addEventListener('input',e=>{
+  const i=Math.max(0,Math.min(Number(e.target.max),Math.round(Number(e.target.value))));
+  if(i===quickCaps.length&&persistentScope()){
+    if(!effortDragging)enablePersistent();
+    return;
+  }
+  if(quickCaps[i]&&($('quickEffort').value!==quickCaps[i]||persistentSelection))chooseEffortIndex(i);
+});
+function settleEffort(commit=false){
+  if(!effortDragging)return;
+  const enter=commit&&persistentScope()&&Math.round(Number(effortRange.value))===quickCaps.length;
+  effortDragging=false;effortRange.step='1';renderEffortSlider();
+  if(enter)enablePersistent();
+}
+window.addEventListener('pointerup',()=>{if(effortDragging)requestAnimationFrame(()=>settleEffort(true))},true);
+window.addEventListener('pointercancel',()=>settleEffort(false),true);
+window.addEventListener('blur',()=>settleEffort(false));
+effortRange.addEventListener('change',()=>settleEffort(true));
+effortRange.addEventListener('keydown',e=>{
+  if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Home','End'].includes(e.key)||effortRange.disabled)return;
+  e.preventDefault();settleEffort(false);
+  const max=Number(effortRange.max),i=persistentSelection?quickCaps.length:quickCaps.indexOf($('quickEffort').value);
+  const next=e.key==='Home'?0:e.key==='End'?max:Math.max(0,Math.min(max,i+(['ArrowRight','ArrowUp'].includes(e.key)?1:-1)));
+  if(next===quickCaps.length&&persistentScope())enablePersistent();else chooseEffortIndex(next);
+});
+$('quickEffortPick').removeAttribute('aria-haspopup');
+$('quickEffortPick').onclick=()=>{if(!$('effortSlider').disabled)$('effortSlider').focus()};
+$('quickEffortPick').querySelector('.glyph')?.remove();
+window.__effortInlineReady=true;document.addEventListener('visibilitychange',()=>document.documentElement.classList.toggle('effort-window-hidden',document.hidden));
 $('archiveToggle').onclick=async()=>{if(state.running)return;showArchived=!showArchived;$('archiveToggle').textContent=showArchived?tr('返回会话','Active chats'):tr('已归档','Archived');await refreshConversations()};
 function historyActions(anchor,row){
  if(state.running)return;
