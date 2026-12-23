@@ -1,5 +1,27 @@
 [
   {
+    "tag_name": "v0.4.2-beta.6",
+    "draft": false,
+    "prerelease": true,
+    "body": "旧版更新兼容入口：实际软件版本为 0.4.1.06beta，不是 0.4.2 正式版。\n兼容旧版本的三段式更新解析。与实际 Beta 安装包 SHA-256 完全一致，Beta 独立安装，用户主动选择下载/安装。\n完整说明：https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1.06beta\n\n<!-- ryolume-legacy-bridge: v0.4.1.06beta -->\n",
+    "assets": [
+      {
+        "name": "RyoLume-v0.4.2-beta.6-Windows-x64.msi",
+        "state": "uploaded",
+        "size": 40657072,
+        "digest": "sha256:3ff360c55df79f816f96841b804788e84f1cbda2ae3cc33b339b4b067c32525a",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2-beta.6/RyoLume-v0.4.2-beta.6-Windows-x64.msi"
+      },
+      {
+        "name": "RyoLume-v0.4.2-beta.6-Windows-x64.msi.sha256",
+        "state": "uploaded",
+        "size": 104,
+        "digest": "sha256:33f3f220acca6463d5aad5123b881de6b4e0afaaef0926b731894dd641704769",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2-beta.6/RyoLume-v0.4.2-beta.6-Windows-x64.msi.sha256"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.4.2-beta.5",
     "draft": false,
     "prerelease": true,
@@ -106,6 +128,42 @@
         "size": 104,
         "digest": "sha256:f180d5a625e23c1a04927fca4079019307c82cd1e6e13299f63de57e9d10e98b",
         "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2-beta.1/RyoLume-v0.4.2-beta.1-Windows-x64.msi.sha256"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.4.1.06beta",
+    "draft": false,
+    "prerelease": true,
+    "body": "# RyoLume 0.4.1.06beta\n\n独立测试版，支持已安装 .05 用户收到新版本推送，不覆盖正式版或旧版数据。\n\n- 全局自定义主题色同步启动墨迹、字标、标签及墨流；推理条向右展开、收起暂停，档位颜色、速度与亮度区分更明显。\n- 相同已完成请求与重复上下文去重；不宣称实际付费 API 节省比例。\n- SVG 星标对齐、下拉箭头动效；移除输入框重复工作区、终端和订阅常驻文字，附件入口放左侧；小型 ∞ 持续按钮及末端档位仅用于实际支持的有限预算执行。ChatGPT 订阅原生持续引擎尚未接通。\n- 双公开源并行核验最新版本、双渠道更新提醒、安全 Markdown 公告、匿名备用索引；旧版兼容更新入口，不要求用户登录 GitHub。\n- 真实下载进度条、百分比、实时速度、校验状态及网络超时反馈。升级仍由用户选择。\n- 验收：209 单元测试、202 包内 WebView2 检查、5 E2E、3 协议场景、9/10 固定任务场景。\n- Windows x64，内置 Python；需 WebView2。安装包仍未获得可信发布者数字签名，请核对 SHA-256。\n- 模型响应为离线模拟，外部 Codex、Claude Code、Antigravity 工具运行时尚未实测接通；不宣称真实价格或延迟优势。未验证第二台机器、macOS/Linux 或完整 MSI 升级/卸载。\n",
+    "assets": [
+      {
+        "name": "RyoLume-v0.4.1.06beta-Windows-x64-portable.zip",
+        "state": "uploaded",
+        "size": 54464220,
+        "digest": "sha256:8b855c7ae6a49ffd22daa37707c2d466f9786e5033b36a33aee1dd51f60cef8c",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.1.06beta/RyoLume-v0.4.1.06beta-Windows-x64-portable.zip"
+      },
+      {
+        "name": "RyoLume-v0.4.1.06beta-Windows-x64-portable.zip.sha256",
+        "state": "uploaded",
+        "size": 114,
+        "digest": "sha256:ceb470a6bf0f029f1e04bd19b3a412aeb4afe267810dc5a7a8312e9d837184ef",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.1.06beta/RyoLume-v0.4.1.06beta-Windows-x64-portable.zip.sha256"
+      },
+      {
+        "name": "RyoLume-v0.4.1.06beta-Windows-x64.msi",
+        "state": "uploaded",
+        "size": 40657072,
+        "digest": "sha256:3ff360c55df79f816f96841b804788e84f1cbda2ae3cc33b339b4b067c32525a",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.1.06beta/RyoLume-v0.4.1.06beta-Windows-x64.msi"
+      },
+      {
+        "name": "RyoLume-v0.4.1.06beta-Windows-x64.msi.sha256",
+        "state": "uploaded",
+        "size": 105,
+        "digest": "sha256:cb33111d755be916e082e4b7662a0d7ba2dba64a00a308f3d7d23f5ae638437e",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.1.06beta/RyoLume-v0.4.1.06beta-Windows-x64.msi.sha256"
       }
     ]
   },
