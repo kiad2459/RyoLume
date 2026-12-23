@@ -6,7 +6,7 @@ from pathlib import Path
 from threading import RLock
 NAME=re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
 TOOL=re.compile(r"^[a-z][a-z0-9_]{0,47}$")
-OPS={"word_count","character_count","line_count","uppercase","lowercase","trim"}
+OPS={"word_count","character_count","line_count","uppercase","lowercase","trim","json_format","sha256","base_convert"}
 EXAMPLE_SKILL="""---
 name: project-review
 description: Review a project using evidence, report verified issues, and recommend targeted improvements.
@@ -47,6 +47,29 @@ def apply_operation(op,text):
     if op=="uppercase":return text.upper()
     if op=="lowercase":return text.lower()
     if op=="trim":return text.strip()
+    if op=="sha256":
+        import hashlib
+        return hashlib.sha256(text.encode("utf8")).hexdigest()
+    if op=="json_format":
+        def pairs(items):
+            out={}
+            for k,v in items:
+                if k in out:raise ValueError("Duplicate JSON key")
+                out[k]=v
+            return out
+        def constant(_):raise ValueError("Invalid JSON constant")
+        try:
+            parsed=json.loads(text,object_pairs_hook=pairs,parse_constant=constant)
+            result=json.dumps(parsed,ensure_ascii=False,indent=2,allow_nan=False)
+        except (ValueError,RecursionError) as exc:raise ValueError("Invalid JSON") from exc
+        if len(result)>20000:raise ValueError("Formatted JSON exceeds output limit")
+        return result
+    if op=="base_convert":
+        match=re.fullmatch(r"\s*(2|8|10|16):([+-]?[0-9a-fA-F]{1,256})->(2|8|10|16)\s*",text)
+        if not match:raise ValueError("Use source:value->target, e.g. 16:FF->10")
+        source,value,target=match.groups()
+        n=int(value,int(source))
+        return format(n,{"2":"b","8":"o","10":"d","16":"X"}[target])
     raise ValueError("Unsupported operation")
 
 class DeclarativePlugin:

@@ -22,3 +22,11 @@
 - [ ] Independent Windows machine and live paid model tests remain outside this preview.
 
 The official repository is public: https://github.com/kiad2459/RyoLume. Release-specific source and packages are tied to the version tag; follow-up documentation on main may clarify the release verification.
+
+## v0.4.1.01beta local candidate
+
+- [x] 182 unit, 147 source WebView2, 5 offline E2E, 3 protocol checks; 9 field tasks passed / one NOT_IMPLEMENTED.
+- [x] Explicit collaboration, memory isolation, file receipt and extension tests.
+- [x] Comparison against v0.4.1 with a local fixture, not a paid model.
+- [ ] Independent Windows installation, live model quality, formal signing, macOS and Linux real desktop tests, general computer/browser control.
+- [ ] Public release not authorized for this candidate. Package verification is separately recorded with the local build.

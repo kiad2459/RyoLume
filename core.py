@@ -75,7 +75,7 @@ class Endpoint:
         models=[]
         for row in cls._models_payload(base,key):
             if isinstance(row,dict):
-                if row.get("output_modalities") and "text" not in row["output_modalities"]: continue
+                if isinstance(row.get("output_modalities"),list) and row["output_modalities"] and "text" not in row["output_modalities"]: continue
                 value=row.get("id")
                 if isinstance(value,str) and value.strip() and value not in models: models.append(value)
         if not models: raise ValueError("没有可用的文本模型")
@@ -86,13 +86,12 @@ class Endpoint:
         rows=[];seen=set()
         for row in cls._models_payload(base,key):
             if not isinstance(row,dict):continue
-            if row.get("output_modalities") and "text" not in row["output_modalities"]:continue
+            if isinstance(row.get("output_modalities"),list) and row["output_modalities"] and "text" not in row["output_modalities"]:continue
             value=row.get("id")
-            if not isinstance(value,str) or not value.strip() or value in seen:continue
+            if not isinstance(value,str) or not value.strip() or len(value)>240 or any(ord(c)<32 for c in value) or value in seen:continue
             seen.add(value)
-            meta={}
-            for k in ("owned_by","context_length","max_model_len","context_window","supported_parameters","capabilities","tool_calling","reasoning_effort","reasoning","effort","max_output_tokens"):
-                if k in row:meta[k]=row[k]
+            from config_store import _meta
+            meta=_meta(row)
             rows.append({"id":value,"metadata":meta})
             if len(rows)>=500:break
         if not rows:raise ValueError("没有可用的文本模型")
@@ -130,25 +129,29 @@ class Tools:
         if self.stopped(): return "已停止"
         blocked=self.permission.blocked_reason(action)
         if blocked:return blocked
+        if getattr(self,"file_denied",False):return "用户已拒绝操作，本任务不再尝试。"
         if self.access_guard and not self.access_guard(action):return "用户拒绝授权，未执行操作"
+        from workspace_reads import checked
+        if name in ("read_document","create_document","organize_files"):
+            from task_files import perform
+            return perform(self,action)
         if name=="search_files":
             from local_work import inspect_files
-            from workspace_reads import checked
             checked(self.root,action["path"])
             return inspect_files(self.root,"find",[action["path"]],action["query"])
         if name=="list_files":
-            base=resolve(self.root,action["path"],True)
+            base=checked(self.root,action["path"])
             if not base.is_dir(): raise ValueError("不是目录")
             entries=[]
             for p in sorted(base.iterdir(),key=lambda x:x.name.lower()):
                 if sensitive(p.name): continue
-                try: resolve(self.root,str(p.relative_to(self.root)))
+                try: checked(self.root,str(p.relative_to(self.root)))
                 except ValueError: continue
                 entries.append(("[DIR] " if p.is_dir() else "[FILE] ")+p.name)
                 if len(entries)>=150: break
             return "\n".join(entries) or "(空目录)"
         if name=="read_file":
-            p=resolve(self.root,action["path"])
+            p=checked(self.root,action["path"])
             if not p.is_file() or p.stat().st_size>MAX_FILE: raise ValueError("文件不存在或超过读取上限")
             raw=p.read_bytes();fingerprint=hashlib.sha256(raw).hexdigest()
             try:text=raw.decode("utf-8-sig")
@@ -178,25 +181,40 @@ class Tools:
             if self.read_cache:self.read_cache.remember(rel,start_line,end_line,fingerprint)
             return result
         if name=="write_file":
-            p=resolve(self.root,action["path"])
+            p=checked(self.root,action["path"])
             content=action["content"]
+            if p.suffix.lower() in {".xlsx",".docx",".xlsm",".docm",".pdf",".png",".jpg",".jpeg",".webp"}:
+                raise ValueError("二进制格式不能用文本工具写入，请使用正确的文档工具")
+            if not isinstance(content,str):raise ValueError("文本参数无效")
             if len(content.encode("utf-8"))>MAX_FILE: raise ValueError("写入超过上限")
-            prev=p.read_text(encoding="utf-8-sig") if p.exists() and p.stat().st_size<=MAX_FILE else ""
-            if p.exists() and p.stat().st_size>MAX_FILE: raise ValueError("目标文件超过上限")
+            if p.exists() and (not p.is_file() or p.stat().st_size>MAX_FILE):raise ValueError("目标无效或超过上限")
+            original=p.read_bytes() if p.exists() else None
+            prev=original.decode("utf-8-sig") if original is not None else ""
             diff="".join(difflib.unified_diff(prev.splitlines(True),content.splitlines(True),fromfile="before/"+action["path"],tofile="after/"+action["path"]))
             if prev==content and p.exists(): return "文件内容没有变化"
             if self.permission.needs_approval(action):
-                if not self.approve("文件修改",str(p)+"\n\n"+(diff or "(空文件)")): return "用户拒绝修改；不要绕过"
+                if not self.approve("文件修改",str(p)+"\n\n"+(diff or "(空文件)")):
+                    self.file_denied=True
+                    return "用户拒绝修改；不要绕过"
             else:
                 self.log("受信任工作区：自动批准文本修改 "+action["path"])
             if self.stopped(): return "已停止"
-            p=resolve(self.root,action["path"])
+            p=checked(self.root,action["path"])
             # Refuse overwrite if file changed since the preview.
-            now=p.read_text(encoding="utf-8-sig") if p.exists() else ""
-            if now!=prev: return "预览后文件发生变化，拒绝覆盖"
+            now=p.read_bytes() if p.exists() and p.stat().st_size<=MAX_FILE else None
+            if now!=original or (original is None and p.exists()):return "预览后文件发生变化，拒绝覆盖"
             p.parent.mkdir(parents=True,exist_ok=True)
-            p.write_text(content,encoding="utf-8",newline="")
-            if self.evidence:self.evidence(f"{action['path']} written sha256 {hashlib.sha256(p.read_bytes()).hexdigest()}")
+            p=checked(self.root,action["path"])
+            if self.stopped():return "已停止"
+            expected=content.encode("utf-8")
+            if original is None:
+                with p.open("xb") as out:out.write(expected)
+            else:
+                with p.open("r+b") as out:
+                    if out.read(MAX_FILE+1)!=original or os.fstat(out.fileno()).st_nlink>1:return "预览后文件发生变化，拒绝覆盖"
+                    out.seek(0);out.write(expected);out.truncate()
+            if checked(self.root,action["path"]).read_bytes()!=expected:raise OSError("写入后回读不一致")
+            if self.evidence:self.evidence(f"{action['path']} written sha256 {hashlib.sha256(expected).hexdigest()}")
             if self.read_cache:self.read_cache.invalidate(p.relative_to(self.root).as_posix())
             return "已写入 "+action["path"]
         if name=="run_command":
@@ -220,14 +238,12 @@ class Tools:
             return self.run(cmd)
         raise ValueError("未知操作")
     def run(self,cmd):
-        import base64
-        ps="[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue';\n"+cmd+"\nif ($LASTEXITCODE -ne $null) { exit $LASTEXITCODE }"
-        encoded=base64.b64encode(ps.encode("utf-16-le")).decode("ascii")
+        from platform_adapter import HOST
         # Avoid passing provider credentials from the Python process to subprocesses.
         env={k:v for k,v in os.environ.items() if not any(t in k.upper() for t in ("API_KEY","TOKEN","SECRET","PASSWORD"))}
         try:
             with tempfile.TemporaryFile() as out:
-                proc=subprocess.Popen([str(Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"),"-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",encoded],
+                proc=subprocess.Popen(HOST.shell_command(cmd,self.root),
                     cwd=self.root,stdout=out,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,env=env,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
                 start=time.monotonic()
                 interrupted=False

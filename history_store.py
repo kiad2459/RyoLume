@@ -36,6 +36,15 @@ def _clean_message(m):
     value=str(m.get("value",""))[:240_000]
     out={"kind":m["kind"],"value":value,"ts":str(m.get("ts") or utc_now())[:40]}
     if m.get("local_only") is True:out["local_only"]=True
+    if m.get("kind")=="agent" and isinstance(m.get("files"),list):
+        files=[]
+        for item in m["files"][:32]:
+            if (isinstance(item,dict) and re.fullmatch(r"[a-f0-9]{32}",str(item.get("id","")))
+                    and re.fullmatch(r"[a-f0-9]{64}",str(item.get("sha256","")))
+                    and type(item.get("size")) is int and isinstance(item.get("path"),str)
+                    and 1<=len(item["path"])<=400):
+                files.append({k:item[k] for k in ("id","path","sha256","size")})
+        if files:out["files"]=files
     if isinstance(m.get("status"),str):out["status"]=m["status"][:40]
     return out
 
@@ -111,7 +120,7 @@ class ConversationStore:
     def add_message(self,cid,kind,value,**extra):
         with self._lock:
             conv=self.load(cid)
-            msg={"kind":kind,"value":str(value)[:240_000],"ts":utc_now(),**{k:v for k,v in extra.items() if k in {"status","local_only"}}}
+            msg={"kind":kind,"value":str(value)[:240_000],"ts":utc_now(),**{k:v for k,v in extra.items() if k in {"status","local_only","files"}}}
             conv["messages"].append(msg)
             if kind=="user" and (conv["title"]=="新对话" or not conv["title"]):
                 conv["title"]=re.sub(r"\s+"," ",str(value)).strip()[:36] or "新对话"

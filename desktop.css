@@ -65,6 +65,9 @@ body.terminal #input{font-family:Consolas,monospace}
 
 /* RyoLume: the same handwritten vector lockup as startup. */
 .brand svg{width:min(174px,100%);height:53px;color:var(--accent);flex:none;shape-rendering:geometricPrecision}.brand{padding-top:2px;padding-bottom:10px}
+.beta-badge{display:inline-flex;align-items:center;justify-content:center;flex:none;white-space:nowrap;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:2px 6px;font:600 11px/1.4 system-ui,sans-serif;letter-spacing:.035em}
+.brand:has(.beta-badge){gap:6px}.brand:has(.beta-badge) svg{flex:0 1 174px;min-width:0;width:174px;height:53px}
+.startup-meta{display:flex;align-items:center;justify-content:center;gap:9px}.startup-meta .beta-badge{font-size:12px} #startupVeil .beta-badge{animation:beta-reveal .32s ease .85s both} @keyframes beta-reveal{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}} @media(prefers-reduced-motion:reduce){#startupVeil .beta-badge{animation:none}}
 
 .full-warning{color:#a97400!important;font-size:17px;font-weight:700;flex:none}.full-warning[hidden]{display:none!important}html[data-theme="dark"] .full-warning{color:#f3ca64!important}
 

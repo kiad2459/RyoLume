@@ -100,7 +100,7 @@ class RetryTransport(httpx.BaseTransport):
     def handle_request(self,request):
         if self.stream_sink:
             from chat_stream import prepare
-            request=prepare(request)
+            request=prepare(request,getattr(self,'stream_usage',True))
         for attempt in range(self.max_retries+1):
             if self.stopped():raise AgentCancelled("任务已停止")
             if self.before_attempt:self.before_attempt(request)
@@ -125,8 +125,9 @@ class RetryTransport(httpx.BaseTransport):
     def close(self):
         self.inner.close()
 
-def make_client(local,timeout,max_retries,base_delay,stopped,on_retry=None,trust_env=None,before_attempt=None,after_response=None,after_error=None,stream_sink=None,max_wait=60):
+def make_client(local,timeout,max_retries,base_delay,stopped,on_retry=None,trust_env=None,before_attempt=None,after_response=None,after_error=None,stream_sink=None,max_wait=60,stream_usage=True):
     inner=ModelTransport(not local if trust_env is None else trust_env,stopped,stream_sink)
     transport=RetryTransport(inner=inner,max_retries=max_retries,max_wait=max_wait,base_delay=base_delay,stopped=stopped,on_retry=on_retry,
                              before_attempt=before_attempt,after_response=after_response,after_error=after_error,stream_sink=stream_sink)
+    transport.stream_usage=stream_usage
     return httpx.Client(transport=transport,follow_redirects=False,timeout=timeout)

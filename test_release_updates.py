@@ -1,6 +1,6 @@
 import hashlib,io,tempfile,unittest
 from pathlib import Path
-from release_updates import UpdateService,UpdateError,choose_release,fixture_release,version_key
+from release_updates import UpdateService,UpdateError,choose_release,fixture_release,fixture_channels,version_key
 
 class ReleaseUpdatesTests(unittest.TestCase):
     def test_semver(self):
@@ -25,6 +25,26 @@ class ReleaseUpdatesTests(unittest.TestCase):
             self.assertEqual(service.check()["version"],"999.0.0")
             service.check();service.check(True)
             self.assertEqual(len(calls),1)
+    def test_channel_switch_cached_metadata_and_download_guard(self):
+        with tempfile.TemporaryDirectory() as d:
+            calls=[]
+            service=UpdateService("0.4.1",d,lambda:(calls.append(1),fixture_channels())[1],lambda _:io.BytesIO(b"test"))
+            result=service.check()
+            self.assertEqual(result["version"],"999.0.0")
+            self.assertEqual(result["channels"]["stable"]["version"],"999.0.0")
+            self.assertEqual(result["channels"]["beta"]["version"],"999.0.0.01beta")
+            self.assertEqual(service.check(channel="beta")["version"],"999.0.0.01beta")
+            self.assertEqual(len(calls),1)
+            with self.assertRaises(UpdateError):service.download("999.0.0.01beta")
+            self.assertEqual(service.check(channel="stable")["version"],"999.0.0")
+            with self.assertRaises(UpdateError):service.download("999.0.0.01beta","beta")
+            self.assertFalse(list(Path(d).iterdir()))
+    def test_beta_selection_does_not_fall_back_to_stable(self):
+        with tempfile.TemporaryDirectory() as d:
+            service=UpdateService("0.4.1",d,fixture_release)
+            s=service.check(channel="beta")
+            self.assertEqual(s["status"],"current")
+            self.assertEqual(s["channels"]["stable"]["version"],"999.0.0")
     def test_real_verified_file_and_reuse(self):
         with tempfile.TemporaryDirectory() as d:
             service=UpdateService("0.4.1",d,fixture_release,lambda _:io.BytesIO(b"test"))

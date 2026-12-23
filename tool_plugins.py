@@ -20,6 +20,12 @@ class ToolRegistry:
             if self.loop_guard.halted:return "任务已暂停："+self.loop_guard.reason
             if self.stopped():return "任务已停止；未执行操作。"
             if self.count>=self.limit:return "工具调用次数已到上限；未执行操作。"
+            policy=getattr(self.executor,"permission",None)
+            if policy:
+                blocked=policy.blocked_reason(action)
+                if blocked:return blocked
+            if getattr(self.executor,"file_denied",False) or getattr(self.executor,"command_denied",False):
+                return "用户已拒绝操作，本任务禁止改用其他工具重试。"
             guard=getattr(self.executor,"remote_guard",None)
             if external is None and callable(guard) and not guard(action):
                 return "用户未授权发送本地工作区数据；不要重复请求或绕过。请仅使用已获授权的信息回答。"
@@ -28,9 +34,9 @@ class ToolRegistry:
             if action.get("action")=="read_file" and hasattr(self.executor,"root"):
                 # Never let duplicate suppression hide a changed file.
                 import hashlib
-                from core import resolve
+                from workspace_reads import checked
                 try:
-                    p=resolve(self.executor.root,action["path"])
+                    p=checked(self.executor.root,action["path"])
                     if p.is_file() and p.stat().st_size<=MAX_FILE:
                         guard_action=dict(action,revision=hashlib.sha256(p.read_bytes()).hexdigest())
                 except (KeyError,ValueError,OSError):pass
@@ -42,6 +48,12 @@ class ToolRegistry:
             try:result=external() if external else self.executor.act(action)
             except (ValueError,KeyError,OSError,UnicodeError) as exc:result="操作失败："+str(exc)
             if action.get("action")=="web_search":self.external_result=True
+            if external is None:
+                from account_access import SECRET_VALUE
+                if SECRET_VALUE.search(str(result)):
+                    result="访问拒绝：结果可能含有凭据，已阻止发送。"
+                if getattr(self.executor,"private_value",None) and self.executor.private_value(str(result)):
+                    result="访问拒绝：结果包含当前连接凭据，已阻止发送。"
             note=self.loop_guard.after(action,result)
             if note:
                 message,halt=note
@@ -85,4 +97,6 @@ class ToolRegistry:
                     """Search public web via Bing. Send only the user's public query. For /search, use the exact text following the space. No private context. Last tool of this task."""
                     return registry.execute(dict(action="web_search",query=query))
                 self.register(web_search.name,web_search)
+            from task_intent import register_files
+            register_files(self)
         return list(self.plugins.values())

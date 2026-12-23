@@ -63,6 +63,20 @@ class MemoryTests(unittest.TestCase):
         self.manage("delete",id=edited["id"])
         self.assertFalse(Memory(self.m.path).retrieve(self.scope,"two","guide"))
         self.assertNotIn(b"four",self.m.path.read_bytes())
+    def test_duplicate_save_is_idempotent_without_cross_scope_merge(self):
+        first=self.manage()["entries"][0]
+        again=self.manage()["entries"]
+        self.assertEqual(again,[first])
+        self.manage(kind="session")
+        self.manage(body="另一条")
+        self.enable()
+        self.assertEqual(len(self.manage("list")["entries"]),3)
+        self.assertEqual({note["body"] for note in self.query()},{self.data["body"],"另一条"})
+        self.assertEqual(len(self.m.retrieve(self.scope,"other","guide")),2)
+        self.m.manage("save","other",self.cid,self.data)
+        self.assertEqual(len(self.m.manage("list","other",self.cid,{})["entries"]),1)
+        self.assertEqual(len(self.manage("list")["entries"]),3)
+
     def test_sensitive_never_inserted(self):
         for field in ("body","source","tags"):
             for secret in ("sk-test-private","密码=private","Bearer hidden","API_KEY=abc","password: hidden"):

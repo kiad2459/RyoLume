@@ -72,7 +72,7 @@ def _run_selfcheck(window,bridge):
         def do_GET(self):
             if self.path.endswith("/models"):
                 server_holder["models_calls"]=server_holder.get("models_calls",0)+1
-                return self._send(200,{"data":[{"id":"ui-test-model","context_length":16000,"supported_parameters":["tools","max_tokens","stream"]},{"id":"fixture-second"}]})
+                return self._send(200,{"data":[{"id":"ui-test-model","input_modalities":["text","image"],"context_length":16000,"supported_parameters":["tools","max_tokens","stream"]},{"id":"fixture-second"}]})
             self._send(404,{"error":"not found"})
         def do_POST(self):
             try:n=int(self.headers.get("Content-Length","0"));body=json.loads(self.rfile.read(n)) if n else {}
@@ -90,10 +90,25 @@ def _run_selfcheck(window,bridge):
                 payload["choices"][0]["message"]["content"]="SEQUENCE_OK"
                 server_holder["command_runs"]=sum("INLINE_TOOL_OK" in str(m.get("content")) and "EXIT 0" in str(m.get("content"))
                     for m in body.get("messages",[]) if m["role"]=="tool")
+            if server_holder.get("workbook") and not payload["choices"][0]["message"].get("tool_calls"):
+                valid=any("SHA-256" in str(m.get("content")) for m in body.get("messages",[]) if m.get("role")=="tool")
+                server_holder["workbook_verified"]=valid
+                payload["choices"][0]["message"]["content"]="三条行程已整理，交通费合计 **286 元**。\n\n我已核对工作簿中的日期、路线和金额。" if valid else "校验未通过"
+            if server_holder.get("team"):
+                system=body.get("messages",[{}])[0].get("content","")
+                role="planner" if "read-only task planner" in system else "reviewer" if "read-only reviewer" in system else "executor"
+                server_holder.setdefault("team_roles",[]).append([role,bool(body.get("tools"))])
+                payload["choices"][0]["message"]["content"]={"planner":"TEAM_PLAN","executor":"TEAM_EXECUTION","reviewer":"TEAM_REVIEW"}[role]
             if server_holder.get("document"):
                 server_holder["outside_selection"]="LINE_PRIVATE" in str(body.get("messages"))
                 server_holder["doc_only"]=not body.get("tools") and "FIXTURE_TEXT" in str(body.get("messages"))
                 payload["choices"][0]["message"]["content"]="## 文档摘要\n\n这份计划分为两个阶段。\n\n1. **准备**：核对材料。\n2. **提交**：生成文件 \x60report.txt\x60。"
+            if server_holder.get("images"):
+                text=str(body.get("messages"))
+                server_holder["got_image"]=("data:image/png;base64," in text and "image_url" in text and
+                    "END_OK" in text and "HIDDEN_RESULT" not in text and "HIDDEN_COLUMN" not in text and
+                    not body.get("tools") and "stream_options" not in body)
+                payload["choices"][0]["message"]["content"]="图片及表格已读取。"
             if server_holder.get("hold_stream"):
                 server_holder["stream_requested"]=body.get("stream") is True and not body.get("tools")
                 self.send_response(200)
@@ -126,12 +141,35 @@ def _run_selfcheck(window,bridge):
         check("window_title",info.get("title")=="RyoLume",info.get("title"))
         _wait(window,"document.getElementById('startupVeil').hidden",12,"startup ready")
         check("splash_releases_after_initialization",True)
+        _wait(window,"$('releaseNoticeDialog').open",4,"version announcement")
+        check("release_notice_shows_actual_version",window.evaluate_js("$('releaseNoticeVersion').textContent.includes(state.boot.app_version) && $('releaseNoticeNotes').children.length>0"))
+        window.evaluate_js("$('releaseNoticeClose').click();true")
+        check("release_notice_close_does_not_suppress",bridge.release_notice() is not None and window.evaluate_js("showReleaseNotice()"))
+        window.evaluate_js("$('releaseNoticeDismiss').click();true")
+        _wait(window,"!$('releaseNoticeDialog').open",5,"release notice preference")
+        check("release_notice_suppressed_this_version",bridge.release_notice() is None and bridge._config_store.load()["dismissed_release_notice"]==APP_VERSION and not window.evaluate_js("showReleaseNotice()"))
+        expected_beta=APP_VERSION.casefold().endswith("beta")
+        check("beta_startup_and_sidebar_marks",window.evaluate_js("(()=>{const a=document.querySelector('#startupVeil .beta-badge'),b=document.querySelector('.brand .beta-badge');return !!a && !!b && a.textContent==='Beta' && b.textContent==='Beta' && document.querySelector('#startupVeil').getAttribute('aria-label').includes('Beta') && document.querySelector('.brand').getAttribute('aria-label').includes('Beta')})()")==expected_beta)
+        check("beta_sidebar_badge_fits",not expected_beta or window.evaluate_js("(()=>{const a=document.querySelector('.brand'),b=a.querySelector('.beta-badge'),s=a.querySelector('svg'),r=a.getBoundingClientRect();return b.getBoundingClientRect().right<=r.right+1 && s.getBoundingClientRect().right<=b.getBoundingClientRect().left+1 && b.getBoundingClientRect().width>20})()"))
         _wait(window,"!$('updateDot').hidden && $('updateBtn').title.includes('999.0.0')",12,"local release fixture")
         check("update_badge_next_to_settings",window.evaluate_js("$('updateBtn').previousElementSibling===$('settingsBtn') && !!$('updateBtn').getClientRects().length"))
+        check("dual_channel_availability_notification",window.evaluate_js("!$('updateDot').hidden && !$('updateBetaDot').hidden && $('updateBtn').title.includes('999.0.0.01beta')"))
         window.evaluate_js("$('updateBtn').click()")
         check("update_dialog_has_verified_download",window.evaluate_js("$('updateDialog').open && $('updateStatus').textContent.includes('999.0.0') && !$('updateDownload').hidden && $('updateNotes').textContent==='Local update fixture'"))
+        check("both_update_versions_visible",window.evaluate_js("$('updateStable').textContent.includes('999.0.0') && $('updateBeta').textContent.includes('999.0.0.01beta')"))
+        window.evaluate_js("$('updateDownload').click()")
+        _wait(window,"!$('updateFolder').hidden && $('updateDownload').hidden && $('updateCancel').hidden",6,"local installer checksum")
+        check("update_download_validated",bridge._updates.verified_folder()==bridge.data_dir/"updates")
+        check("update_does_not_execute",bridge._updates.downloaded.read_bytes()==b"test")
         window.evaluate_js("$('updateClose').click()")
         check("update_dialog_closes",window.evaluate_js("!$('updateDialog').open"))
+        window.evaluate_js("$('updateBtn').click();$('updateBeta').click();true")
+        _wait(window,"!updateBusy && $('updateStatus').textContent.includes('999.0.0.01beta')",8,"beta update channel")
+        check("update_beta_channel_opt_in",bridge._config["update_channel"]=="beta" and window.evaluate_js("$('updateBeta').getAttribute('aria-pressed')==='true' && !$('updateDownload').hidden"))
+        window.evaluate_js("$('updateStable').click();true")
+        _wait(window,"!updateBusy && $('updateStatus').textContent.includes('999.0.0') && !$('updateStatus').textContent.includes('01beta')",8,"stable update channel")
+        check("update_stable_channel_reselection",bridge._config["update_channel"]=="stable" and window.evaluate_js("$('updateStable').getAttribute('aria-pressed')==='true'"))
+        window.evaluate_js("$('updateClose').click();true")
         error=getattr(bridge,"_startup_center_error",None)
         check("dpi_aware_startup_center",error is not None and max(error)<=2,error)
         draft=_get(window,"(()=>{const c=document.getElementById('composerWrap').getBoundingClientRect(),h=document.querySelector('.welcome h1').getBoundingClientRect(),f=document.querySelector('.runtime-footer').getBoundingClientRect();window.__draftComposer=document.getElementById('composerWrap');return {mode:document.querySelector('main').classList.contains('new-draft'),gap:c.top-h.bottom,space:f.top-c.bottom};})()")
@@ -566,7 +604,30 @@ def _run_selfcheck(window,bridge):
         untrusted=r"![ignored](https://example.com/private) [unsafe](javascript:bad) <svg onload=alert(1)> $\href{https://example.com/}{x}$"
         check("inert_media_and_math",window.evaluate_js("!answerBubble("+json.dumps(untrusted)+").querySelector('a,img,svg,script,iframe,[href],[src]')"))
         click("newChat")
-        server_holder.update(document=False,exercise=False,hold_stream=True)
+        server_holder.update(document=False,exercise=False,images=True)
+        from test_document_inputs import workbook, picture, encoded
+        window.evaluate_js("""(()=>{
+          addAttachmentFiles([new File(['cancel me'],'abort.txt')]);
+          const shown=!$('cancelReading').hidden;$('cancelReading').click();window.readCancelShown=shown;
+        })()""")
+        _wait(window,"!attachmentBusy && window.readCancelShown",6,"attachment cancellation")
+        check("cancelled_draft_discarded",window.evaluate_js("!activeAttachments().length && $('cancelReading').hidden") and not bridge._reading)
+        files=json.dumps([["示意图.png",encoded(picture())],["出行计划.xlsx",encoded(workbook())]])
+        window.evaluate_js("""(()=>{
+          const data=new DataTransfer();
+          for(const [name,b] of """+files+""")data.items.add(new File([Uint8Array.from(atob(b),x=>x.charCodeAt(0))],name));
+          document.getElementById('composer').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));
+        })()""")
+        _wait(window,"!attachmentBusy && activeAttachments().length===2",12,"mixed image and Excel drop")
+        check("dropped_workbook_and_image",window.evaluate_js("activeAttachments()[0].width===64 && activeAttachments()[1].unit==='row' && !$('attachmentDestination').hidden"))
+        set_value("input","请结合示意图和出行计划，核对表格。")
+        capture("multimodal")
+        click("send")
+        _wait(window,"!state.running && $('chat').innerText.includes('图片及表格已读取')",12,"multimodal answer")
+        check("mixed_scoped_image_request",server_holder.get("got_image") and not bridge._attachments)
+        check("image_no_second_review",window.evaluate_js("!state.pendingApproval && !document.querySelector('dialog[open]')"))
+        click("newChat")
+        server_holder.update(images=False,document=False,exercise=False,hold_stream=True)
         set_value("input","你好")
         click("send")
         try:
@@ -649,7 +710,31 @@ def _run_selfcheck(window,bridge):
             check("stopped_stream",window.evaluate_js(
                 "!document.querySelector('#chat .streaming')&&!$('chat').innerText.includes('先到的正文')&&!$('chat').innerText.includes('PRIVATE_REASONING')"),round((time.perf_counter()-before)*1000))
         finally:release_stream.set()
-        server_holder.update(hold_stream=False,exercise=True,sequence=[("run_command",dict(command="Get-Date"))])
+        server_holder.update(hold_stream=False,exercise=False,workbook=True,sequence=[
+            ("create_document",dict(path="三日行程.xlsx",title="三日行程",rows=[
+                ["日期","路线","交通费（元）"],["周五","杭州 → 上海",86],["周六","上海 → 苏州",42],["周日","苏州 → 杭州",158]]))])
+        click("newChat")
+        window.evaluate_js("(()=>{const m=$('mode');m.value='严格确认';m.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
+        set_value("input","整理成 Excel 表格。周五杭州到上海 86 元，周六去苏州 42 元，周日回杭州 158 元。")
+        click("send")
+        _wait(window,"!!state.pendingApproval&&!$('approval').hidden&&$('approvalText').textContent.includes('三日行程.xlsx')",15,"workbook review")
+        check("output_in_composer",window.evaluate_js("!$('accept').hidden && !document.querySelector('dialog[open]')"))
+        click("accept")
+        _wait(window,"!state.running&&!!$('chat').querySelector('.result-card')",12,"verified file card")
+        check("workbook_on_disk",server_holder.get("workbook_verified") and window.evaluate_js("state.lastOutcome==='complete'"))
+        window.evaluate_js("$('chat').querySelector('.result-actions button').click();true")
+        _wait(window,"$('chat').querySelector('.result-table')?.innerText.includes('苏州')",6,"local preview")
+        check("preview_preserves_cells",window.evaluate_js("Array.from(document.querySelectorAll('.result-table tbody tr')).length===3 && document.querySelector('.result-table tbody tr:last-child td:last-child').textContent==='158' && $('chat').querySelector('.result-raw pre').textContent.includes('C=158')"))
+        check("workbook_preview_table_and_raw",window.evaluate_js("document.querySelector('.result-table th').scope==='col' && !document.querySelector('.result-raw').open && document.querySelector('.result-table-scroll').tabIndex===0"))
+        capture("verified-workbook")
+        server_holder.update(workbook=False,hold_stream=False,exercise=False,team=True)
+        click("newChat")
+        set_value("input","/team 核对测试目标")
+        click("send")
+        _wait(window,"!state.running && $('chat').innerText.includes('TEAM_REVIEW')",15,"team result")
+        check("team_roles_and_budget",server_holder.get("team_roles")==[["planner",False],["executor",True],["reviewer",False]] and window.evaluate_js("state.lastOutcome==='complete' && $('chat').innerText.includes('TEAM_EXECUTION') && !$('chat').querySelector('.bubble.streaming')"))
+        capture("team-review")
+        server_holder.update(team=False,workbook=False,hold_stream=False,exercise=True,sequence=[("run_command",dict(command="Get-Date"))])
         click("newChat")
         window.evaluate_js("(()=>{const m=$('mode');m.value='全机访问';m.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
         set_value("input","运行命令验证撤销")
@@ -665,6 +750,55 @@ def _run_selfcheck(window,bridge):
         _wait(window,"!state.running && state.lastOutcome==='cancelled'&&!state.pendingApproval",6,"revocation settled")
         check("revoke_cancels_review",not bridge.list_grants()["grants"] and bridge._approval is None)
         window.evaluate_js("closeSettings();true")
+        from test_plan_bridge import FakeAccounts
+        class LongAccountLabels(FakeAccounts):
+            def registrations(self):
+                rows=super().registrations()
+                for row in rows:
+                    row["label"] += " long-account-visibility-regression@very-long-example.test"
+                return rows
+            def models(self,pid):
+                rows=super().models(pid)
+                if pid.startswith("b"):rows.append({"id":"gpt-6.3-astra","label":"GPT-6.3 Astra"})
+                return rows
+        plan=LongAccountLabels()
+        bridge._plan=plan
+        window.evaluate_js("openSettings('providers');true")
+        click("planLogin")
+        _wait(window,"!planBusy && state.providers.filter(p=>p.kind==='chatgpt_plan').length===1",12,"plan fixture login")
+        _wait(window,"Array.from(document.querySelectorAll('dialog[open] button')).some(b=>b.textContent==='知道了')",3,"first plan welcome")
+        window.evaluate_js("Array.from(document.querySelectorAll('dialog[open] button')).find(b=>b.textContent==='知道了').click();true")
+        click("planLogin")
+        _wait(window,"!planBusy && state.providers.filter(p=>p.kind==='chatgpt_plan').length===2",12,"second account")
+        capture("plan-accounts")
+        window.evaluate_js("closeSettings();true")
+        click("modelChip")
+        _wait(window,"document.querySelector('#choice')?.matches(':popover-open')",4)
+        capture("plan-model-picker")
+        window.evaluate_js("Array.from(document.querySelectorAll('#choice button')).find(b=>b.textContent.includes('Account b')&&b.textContent.includes('Two')).click();true")
+        _wait(window,"currentProvider()?.selected_model==='fixture-b-two' && !$('planComposer').hidden",5,"select account B model")
+        check("subscription_catalog_switch",bridge._config["selected_provider"]=="plan-"+"b"*32)
+        check("subscription_model_name_priority",window.evaluate_js("(()=>{const t=$('modelChipText'),b=$('modelChip');return t.textContent==='Two' && t.scrollWidth<=t.clientWidth+1 && b.title.startsWith('Two') && b.title.includes('long-account-visibility-regression') && !t.textContent.includes('@')})()"))
+        capture("plan-model-visible")
+        click("newChat")
+        window.evaluate_js("(()=>{const m=$('mode');m.value='严格确认';m.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
+        set_value("input","你好")
+        click("send")
+        _wait(window,"!state.running && $('chat').innerText.includes('subscription answer')",12,"plan response")
+        check("plan_text_response_and_usage",len(plan.calls)==1 and plan.calls[0][1]["model"]=="fixture-b-two" and window.evaluate_js("state.lastOutcome==='complete' && $('rsTokens').textContent==='15'"))
+        capture("plan-chat")
+        check("plan_unknown_effort_hidden",window.evaluate_js("$('quickEffortPick').classList.contains('unavailable')"))
+        click("modelChip")
+        window.evaluate_js("Array.from(document.querySelectorAll('#choice button')).find(b=>b.textContent.includes('GPT-6.3 Astra')).click();true")
+        _wait(window,"currentProvider()?.selected_model==='gpt-6.3-astra' && !$('quickEffort').disabled",8,"supported subscription effort")
+        check("plan_reasoning_effort_choices",window.evaluate_js("Array.from($('quickEffort').options).map(o=>o.value).join(',')==='low,medium,high,xhigh,max'"))
+        click("newChat")
+        window.evaluate_js("(()=>{const s=$('quickEffort');s.value='xhigh';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
+        capture("plan-reasoning")
+        set_value("input","你好")
+        click("send")
+        _wait(window,"!state.running && $('chat').innerText.includes('subscription answer')",12,"reasoning response")
+        check("plan_reasoning_sent_to_responses",len(plan.calls)==2 and plan.calls[-1][1]["model"]=="gpt-6.3-astra" and plan.calls[-1][1]["reasoning"]=={"effort":"xhigh"})
         check("inline_js_clean",_get(window,"window.__PLUME_JS_ERRORS__||[]")==[])
         # No plaintext secret anywhere in the temporary data directory.
         leaked=[]

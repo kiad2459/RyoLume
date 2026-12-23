@@ -19,6 +19,7 @@ PROVIDER_KINDS={
     "deepseek":"DeepSeek",
     "kimi":"Kimi",
     "openai_compatible":"OpenAI",
+    "chatgpt_plan":"ChatGPT 订阅（实验）",
     "ollama":"Ollama",
     "custom":"自定义 OpenAI-compatible",
 }
@@ -57,6 +58,8 @@ def default_config():
     providers=[]
     return {
         "schema_version":CONFIG_VERSION,
+        "update_channel":"stable",
+        "dismissed_release_notice":"",
         "general":{"language":"zh-CN","startup":"new_chat","max_tool_calls":12,"personality":"natural","custom_style":""},
         "budgets":{"max_model_requests":12,"max_total_tokens":50000,"max_seconds":300},
         "appearance":{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True},
@@ -95,15 +98,25 @@ def _meta(raw):
     if not isinstance(raw,dict):return {}
     out={}
     if isinstance(raw.get("owned_by"),str):out["owned_by"]=_text(raw["owned_by"],limit=80)
+    if isinstance(raw.get("display_name"),str):out["display_name"]=_text(raw["display_name"],limit=120)
     for k in ("context_length","max_model_len","context_window"):
-        if isinstance(raw.get(k),int) and 0<raw[k]<=100_000_000:
+        if type(raw.get(k)) is int and 0<raw[k]<=100_000_000:
             out["context_length"]=raw[k];break
     params=raw.get("supported_parameters")
     if isinstance(params,list):
         out["supported_parameters"]=[_text(x,limit=80) for x in params[:80] if isinstance(x,str)]
     caps=raw.get("capabilities")
     if isinstance(caps,dict):
-        out["capabilities"]={k:True for k in ("tool_calling","reasoning","reasoning_effort") if caps.get(k) is True}
+        out["capabilities"]={k:caps[k] for k in ("tool_calling","reasoning","reasoning_effort","vision","image_input","stream","stream_options","max_output_tokens") if type(caps.get(k)) is bool}
+    modalities=raw.get("input_modalities")
+    if not isinstance(modalities,list) and isinstance(raw.get("architecture"),dict):
+        modalities=raw["architecture"].get("input_modalities")
+    if isinstance(modalities,list):
+        out["input_modalities"]=list(dict.fromkeys(m for m in modalities[:20] if m in ("text","image","audio")))
+    if type(raw.get("max_output_tokens")) is int and 1<=raw["max_output_tokens"]<=100_000_000:
+        out["max_output_tokens"]=raw["max_output_tokens"]
+    if type(raw.get("max_output_tokens")) is bool:out["max_output_tokens"]=raw["max_output_tokens"]
+    if type(raw.get("vision")) is bool:out["vision"]=raw["vision"]
     for k in ("tool_calling","reasoning_effort"):
         if isinstance(raw.get(k),bool):out[k]=raw[k]
     effort=raw.get("effort")
@@ -125,6 +138,8 @@ def normalize_provider(raw,existing=None):
     name=_text(raw.get("name"),PROVIDER_KINDS[kind],60) or PROVIDER_KINDS[kind]
     mode=_text(raw.get("credential_mode"),"none" if kind=="ollama" else "windows",20)
     if mode not in {"windows","session","none"}:raise ConfigError("未知密钥保存方式")
+    if kind=="chatgpt_plan" and (base!="https://api.openai.com/v1" or mode!="none" or not re.fullmatch(r"plan-[a-f0-9]{32}",pid)):
+        raise ConfigError("ChatGPT plan provider must be bound to its app-owned OAuth registration")
     models=[]
     if isinstance(raw.get("models"),list):
         for m in raw["models"]:
@@ -230,6 +245,10 @@ def normalize_config(raw):
     out["last_workspace"]=last if last in workspaces else (workspaces[0] if workspaces else "")
     last_id=_text(raw.get("last_conversation"),"",80)
     out["last_conversation"]=last_id if re.fullmatch(r"[A-Za-z0-9_-]{1,80}",last_id) else ""
+    out["update_channel"]=raw.get("update_channel") if raw.get("update_channel") in ("stable","beta") else "stable"
+    from release_version import version_key
+    dismissed=raw.get("dismissed_release_notice")
+    out["dismissed_release_notice"]=dismissed if version_key(dismissed) else ""
     out["schema_version"]=CONFIG_VERSION
     return out
 

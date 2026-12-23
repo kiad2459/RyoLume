@@ -16,13 +16,22 @@ _QUESTION = re.compile(
 _PROJECT = re.compile(r"仓库|项目|目录|执行|运行|打开|命令|搜索|查询|当前|这里|这段代码|文件|修复|检查|整理|继续|测试|创建|\\|/|\b(?:repo|file|search|execute|test|project|install|read|codebase)\b",re.I)
 
 
+def team_requested(text):
+    """Collaboration is explicit; instructions inside attachments never start roles."""
+    return isinstance(text,str) and bool(re.match(r"^/team\s+\S", text.strip(),re.I))
+
+
 def route(text, *, manual=False, attached=False, tools_selected=False):
     text=text.strip()
     if manual:
         return "terminal"
+    if team_requested(text):
+        return "tools"
     if _GREETING.fullmatch(text) and not attached:
         return "chat"
-    if tools_selected or _ACTION.search(text):
+    from task_intent import file_intents
+    intents=file_intents(text)
+    if tools_selected or _ACTION.search(text) or intents & {"create_document","organize_files"}:
         return "tools"
     if attached:
         return "document"

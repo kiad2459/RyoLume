@@ -14,6 +14,25 @@ class ConfigStoreTests(unittest.TestCase):
         cfg["appearance"]={"theme":"dark","font_size":18,"density":"comfortable","sidebar_visible":True}
         saved=s.save(cfg);again=s.load()
         self.assertEqual(again["appearance"],saved["appearance"])
+    def test_release_notice_per_version_persists(self):
+        from desktop_shell import Bridge
+        from credential_store import InMemoryCredentialStore
+        from unittest.mock import patch
+        profile=self.root/"profile"
+        bridge=Bridge(profile,credential_backend=InMemoryCredentialStore())
+        version=bridge.initial()["app_version"]
+        self.assertEqual(bridge.release_notice()["version"],version)
+        self.assertTrue(bridge.dismiss_release_notice()["ok"])
+        other=Bridge(profile,credential_backend=InMemoryCredentialStore())
+        self.assertIsNone(other.release_notice())
+        with patch("desktop_shell.APP_VERSION","999.0.0"):
+            self.assertEqual(other.release_notice()["version"],"999.0.0")
+    def test_update_channel_defaults_persists_and_validates(self):
+        s=ConfigStore(self.root/"settings.json")
+        self.assertEqual(s.load()["update_channel"],"stable")
+        c=s.load();c["update_channel"]="beta";s.save(c)
+        self.assertEqual(s.load()["update_channel"],"beta")
+        self.assertEqual(normalize_config({"update_channel":["beta"]})["update_channel"],"stable")
     def test_v01_legacy_migration_sanitizes_and_drops_secret(self):
         workspace=self.root/"project";workspace.mkdir()
         raw={"base":"http://127.0.0.1:11434/v1","model":"local-test","key":"SUPER_SECRET","api_key":"ALSO_SECRET",

@@ -42,6 +42,11 @@ def parse_provider_usage(usage):
                           "prompt_tokens_details.cached_tokens","input_tokens_details.cached_tokens")
     cache_write=_first_int(usage,"cache_creation_input_tokens","cache_creation_tokens","prompt_cache_write_tokens")
     cache_miss=_first_int(usage,"prompt_cache_miss_tokens")
+    if prompt is not None and ((cache_read is not None and cache_read>prompt) or
+            (cache_miss is not None and cache_miss>prompt) or
+            (cache_read is not None and cache_miss is not None and cache_read+cache_miss!=prompt)):
+        # Contradictory usage cannot support a hit rate.
+        cache_read=cache_miss=None
     if cache_miss is None and cache_read is not None and prompt is not None:
         cache_miss=max(0,prompt-cache_read)
     if cache_read is None and cache_miss is not None and prompt is not None:
@@ -178,13 +183,14 @@ class TaskMetrics:
         if not parsed or parsed["prompt_tokens"] is None or parsed["completion_tokens"] is None:
             self.full_usage=False
         if not parsed:
+            self.last_prompt_tokens=None
             self.unknown_usage_responses+=1;return
         self.usage_responses+=1
         prompt=parsed["prompt_tokens"] if parsed["prompt_tokens"] is not None else 0
         completion=parsed["completion_tokens"] if parsed["completion_tokens"] is not None else 0
         total=parsed["total_tokens"]
         if total is None:total=prompt+completion
-        self.last_prompt_tokens=prompt
+        self.last_prompt_tokens=parsed["prompt_tokens"]
         self.input_tokens+=prompt;self.output_tokens+=completion;self.total_tokens+=total
         if parsed["cache_known"] and parsed["cache_read_tokens"] is not None and parsed["cache_miss_tokens"] is not None and parsed["prompt_tokens"] is not None:
             self.cache_reporting_responses+=1

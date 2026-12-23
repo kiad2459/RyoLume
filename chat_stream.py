@@ -6,11 +6,12 @@ import json
 import httpx
 
 
-def prepare(request):
+def prepare(request,include_usage=True):
     if not request.url.path.endswith("/chat/completions") or request.method!="POST":return request
     data=json.loads(request.read())
     data["stream"]=True
-    data["stream_options"]={"include_usage":True}
+    if include_usage:data["stream_options"]={"include_usage":True}
+    else:data.pop("stream_options",None)
     headers=httpx.Headers(request.headers)
     headers.pop("content-length",None)
     headers["accept"]="text/event-stream"

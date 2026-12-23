@@ -17,9 +17,10 @@ import zipfile
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from version_info import APP_VERSION
+from release_version import installer_family,is_beta_build
 
 BASE_SHA="b5e5dde5fa87d09060a21db623cef63d6f3623362b348385c7a42a843e9b27a8"
-FAMILY="RyoLume "+".".join(APP_VERSION.split(".")[:2])+" Preview"
+FAMILY=installer_family(APP_VERSION)
 PRODUCT="RyoLume-v"+APP_VERSION+"-Windows-x64"
 
 
@@ -50,8 +51,8 @@ def source_files():
 def require_tests(report):
     txt=(report/"units.txt").read_text("utf-8-sig")
     tests=re.search(r"Ran (\d+) tests",txt)
-    assert tests and int(tests[1])>=116 and txt.rstrip().endswith("OK")
-    for k,n,key in [("webview",118,"checks"),("e2e",5,"tasks"),("protocol",3,"scenarios")]:
+    assert tests and int(tests[1])>=182 and txt.rstrip().endswith("OK")
+    for k,n,key in [("webview",147,"checks"),("e2e",5,"tasks"),("protocol",3,"scenarios")]:
         v=json.loads((report/(k+".json")).read_text("utf8"))
         assert v["status"]=="PASS" and len(v[key])>=n,k
     view=json.loads((report/"webview.json").read_text("utf8"))
@@ -85,7 +86,7 @@ def prepare(runtime,stage):
                 text=data.decode("utf8").replace("0.3.0-alpha.2",APP_VERSION).replace("RyoLume (Alpha)",FAMILY)
                 text=text.replace("RyoLume Alpha",FAMILY).replace("早期 Alpha","开发预览版")
                 text+="\nSee vendor/README.md for local Markdown and math rendering licenses.\n"
-                text+="本预览版可与旧版并存。请先从托盘退出旧版。它们共享同一用户配置，试用前请备份数据。\n"
+                text+=("Beta 使用独立安装目录与用户配置，不自动迁移正式版数据。\n" if is_beta_build(APP_VERSION) else "正式更新沿用原有用户配置，请在安装前退出旧版。\n")
                 data=text.encode("utf8")
             p.write_bytes(data)
 
@@ -165,13 +166,18 @@ if __name__=="__main__":
     cli.add_argument("--base",type=Path,required=True,help="New private output directory, outside the repository")
     cli.add_argument("--runtime",type=Path,help="Pinned Windows x64 Alpha 2 portable archive")
     cli.add_argument("--wix",type=Path,help="WiX 5 CLI, with WixToolset.UI.wixext available")
+    cli.add_argument("--wheelhouse",type=Path,help="Verified document runtime wheels")
     cli.add_argument("--reports",type=Path,required=True,help="Local test logs")
     cli.add_argument("--step",choices=("prepare","build","verify","all"),default="all")
     args=cli.parse_args()
     base=args.base.resolve()
     assert not base.is_relative_to(ROOT)
     if args.step in ("prepare","all"):
+        if not args.wheelhouse:cli.error("--wheelhouse is required for staging document dependencies")
+        from stage_document_deps import unpack
+        unpack(args.wheelhouse)
         prepare(args.runtime,base/"payload")
+        unpack(args.wheelhouse,base/"payload"/".deps")
     if args.step in ("build","all","verify"):
         expected=require_tests(args.reports)
     if args.step in ("build","all"):

@@ -5,3 +5,5 @@ The source candidate references installed dependencies through requirements.txt,
 Attachment parsing uses pypdf 6.21.4 (BSD-3-Clause), with its license retained in binary distributions. DOCX extraction uses the Python standard library.
 
 The Windows desktop includes the MIT-licensed browser bundles of markdown-it 15.2.0 and KaTeX 0.19.1. See [asset hashes, registry links and notices](../vendor/README.md). Included transitive notices cover mdurl, entities, uc.micro, linkify-it and punycode.js. No external scripts or font fetches are needed for the MathML renderer. This inventory is limited to the files in this build.
+
+Local 0.4.1.01beta adds pinned Pillow, python-docx, lxml, openpyxl, et-xmlfile and defusedxml. The wheel hashes are locked in tools/windows/document-wheels.json; staging verifies the locked bytes, preserves distribution metadata and license files. Binary package inventory is generated at packaging time.

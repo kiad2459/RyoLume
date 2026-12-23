@@ -4,11 +4,11 @@ import sys
 root=Path(sys.argv[1]).resolve()
 version=sys.argv[2]
 minor=".".join(version.split(".")[:2])
-family="RyoLume "+minor+" Preview"
-# Preview.1 used the numeric MSI version 0.4.1. Stable app patches
-# reserve the next MSI number, so 0.4.1 can upgrade the same 0.4 family.
-msi_version=minor+"."+str(int(version.rsplit(".",1)[-1])+(0 if "-" in version else 1))
-
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from release_version import installer_version,installer_family,installer_registry_key
+family=installer_family(version)
+registry_key=installer_registry_key(version)
+msi_version=installer_version(version)
 payload=root/'payload'
 deps=payload/'.deps'
 assert list(deps.glob('langchain-*.dist-info')), 'dependencies not installed'
@@ -35,12 +35,12 @@ hid=lambda prefix,s:prefix+hashlib.sha1(s.encode()).hexdigest()[:28]
 w=ET.Element(f'{{{ns}}}Wix')
 pkg=el(w,'Package',{'Name':'RyoLume v'+version,'Manufacturer':'纸谢','Version':msi_version,'Language':'2052','Scope':'perUser','InstallerVersion':'500','UpgradeCode':uid(family+"-Upgrade")})
 el(pkg,'MediaTemplate',{'EmbedCab':'yes','CompressionLevel':'high'})
-el(pkg,'MajorUpgrade',{'DowngradeErrorMessage':'已安装更新的 RyoLume。'})
+el(pkg,'MajorUpgrade',{'Schedule':'afterInstallInitialize','DowngradeErrorMessage':'已安装更新的 RyoLume。'})
 el(pkg,'Icon',{'Id':'AppIcon','SourceFile':str(payload/'assets/branding/ryolume/plume.ico')})
 el(pkg,'Property',{'Id':'ARPPRODUCTICON','Value':'AppIcon'})
 el(pkg,'Property',{'Id':'ARPURLINFOABOUT','Value':'https://github.com/kiad2459/RyoLume'})
 install_prop=el(pkg,'Property',{'Id':'INSTALLFOLDER','Secure':'yes'})
-el(install_prop,'RegistrySearch',{'Id':'ReadPreviousInstallFolder','Root':'HKCU','Key':r'Software\RyoLume\Preview'+minor,'Name':'InstallFolder','Type':'raw','Bitness':'always64'})
+el(install_prop,'RegistrySearch',{'Id':'ReadPreviousInstallFolder','Root':'HKCU','Key':registry_key,'Name':'InstallFolder','Type':'raw','Bitness':'always64'})
 for id,name in [('NTMAJOR64','CurrentMajorVersionNumber'),('NTBUILD64','CurrentBuildNumber')]:
  prop=el(pkg,'Property',{'Id':id})
  el(prop,'RegistrySearch',{'Id':'Read'+id,'Root':'HKLM','Key':r'SOFTWARE\Microsoft\Windows NT\CurrentVersion','Name':name,'Type':'raw','Bitness':'always64'})
@@ -73,7 +73,7 @@ for d in sorted(bydir,key=lambda x:x.as_posix().casefold()):
  for f in sorted(bydir[d],key=lambda p:p.name.casefold()):
   fr=f.relative_to(payload).as_posix();id=hid('F',fr);ids[fr]=id
   el(comp,'File',{'Id':id,'Name':f.name,'Source':str(f)})
- el(comp,'RegistryValue',{'Root':'HKCU','Key':r'Software\RyoLume\Preview'+minor+r'\Components','Name':c,'Type':'integer','Value':'1','KeyPath':'yes'})
+ el(comp,'RegistryValue',{'Root':'HKCU','Key':registry_key+r'\Components','Name':c,'Type':'integer','Value':'1','KeyPath':'yes'})
  el(comp,'RemoveFolder',{'Id':hid('R',rel),'Directory':nodes[d].attrib['Id'],'On':'uninstall'})
 # Explicitly include a key path for non-advertised per-user shortcuts.
 c=el(install,'Component',{'Id':'Shortcuts','Guid':uid('shortcuts')})
@@ -82,7 +82,7 @@ for where,id in [('RyoMenu','MenuLaunch'),('DesktopFolder','DesktopLaunch')]:
 el(c,'RemoveFolder',{'Id':'RemoveMenu','Directory':'RyoMenu','On':'uninstall'})
 el(c,'RemoveFolder',{'Id':'RemoveEmptyWorkspace','Directory':'GeneratedWorkspace','On':'uninstall'})
 el(c,'RemoveFolder',{'Id':'RemoveEmptyInstallFolder','Directory':'INSTALLFOLDER','On':'uninstall'})
-el(c,'RegistryValue',{'Root':'HKCU','Key':r'Software\RyoLume\Preview'+minor,'Name':'InstallFolder','Type':'string','Value':'[INSTALLFOLDER]','KeyPath':'yes'})
+el(c,'RegistryValue',{'Root':'HKCU','Key':registry_key,'Name':'InstallFolder','Type':'string','Value':'[INSTALLFOLDER]','KeyPath':'yes'})
 feat=el(pkg,'Feature',{'Id':'Main','Title':'RyoLume','Level':'1'})
 for id in ['Shortcuts',*components]:el(feat,'ComponentRef',{'Id':id})
 ET.indent(w)
