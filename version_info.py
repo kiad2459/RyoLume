@@ -1,12 +1,12 @@
 """Honest build identity for UI diagnostics; not a release publication record."""
-APP_VERSION="0.4.1.02beta"
+APP_VERSION="0.4.1.03beta"
 # Notes belong to a specific installed version, not a network response.
-RELEASE_NOTICE_VERSION="0.4.1.02beta"
+RELEASE_NOTICE_VERSION="0.4.1.03beta"
 RELEASE_NOTICE={
-    "zh-CN":["新增随模型能力变化的离散推理强度滑条与鸢尾紫反馈动效。","新增客户端 Persistent 长任务模式，可显式选择请求、Token、时间与工具上限。","支持右键复制粘贴、文件保存反馈气泡、侧栏平滑收展与双色更新提醒。","减少相同模型请求与重复上下文；公开更新索引备用通道无需登录。","测试版功能仍需实测，订阅工具执行引擎尚未接通。"],
-    "en":["Model-aware discrete reasoning slider with iris-purple visual feedback.","Opt-in local Persistent mode with explicit request, token, time and tool budgets.","Right-click editing, saved-file feedback, smooth sidebar transitions and separate update notifications.","Deduplicated model requests and context; a public update-feed fallback requires no login.","Experimental features require live validation; subscription tool execution is not yet connected."]
+    "zh-CN":["优化自绘编辑菜单，以及持续流动的鸢尾紫推理光带；动效只代表已选档位。","新增客户端 Persistent 长任务模式，可显式选择请求、Token、时间与工具上限。","支持右键复制粘贴、文件保存反馈气泡、侧栏平滑收展与双色更新提醒。","减少相同模型请求与重复上下文；公开更新索引备用通道无需登录。","测试版功能仍需实测，订阅工具执行引擎尚未接通。"],
+    "en":["Redesigned text editing menu and an animated iris ribbon that represents selected reasoning effort.","Opt-in local Persistent mode with explicit request, token, time and tool budgets.","Right-click editing, saved-file feedback, smooth sidebar transitions and separate update notifications.","Deduplicated model requests and context; a public update-feed fallback requires no login.","Experimental features require live validation; subscription tool execution is not yet connected."]
 }
-BUILD_ID="0.4.1.02beta+next-experiment"
+BUILD_ID="0.4.1.03beta+interaction-preview"
 BUILD_DATE="2026-12-23"
 LICENSE_STATUS="MIT"
 PROJECT_HOMEPAGE="https://github.com/kiad2459/RyoLume"

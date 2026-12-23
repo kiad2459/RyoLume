@@ -35,6 +35,7 @@ const icons={
  ext:'M2 3H8V9H2ZM12 3H18V9H12ZM2 13H8V19H2ZM12 16H18M15 13V19',
  info:'M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10M10 9V14M10 6V6.3',
  pulse:'M1 10H6L9 3L12 17L15 10H19',stop:'M5 5H15V15H5Z',cache:'M3 4H17V9H3ZM3 12H17V17H3Z',
+ cut:'M3 4L17 17M3 16L17 3M6 5A3 3 0 1 1 0 5A3 3 0 0 1 6 5M6 16A3 3 0 1 1 0 16A3 3 0 0 1 6 16',copy:'M7 7H17V17H7ZM3 13V3H13',paste:'M6 5H4V18H16V5H14M7 2H13V7H7ZM7 10H13M7 13H13',select:'M2 6V2H6M14 2H18V6M18 14V18H14M6 18H2V14M6 8H14M6 12H14',
  speed:'M2 15A8 8 0 1 1 18 15M10 12L14 8',cost:'M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10M7 8H13M7 12H13'
 };
 function glyph(name){
@@ -113,8 +114,9 @@ document.addEventListener('scroll',e=>{if(owner&&e.target!==popup&&e.target.cont
 const textMenu=$('textContextMenu');
 function hideTextMenu(){if(textMenu.matches(':popover-open'))textMenu.hidePopover()}
 function showTextMenu(e){
- const input=e.target.closest('#input');
- const content=e.target.closest('.bubble,.log-entry,.result-table,.result-raw pre');
+ const target=e.target instanceof Element?e.target:e.target?.parentElement;
+ const input=target?.closest('#input');
+ const content=target?.closest('.bubble,.log-entry,.result-table,.result-raw pre');
  if(!input&&!content)return;
  e.preventDefault();hideTextMenu();dismiss(false);
  const selected=window.getSelection()?.toString()||'';
@@ -132,15 +134,19 @@ function showTextMenu(e){
  add('textSelectAll',tr('全选','Select all'),!!(input?input.value:content.textContent),async()=>{
   if(input){input.focus();input.select()}else{const range=document.createRange();range.selectNodeContents(content);const s=window.getSelection();s.removeAllRanges();s.addRange(range)}
  });
- textMenu.replaceChildren();
- for(const entry of entries){const b=mk('button',null,entry.label);b.id=entry.id;b.type='button';b.setAttribute('role','menuitem');b.disabled=!entry.enabled;
+ textMenu.replaceChildren(mk('div','text-menu-heading',tr('文本操作','Text actions')));
+ const meta={textCut:['cut','Ctrl+X'],textCopy:['copy','Ctrl+C'],textPaste:['paste','Ctrl+V'],textSelectAll:['select','Ctrl+A']};
+ for(const entry of entries){const b=mk('button',null);b.id=entry.id;b.type='button';b.setAttribute('role','menuitem');b.setAttribute('aria-label',entry.label);b.disabled=!entry.enabled;
+   b.append(glyph(meta[entry.id][0]),mk('span','menu-label',entry.label),mk('kbd',null,meta[entry.id][1]));
    b.onclick=async()=>{hideTextMenu();try{await entry.run()}catch{showToast(tr('剪贴板操作失败或内容已改变','Clipboard operation failed or content changed'),'error')}};textMenu.append(b)}
  textMenu.showPopover();
- textMenu.style.left=Math.max(8,Math.min(innerWidth-textMenu.offsetWidth-8,e.clientX))+'px';
- textMenu.style.top=Math.max(8,Math.min(innerHeight-textMenu.offsetHeight-8,e.clientY))+'px';
+ const rect=target.getBoundingClientRect(),x=e.clientX||rect.left+12,y=e.clientY||rect.top+12;
+ textMenu.style.left=Math.max(8,Math.min(innerWidth-textMenu.offsetWidth-8,x))+'px';
+ textMenu.style.top=Math.max(8,Math.min(innerHeight-textMenu.offsetHeight-8,y))+'px';
  textMenu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
 }
 document.addEventListener('contextmenu',showTextMenu);
+document.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){const t=e.target;if(t?.closest?.('#input,.bubble,.log-entry,.result-table,.result-raw pre'))showTextMenu(e)}});
 textMenu.addEventListener('keydown',e=>{
  if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
  const buttons=Array.from(textMenu.querySelectorAll('button:not(:disabled)'));if(!buttons.length)return;

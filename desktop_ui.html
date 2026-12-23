@@ -777,8 +777,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
 </dialog>
 <div id="effortSliderPanel" popover="auto" role="dialog" aria-label="推理强度">
   <div class="effort-heading"><strong id="effortSliderTitle">推理强度</strong><span id="effortSliderValue"></span></div>
-  <div id="effortPulse" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-  <input id="effortSlider" type="range" min="0" max="0" step="1" value="0" aria-label="推理强度">
+  <div id="effortTrack" class="effort-track"><div id="effortPulse" aria-hidden="true"><i></i><i></i><i></i></div><input id="effortSlider" type="range" min="0" max="0" step="1" value="0" aria-label="推理强度"></div>
   <div id="effortTicks"></div>
   <div id="effortSliderHint"></div>
 </div>

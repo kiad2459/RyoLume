@@ -165,11 +165,14 @@ let persistentSelection=null;
 function persistentScope(){const p=currentProvider();return p&&p.kind!=="chatgpt_plan"?JSON.stringify([p.id,p.selected_model,state.workspace]):null}
 function renderPersistent(){
   const scope=persistentScope(),row=$('persistentRow'),b=$('persistentToggle');
-  row.hidden=!scope||terminal;
+  const p=currentProvider(),plan=p?.kind==="chatgpt_plan";
+  row.hidden=!p||terminal;
   if(persistentSelection?.scope!==scope)persistentSelection=null;
   b.disabled=state.running||terminal||!scope;
   b.setAttribute('aria-pressed',String(!!persistentSelection));
-  $('persistentSummary').textContent=persistentSelection?tr('本次长任务上限','Long-task caps')+' · '+persistentSelection.limits.max_model_requests+' / '+persistentSelection.limits.max_total_tokens.toLocaleString()+' Token / '+persistentSelection.limits.max_seconds+' s':'';
+  const why=plan?tr('订阅文字预览尚未接入 Codex 持续执行引擎','Codex persistent execution is not connected in plan text preview'):'';
+  b.title=why||tr('持续模式 · 有限任务预算','Persistent mode · bounded task budget');
+  $('persistentSummary').textContent=persistentSelection?tr('本次长任务上限','Long-task caps')+' · '+persistentSelection.limits.max_model_requests+' / '+persistentSelection.limits.max_total_tokens.toLocaleString()+' Token / '+persistentSelection.limits.max_seconds+' s':why;
   if(state.running&&$('effortSliderPanel').matches(':popover-open'))$('effortSliderPanel').hidePopover();
 }
 $('persistentToggle').onclick=()=>{
@@ -201,13 +204,16 @@ function renderEffortSlider(){
   const strength=last?index/last:0;
   panel.style.setProperty('--effort-progress',String(strength*100)+'%');
   panel.style.setProperty('--effort-intensity',String(strength));
+  panel.style.setProperty('--effort-duration',(7.5-3.8*strength).toFixed(2)+'s');
+  panel.style.setProperty('--effort-brightness',String(.28+.58*strength));
+  panel.classList.toggle('effort-inactive',range.disabled);
   const ticks=clear($('effortTicks'));
   values.forEach((v,i)=>{
     const label=effortTitles[v]||[v,v],b=mk('button',null,tr(label[0],label[1]));
     b.type='button';b.classList.toggle('active',i===index);b.onclick=()=>chooseEffortIndex(i);ticks.append(b);
   });
   $('effortSliderTitle').textContent=tr('推理强度','Reasoning effort');
-  $('effortSliderHint').textContent=tr('档位来自当前模型能力。较高档位通常消耗更多时间与用量。','Options follow the model capability; higher effort may use more time and tokens.');
+  $('effortSliderHint').textContent=tr('档位遵循当前模型能力。光带仅表达所选强度，不代表正在推理。','Options follow the model. The flowing band shows the selected effort, not live reasoning.');
 }
 function chooseEffortIndex(index){
   if($('quickEffort').disabled||!Number.isInteger(index)||!quickCaps[index])return;

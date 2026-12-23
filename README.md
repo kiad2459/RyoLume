@@ -3,9 +3,14 @@
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
-> Beta v0.4.1.02beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
+> Beta v0.4.1.03beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
 
 ## Beta highlights
+
+- Redesigned themed text-edit menu with icons and keyboard shortcuts.
+- Wider animated iris reasoning ribbon, responsive to the selected supported effort and respecting reduced motion.
+- ChatGPT plan text preview visibly explains why native Codex Persistent is unavailable; no unsupported ability is simulated.
+
 
 - Discrete animated reasoning controls follow supported model capabilities; opt-in Persistent tasks have explicit request, token, time and tool budgets.
 - Duplicate completed model payloads and repeated non-code context are suppressed; no live cost reduction claim.
@@ -20,7 +25,7 @@
 - Separate Beta install/profile and credentials, distinct startup/sidebar badges, two update choices and a per-version release announcement.
 - Offline verification includes unit, WebView2, end-to-end and protocol checks; public search uses fixtures and general computer/browser automation remains unimplemented. No live-model performance claim.
 
-[Beta release notes](docs/V04102BETA-CANDIDATE.md). [Beta release](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1.02beta) · [Previous public baseline](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1).
+[Beta release notes](docs/V04103BETA-CANDIDATE.md). [Previous Beta release](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1.02beta) · [Previous public baseline](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1).
 
 RyoLume is a Windows-first personal agent built with Python, LangChain and WebView2. It brings model providers, local development tools, conversation history and user-controlled permissions into one application.
 

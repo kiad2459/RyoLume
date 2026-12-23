@@ -188,6 +188,14 @@ def _run_selfcheck(window,bridge):
         window.evaluate_js("$('input').value='copy this';$('input').dispatchEvent(new Event('input',{bubbles:true}));true")
         window.evaluate_js("(()=>{const i=$('input');i.focus();i.setSelectionRange(0,4);i.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100}));return true})()")
         _wait(window,"$('textContextMenu').matches(':popover-open')",3,"right click input")
+        check("branded_context_menu_icons_shortcuts",window.evaluate_js("$('textContextMenu').querySelectorAll('button svg').length===4 && $('textPaste').querySelector('kbd').textContent==='Ctrl+V'"))
+        from System import Action
+        native_context=[]
+        def read_native_context():
+            native_context.append(bool(window.native.webview.CoreWebView2.Settings.AreDefaultContextMenusEnabled))
+        window.native.webview.Invoke(Action(read_native_context))
+        check("native_browser_context_menu_disabled",native_context==[False])
+
         check("composer_context_menu_actions",window.evaluate_js("!$('textCopy').disabled && !$('textPaste').disabled && !$('textCut').disabled && !$('textSelectAll').disabled"))
         window.evaluate_js("$('textCopy').click();true")
         _wait(window,"!$('textContextMenu').matches(':popover-open')",3)
@@ -824,6 +832,11 @@ def _run_selfcheck(window,bridge):
         check("subscription_catalog_switch",bridge._config["selected_provider"]=="plan-"+"b"*32)
         check("subscription_model_name_priority",window.evaluate_js("(()=>{const t=$('modelChipText'),b=$('modelChip');return t.textContent==='Two · ChatGPT' && t.scrollWidth<=t.clientWidth+1 && b.title.startsWith('Two') && b.title.includes('Account BBBBBBBB') && !t.textContent.includes('@') && !b.title.includes('@') && !document.body.innerText.includes('long-account-visibility-regression')})()"))
         capture("plan-model-visible")
+        window.evaluate_js("$('input').value='Preview text';$('input').focus();$('input').setSelectionRange(0,7);$('input').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:240,clientY:325}));true")
+        _wait(window,"$('textContextMenu').matches(':popover-open')",3,"theme menu screenshot")
+        capture("custom-context-menu")
+        window.evaluate_js("$('textContextMenu').hidePopover();$('input').value='';true")
+
         click("newChat")
         window.evaluate_js("(()=>{const m=$('mode');m.value='严格确认';m.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
         set_value("input","你好")
@@ -841,7 +854,10 @@ def _run_selfcheck(window,bridge):
         _wait(window,"$('effortSliderPanel').matches(':popover-open')",5,"effort slider")
         window.evaluate_js("(()=>{const s=$('effortSlider');s.value='3';s.dispatchEvent(new Event('input',{bubbles:true}));return true})()")
         check("effort_slider_maps_actual_model_level",window.evaluate_js("$('quickEffort').value==='xhigh' && $('effortSliderValue').textContent==='极高' && $('effortSlider').max==='4' && $('effortSliderPanel').style.getPropertyValue('--effort-progress')==='75%'"))
+        check("effort_ribbon_continuous_motion",window.evaluate_js("(() => { const x=$('effortPulse').querySelector('i'),s=getComputedStyle(x);return $('effortTrack').getBoundingClientRect().height>=40 && s.animationName==='iris-drift' && s.animationIterationCount==='infinite' && s.animationPlayState==='running' })()"))
+        check("plan_persistent_visible_disabled",window.evaluate_js("!$('persistentRow').hidden && $('persistentToggle').disabled && $('persistentSummary').textContent.includes('Codex')"))
         capture("plan-reasoning-slider")
+
         window.evaluate_js("$('effortSliderPanel').hidePopover();true")
         set_value("input","你好")
         click("send")
