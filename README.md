@@ -3,9 +3,13 @@
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
-> Beta v0.4.1.05beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
+> Beta v0.4.1.06beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
 
 ## Beta highlights
+
+- Personalized global accent presets and color picker, including startup ink and live theme elements.
+- Right-expanding reasoning slider with strong level-dependent speed and color, SVG-aligned favorites, and a Tools menu for the manual terminal.
+- Concurrent public update sources, fresh metadata and highest-version channel selection.
 
 - Original continuous ink-wave vector flow, actual playback speed changes across supported effort settings.
 - Model selector shows only the model name; provider sections and favorites remain in the menu.

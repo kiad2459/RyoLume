@@ -92,7 +92,7 @@ function answerBubble(text,live=false){
 }
 function agentRow(text,live=false){
  const row=mk('div','message agent'),av=mk('img','avatar');
- av.src=ICON;av.alt='';row.append(av,answerBubble(text,live));
+ av.dataset.brandImage='true';av.src=themedBrandIcon();av.alt='';row.append(av,answerBubble(text,live));
  if(!live){
    const copy=proseButton('',text,'copy-answer');
    copy.title=tr('复制回复','Copy reply');copy.setAttribute('aria-label',copy.title);

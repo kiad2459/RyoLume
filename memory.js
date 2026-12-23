@@ -202,9 +202,9 @@ $('persistentConfirm').onclick=()=>{
   $('persistentDialog').close();renderPersistent();
 };
 Object.assign(I18N_EN,{'持续任务预算':'Persistent task budget','仅长任务使用独立预算。普通对话仍走一次请求；权限、取消和重复执行保护不变。':'Long tasks use a separate budget. Plain chat remains one request; permissions, cancellation and loop protection stay in place.','模型请求上限':'Maximum model requests','累计观测 Token 上限':'Observed token cap','运行时间上限（秒）':'Time limit (seconds)','工具步数上限':'Maximum tool steps','启用':'Enable','持续模式':'Persistent mode'});
-let effortDragging=false,effortFlowFrame=0,effortFlowAnimation=null,effortFlowRate=0;
+let effortExpanded=false,effortDragging=false,effortFlowFrame=0,effortFlowAnimation=null,effortFlowRate=0;
 function syncEffortFlowRate(strength){
-  const rate=.48+1.92*strength;
+  const rate=.32+3.28*strength;
   const panel=$('effortSliderPanel');
   panel.dataset.flowRate=rate.toFixed(3);
   if(effortFlowFrame)return;
@@ -226,6 +226,10 @@ function renderEffortSlider(){
   const range=$('effortSlider'),values=quickCaps,select=$('quickEffort'),panel=$('effortSliderPanel');
   const inline=$('effortInline'),button=$('quickEffortPick');
   inline.hidden=!values.length||terminal;
+  if(inline.hidden)effortExpanded=false;
+  inline.dataset.expanded=String(effortExpanded);
+  panel.inert=!effortExpanded;panel.setAttribute('aria-hidden',String(!effortExpanded));
+  button.setAttribute('aria-expanded',String(effortExpanded));
   const hasPersistent=!!persistentScope()&&values.length>0;
   const active=hasPersistent&&!!persistentSelection;
   const index=active?values.length:Math.max(0,values.indexOf(select.value)),last=Math.max(0,values.length-1+(hasPersistent?1:0));
@@ -237,6 +241,8 @@ function renderEffortSlider(){
   const strength=last?index/last:0;
   panel.style.setProperty('--effort-progress',String(strength*100)+'%');
   panel.style.setProperty('--effort-intensity',String(strength));
+  inline.style.setProperty('--effort-tone',String(strength));
+  const pickLabel=button.querySelector('.pick-label');if(pickLabel&&active)pickLabel.textContent=label;
   syncEffortFlowRate(strength);
   panel.classList.toggle('effort-inactive',range.disabled);
   button.title=tr('推理强度 · '+label+'（滑动调整）','Reasoning effort · '+label+' (slide to change)');
@@ -277,8 +283,10 @@ effortRange.addEventListener('keydown',e=>{
   if(next===quickCaps.length&&persistentScope())enablePersistent();else chooseEffortIndex(next);
 });
 $('quickEffortPick').removeAttribute('aria-haspopup');
-$('quickEffortPick').onclick=()=>{if(!$('effortSlider').disabled)$('effortSlider').focus()};
+$('quickEffortPick').setAttribute('aria-controls','effortSliderPanel');
 $('quickEffortPick').querySelector('.glyph')?.remove();
+const effortArrow=glyph('right');effortArrow.classList.add('effort-chevron');$('quickEffortPick').append(effortArrow);
+$('quickEffortPick').onclick=()=>{if($('quickEffort').disabled)return;effortExpanded=!effortExpanded;renderEffortSlider();if(effortExpanded)setTimeout(()=>{if(effortExpanded&&!$('effortSlider').disabled)$('effortSlider').focus({preventScroll:true})},260);else $('quickEffortPick').focus({preventScroll:true})};
 window.__effortInlineReady=true;document.addEventListener('visibilitychange',()=>document.documentElement.classList.toggle('effort-window-hidden',document.hidden));
 $('archiveToggle').onclick=async()=>{if(state.running)return;showArchived=!showArchived;$('archiveToggle').textContent=showArchived?tr('返回会话','Active chats'):tr('已归档','Archived');await refreshConversations()};
 function historyActions(anchor,row){

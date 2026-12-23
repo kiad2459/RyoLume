@@ -1,4 +1,4 @@
-Object.assign(I18N_EN,{'打开所在文件夹 ↗':'Open containing folder ↗','文件已保存':'File saved'});
+Object.assign(I18N_EN,{'打开所在文件夹 ↗':'Open containing folder ↗','文件已保存':'File saved','主题色':'Accent color','鸢尾紫':'Iris purple','克莱因蓝':'Klein blue','雾青':'Mist teal','琥珀橙':'Amber orange','全局同步字标、启动墨迹、标签、按钮和推理动效。':'Applies to wordmark, startup ink, badges, buttons and reasoning effects.','自定义主题色':'Custom accent color'});
 // Keep persisted permission values stable across locales.
 const permissionLabels={
  '只读规划':['只读模式','Read-only','仅分析和读取允许的文件，不写入、不运行命令。','Analyze and read allowed files only. No edits or commands.'],
@@ -28,7 +28,7 @@ const icons={
  sun:'M14 10A4 4 0 1 1 6 10A4 4 0 1 1 14 10M10 1V3M10 17V19M1 10H3M17 10H19M4 4L5 5M15 15L16 16M4 16L5 15M15 5L16 4',
  moon:'M17.6 12A8 8 0 0 1 8 2.4A8 8 0 1 0 17.6 12Z',
  gear:'M8 2H12L12.6 4.1L14 5L16.3 4.6L18.2 8L16.6 9.5V11L18.1 12.3L16.2 15.7L14 15.2L12.5 16L12 18H8L7.5 16L6 15.2L3.8 15.7L1.9 12.3L3.4 11V9.5L1.8 8L3.7 4.6L6 5L7.4 4.1ZM13 10A3 3 0 1 1 7 10A3 3 0 1 1 13 10',
- terminal:'M2 3H18V17H2ZM5 7L8 10L5 13M11 13H15',up:'M10 17V3M4 9L10 3L16 9',down:'M5 8L10 13L15 8',
+ terminal:'M2 3H18V17H2ZM5 7L8 10L5 13M11 13H15',up:'M10 17V3M4 9L10 3L16 9',down:'M5 8L10 13L15 8',right:'M7 4L13 10L7 16',star:'M10 2L12.4 7.1L18 7.9L14 11.8L14.9 17.5L10 14.8L5.1 17.5L6 11.8L2 7.9L7.6 7.1Z',
  folder:'M2 16V4H8L10 6H18V16Z',shield:'M10 2L17 5Q17 15 10 18Q3 15 3 5Z',check:'M3 10L8 15L17 5',
  box:'M10 2L18 6V14L10 18L2 14V6ZM2 6L10 10L18 6M10 10V18',
  plus:'M3 10H17M10 3V17',back:'M3 10H17M9 4L3 10L9 16',search:'M14 8A6 6 0 1 1 2 8A6 6 0 1 1 14 8M13 13L18 18',
@@ -43,7 +43,7 @@ function glyph(name){
  svg.setAttribute('viewBox','0 0 20 20');svg.setAttribute('class','glyph');svg.setAttribute('aria-hidden','true');p.setAttribute('d',icons[name]);svg.append(p);return svg;
 }
 function iconOnly(id,key){$(id).replaceChildren(glyph(key))}
-for(const [id,key] of Object.entries({winMin:'min',winMax:'max',winClose:'close',sidebarToggle:'side',themeQuick:'moon',send:'up',manual:'terminal'}))iconOnly(id,key);
+for(const [id,key] of Object.entries({winMin:'min',winMax:'max',winClose:'close',sidebarToggle:'side',themeQuick:'moon',send:'up'}))iconOnly(id,key);
 new MutationObserver(()=>iconOnly('winMax',document.body.classList.contains('maximized')?'restore':'max')).observe(document.body,{attributes:true,attributeFilter:['class']});
 for(const [id,key,label] of [['settingsBtn','gear','设置'],['extensions','ext','扩展'],['addProvider','plus','添加供应商'],['stop','stop','停止'],['settingsBack','back','返回对话'],['newChat','plus','新建对话']])$(id).replaceChildren(glyph(key),mk('span',null,label));
 document.querySelectorAll('.tab-mark').forEach((el,i)=>el.replaceChildren(glyph(['gear','box','shield','folder','sun','info'][i])));
@@ -52,7 +52,7 @@ document.querySelectorAll('.rs-item').forEach((el,i)=>{if(![0,2,4].includes(i))e
 for(const id of ['workspaceBtn','workspaceSidebarBtn','modelChip']){
  const b=$(id);b.firstElementChild.replaceWith(glyph(id==='modelChip'?'box':'folder'));
  if(id!=='modelChip')b.lastElementChild.remove();
- b.append(glyph('down'));b.setAttribute('aria-haspopup','listbox');
+ const arrow=glyph('down');arrow.classList.add('dropdown-chevron');b.append(arrow);b.setAttribute('aria-haspopup','listbox');
 }
 let terminal=false,switching=false,agentDraft='',commandDraft='';
 $('manual').setAttribute('aria-label','本地终端');$('manual').setAttribute('aria-pressed','false');
@@ -61,11 +61,11 @@ function toggleTerminal(){
  const input=$('input');
  if(terminal){commandDraft=input.value;input.value=agentDraft}else{agentDraft=input.value;input.value=commandDraft}
  terminal=!terminal;document.body.classList.toggle('terminal',terminal);
- $('manual').setAttribute('aria-pressed',String(terminal));$('termLabel').hidden=!terminal;
+ $('manual').setAttribute('aria-pressed',String(terminal));$('manual').textContent=terminal?tr('返回对话','Return to chat'):tr('本地终端','Local terminal');$('termLabel').hidden=!terminal;
  $('termLabel').textContent=tr('本地 PowerShell · 不调用模型','Local PowerShell · No model');
  input.placeholder=terminal?'PowerShell >':tr('告诉 RyoLume 你想完成什么…','What would you like RyoLume to do?');
  $('send').setAttribute('aria-label',terminal?'在本地执行 PowerShell 命令':'发送任务');
- $('modelChip').disabled=terminal;renderAttachments();autoGrow();input.focus();
+ $('modelChip').disabled=terminal;renderAttachments();autoGrow();if(typeof renderPersistent==='function')renderPersistent();input.focus();
 }
 const popup=mk('div');popup.id='choice';popup.popover='manual';popup.setAttribute('role','listbox');document.body.append(popup);
 let owner=null;
@@ -95,13 +95,13 @@ function choices(b,items,wide=false){
   btn.onclick=()=>{dismiss();item.run()};
   if(item.favoriteAction){
    const row=mk('div','choice-model-row');row.setAttribute('role','presentation');
-   const star=mk('button','choice-star',item.favorite?'★':'☆');star.type='button';star.tabIndex=-1;
+   const star=mk('button','choice-star');star.type='button';star.tabIndex=-1;star.append(glyph('star'));
    star.setAttribute('aria-label',item.favorite?tr('取消收藏 '+item.label,'Unfavorite '+item.label):tr('收藏 '+item.label,'Favorite '+item.label));star.title=star.getAttribute('aria-label');star.setAttribute('aria-pressed',String(item.favorite));
    star.onclick=async e=>{e.stopPropagation();await item.favoriteAction()};btn._favoriteAction=item.favoriteAction;
    row.append(btn,star);(group||popup).append(row);
   }else (group||popup).append(btn);
  }
- const r=b.getBoundingClientRect(),above=r.top>innerHeight-r.bottom;
+ const r=b.getBoundingClientRect(),above=r.top>innerHeight-r.bottom;popup.dataset.opens=above?'up':'down';
  Object.assign(popup.style,{width:Math.min(innerWidth-24,Math.max(r.width,wide?362:218))+'px',maxHeight:Math.min(410,(above?r.top:innerHeight-r.bottom)-16)+'px'});
  popup.showPopover();
  popup.style.left=Math.max(10,Math.min(innerWidth-popup.offsetWidth-10,r.left))+'px';popup.style.top=(above?r.top-popup.offsetHeight-6:r.bottom+6)+'px';
@@ -167,7 +167,7 @@ function attachSelect(s){
  const b=mk('button','pick');b.id=s.id+'Pick';b.type='button';b.setAttribute('aria-haspopup','listbox');
  s.hidden=true;s.tabIndex=-1;s.after(b);
  if(s.id==='mode'){b.append(glyph('shield'));const warning=mk('span','full-warning');warning.append(glyph('warning'));warning.hidden=true;warning.title='全机访问 · 高权限；在设置撤销 / Full access · revoke in Settings';warning.setAttribute('aria-hidden','true');b.append(warning);}
- b.append(mk('span','pick-label'),glyph('down'));
+ const arrow=glyph('down');arrow.classList.add('dropdown-chevron');b.append(mk('span','pick-label'),arrow);
  b.onclick=()=>choices(b,[...s.options].filter(o=>!o.disabled).map(o=>({
   label:o.text,on:o.selected,help:permissionLabels[o.value]?localize(permissionLabels[o.value][2]):'',
   run:()=>{s.value=o.value;s.dispatchEvent(new Event('change',{bubbles:true}));syncSelects()}

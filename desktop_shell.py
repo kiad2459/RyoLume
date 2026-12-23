@@ -216,6 +216,7 @@ class Bridge:
                 appearance=payload.get("appearance")
                 if isinstance(appearance,dict):
                     if "theme" in appearance:cfg["appearance"]["theme"]=appearance["theme"]
+                    if "accent_color" in appearance:cfg["appearance"]["accent_color"]=appearance["accent_color"]
                     if "font_size" in appearance:cfg["appearance"]["font_size"]=appearance["font_size"]
                     if "density" in appearance:cfg["appearance"]["density"]=appearance["density"]
                     if "sidebar_visible" in appearance:cfg["appearance"]["sidebar_visible"]=appearance["sidebar_visible"]
@@ -1350,8 +1351,15 @@ class Bridge:
         return {"ok":True,"task_id":task_id}
 
 
-def html_content():
+def html_content(appearance=None):
     source=(ROOT/"desktop_ui.html").read_text(encoding="utf-8-sig")
+    appearance=appearance if isinstance(appearance,dict) else {}
+    accent=appearance.get("accent_color","#6B5BA8")
+    if not isinstance(accent,str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}",accent):accent="#6B5BA8"
+    theme=appearance.get("theme","system")
+    if theme not in ("light","dark","system"):theme="system"
+    source=source.replace("__INITIAL_ACCENT__",accent.upper()).replace("__INITIAL_THEME__",theme)
+
     logo=base64.b64encode((BRAND/"plume.svg").read_bytes()).decode("ascii")
     mark=base64.b64encode((BRAND/"mark.svg").read_bytes()).decode("ascii")
     inline_mark=(BRAND/"mark.svg").read_text(encoding="utf-8").replace('fill="#6B5BA8"','fill="currentColor"')
@@ -1398,7 +1406,7 @@ def main(self_check=False):
         else:
             bridge=Bridge()
         bridge.ensure_personal_workspace()
-    window=webview.create_window("RyoLume",html=html_content(),js_api=bridge,width=1120,height=760,min_size=(700,520),background_color="#FAF8F5",hidden=self_check,text_select=True,frameless=True,easy_drag=False)
+    window=webview.create_window("RyoLume",html=html_content(bridge._config.get("appearance",{})),js_api=bridge,width=1120,height=760,min_size=(700,520),background_color="#FAF8F5",hidden=self_check,text_select=True,frameless=True,easy_drag=False)
     bridge._window=window
     # Center the final native bounds, after DPI autoscaling but before the first paint.
     if sys.platform=="win32":

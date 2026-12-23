@@ -80,7 +80,7 @@ function renderUpdate(){
   if(!downloadBusy){
     $('updateStatus').textContent=downloadError|| (updateBusy?tr('正在检查更新…','Checking for updates…'):
       available?tr('发现新版本 ','New version ')+s.version+(s.prerelease?tr('（测试版）',' (beta)'):''):
-      s.status==='current'?tr('所选渠道没有更高版本','No newer release in this channel'):
+      s.status==='current'?(s.source==='mirror'?tr('备用索引未发现更高版本；GitHub 实时查询暂不可用。','No newer release in fallback index; live GitHub check is unavailable.'):tr('所选渠道没有更高版本','No newer release in this channel')):
       s.reason==='rate_limit'?tr('GitHub 暂时限制了更新检查，稍后再试。','GitHub has limited update checks. Try later.'):
       s.status==='error'?tr('暂时无法连接 GitHub，请稍后重试。','GitHub is unavailable. Try again later.'):tr('正在准备检查','Ready to check'));
   }

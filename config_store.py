@@ -62,7 +62,7 @@ def default_config():
         "dismissed_release_notice":"",
         "general":{"language":"zh-CN","startup":"new_chat","max_tool_calls":12,"personality":"natural","custom_style":""},
         "budgets":{"max_model_requests":12,"max_total_tokens":50000,"max_seconds":300},
-        "appearance":{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True},
+        "appearance":{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True,"accent_color":"#6B5BA8"},
         "permissions":{"default_mode":STRICT},
         "providers":providers,
         "selected_provider":"",
@@ -228,6 +228,9 @@ def normalize_config(raw):
     out["budgets"]["max_seconds"]=_int(budgets.get("max_seconds"),300,10,3600)
     appearance=raw.get("appearance") if isinstance(raw.get("appearance"),dict) else {}
     out["appearance"]["theme"]=appearance.get("theme") if appearance.get("theme") in THEMES else "system"
+    accent=appearance.get("accent_color")
+    out["appearance"]["accent_color"]=accent.upper() if isinstance(accent,str) and re.fullmatch(r"#[0-9A-Fa-f]{6}",accent) else "#6B5BA8"
+
     out["appearance"]["font_size"]=_int(appearance.get("font_size"),16,12,18)
     out["appearance"]["density"]=appearance.get("density") if appearance.get("density") in DENSITIES else "comfortable"
     out["appearance"]["sidebar_visible"]=appearance.get("sidebar_visible",True) if isinstance(appearance.get("sidebar_visible",True),bool) else True

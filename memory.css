@@ -212,23 +212,27 @@ body:has(#fileSavedToast:not([hidden])) #updateNudge{top:165px}
 #persistentSummary{font-size:12px;color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .persistent-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}.persistent-fields label{display:flex;flex-direction:column;gap:5px}.persistent-fields input{width:100%;min-width:0;border:1px solid var(--border);border-radius:8px;background:var(--paper);color:var(--ink);padding:8px}
 /* RyoLume ink-wave signature: one continuous vector layer, transform only. */
-.effort-inline{display:flex;align-items:center;gap:5px;flex:0 1 228px;min-width:148px;max-width:228px}
+.effort-inline{display:flex;align-items:center;gap:0;flex:0 1 auto;min-width:0;max-width:275px;--effort-tone:0}
 .effort-inline[hidden],body.terminal .effort-inline{display:none!important}
-#composer .composer-tools #quickEffortPick{max-width:none;min-width:48px;flex:0 0 auto;white-space:nowrap;padding:4px 5px}
-#effortSliderPanel{flex:1;min-width:92px;--effort-progress:0%;--effort-intensity:0;--effort-duration:8s}
-#effortTrack{position:relative;height:30px;border-radius:999px;isolation:isolate;overflow:hidden;background:linear-gradient(105deg,#382854 0%,#69549a 50%,#4d387c 100%);border:1px solid color-mix(in srgb,var(--accent) 60%,var(--border));box-sizing:border-box}
-#effortPulse{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;opacity:calc(.32 + .55 * var(--effort-intensity));transition:opacity .22s ease-out}
+#composer .composer-tools #quickEffortPick{max-width:none;min-width:52px;flex:0 0 auto;white-space:nowrap;padding:5px 9px;border-radius:999px;background:color-mix(in srgb,var(--accent-soft) 85%,var(--card));color:color-mix(in srgb,var(--muted) calc((1 - var(--effort-tone)) * 70%),var(--accent-strong));font-weight:600}
+#effortSliderPanel{flex:0 1 auto;min-width:0;width:0;margin-left:0;opacity:0;overflow:hidden;visibility:hidden;transition:width .23s cubic-bezier(.2,.75,.25,1),margin-left .23s ease,opacity .18s ease;--effort-progress:0%;--effort-intensity:0;--effort-duration:8s}
+.effort-inline[data-expanded=true] #effortSliderPanel{width:176px;margin-left:6px;opacity:1;visibility:visible}
+#quickEffortPick .effort-chevron{width:13px;height:13px;transform:rotate(180deg);transition:transform .23s ease}
+#quickEffortPick[aria-expanded=true] .effort-chevron{transform:rotate(0deg)}
+
+#effortTrack{position:relative;height:30px;border-radius:999px;isolation:isolate;overflow:hidden;background:linear-gradient(105deg,color-mix(in srgb,var(--primary) 54%,#211E26) 0%,var(--primary) 50%,color-mix(in srgb,var(--primary) 70%,#201D26) 100%);--wave-band:color-mix(in srgb,var(--primary) 42%,white);--wave-line:color-mix(in srgb,var(--primary) 13%,white);--wave-light:color-mix(in srgb,var(--primary) 7%,white);border:1px solid color-mix(in srgb,var(--accent) 60%,var(--border));box-sizing:border-box}
+#effortPulse{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;opacity:calc(.22 + .78 * var(--effort-intensity));transition:opacity .22s ease-out}
 #effortPulse svg{display:block;position:absolute;inset:0 auto 0 0;width:200%;height:100%;animation:ryo-ink-flow var(--effort-duration) linear infinite;will-change:transform}
 @keyframes ryo-ink-flow{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
 #effortSlider{position:absolute;inset:0;appearance:none;box-sizing:border-box;width:100%;height:100%;display:block;margin:0;padding:0;border:0;border-radius:999px;background:transparent;cursor:pointer;z-index:1}
-#effortSlider:focus-visible{outline:2px solid #e9dcff;outline-offset:-2px}
+#effortSlider:focus-visible{outline:2px solid var(--wave-line);outline-offset:-2px}
 #effortSlider::-webkit-slider-runnable-track{height:100%;background:transparent;border-radius:999px}
-#effortSlider::-webkit-slider-thumb{appearance:none;width:28px;height:28px;margin-top:0;border:2px solid #fff;background:#f6f1ff;border-radius:50%;box-shadow:0 1px 3px #291d5b66;box-sizing:border-box}
+#effortSlider::-webkit-slider-thumb{appearance:none;width:28px;height:28px;margin-top:0;border:2px solid #fff;background:color-mix(in srgb,var(--primary) 5%,white);border-radius:50%;box-shadow:0 1px 3px #201D2666;box-sizing:border-box}
 #effortSliderPanel.effort-inactive #effortPulse{opacity:.25}
-#effortSliderPanel.effort-inactive #effortPulse svg,.effort-window-hidden #effortPulse svg{animation-play-state:paused}
+#effortSliderPanel.effort-inactive #effortPulse svg,.effort-inline[data-expanded=false] #effortPulse svg,.effort-window-hidden #effortPulse svg{animation-play-state:paused}
 #effortSliderValue.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@container(max-width:690px){#composer .composer-tools{flex-wrap:wrap}#composer .effort-inline{flex:0 1 180px;min-width:132px}#composer .composer-tools .grow{min-width:2px}}
-@media(prefers-reduced-motion:reduce){#effortPulse{transition:none}#effortPulse svg{animation:none!important;will-change:auto}}
+@container(max-width:690px){#composer .composer-tools{flex-wrap:wrap}#composer .effort-inline{flex:0 1 auto;min-width:0}#composer .effort-inline[data-expanded=true] #effortSliderPanel{width:118px}#composer .composer-tools .grow{min-width:2px}}
+@media(prefers-reduced-motion:reduce){#effortPulse,#effortSliderPanel,#quickEffortPick .effort-chevron{transition:none}#effortPulse svg{animation:none!important;will-change:auto}}
 .sidebar-actions{display:flex;align-items:center;gap:4px;min-width:0}
 .update-button{position:relative;display:grid;place-items:center;width:29px;height:29px;padding:3px;color:var(--muted)}
 .update-button:hover,.update-button.has-update{color:var(--accent)}
@@ -281,3 +285,9 @@ body:has(#fileSavedToast:not([hidden])) #updateNudge{top:165px}
 body.terminal #composer .composer-tools #persistentRow{display:none!important}
 
 body.is-running #composer .composer-tools :is(.effort-inline,#persistentRow){display:none!important}
+
+/* Ink flow intensity, legible semantic colors, and compact terminal status. */
+#effortPulse path[stroke-width="1.4"]{stroke-width:calc(1.1px + 1.25px * var(--effort-intensity))}
+#termLabel{color:var(--accent);font-size:12px}
+
+#composer .composer-tools #attach{order:-1;border-radius:50%;display:grid;place-items:center}

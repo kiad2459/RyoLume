@@ -44,8 +44,27 @@ class ReleaseUpdatesTests(unittest.TestCase):
             return io.BytesIO(json.dumps(fixture_channels()).encode())
         with patch("release_updates.open_public",side_effect=opener):
             releases=fetch_releases()
-        self.assertEqual(calls,[API,FEED])
+        self.assertCountEqual(calls,[API,FEED])
         self.assertEqual(choose_release(releases,"0.4.1",True,True)["version"],"999.0.0.01beta")
+
+    def test_cross_source_latest_for_very_old_and_recent_beta(self):
+        old=fixture_channels()
+        live=copy.deepcopy(old)
+        def retag(r,version):
+            oldtag=r["tag_name"];tag="v"+version;r["tag_name"]=tag
+            for asset in r["assets"]:
+                asset["name"]=asset["name"].replace(oldtag,tag)
+                asset["browser_download_url"]=asset["browser_download_url"].replace(oldtag,tag)
+        retag(old[1],"0.4.1.05beta")
+        retag(live[1],"0.4.1.06beta")
+        with patch("release_updates._read_release_list",side_effect=lambda url:live if url==API else old):
+            combined=fetch_releases()
+        for cur in ("0.0.1","0.4.1","0.4.1.05beta"):
+            selected=choose_release(combined,cur,True,True)
+            self.assertEqual(selected["version"],"0.4.1.06beta")
+        # A fresh raw mirror may contain a newer release than a cached API list.
+        with patch("release_updates._read_release_list",side_effect=lambda url:old if url==API else live):
+            self.assertEqual(choose_release(fetch_releases(),"0.4.1",True,True)["version"],"0.4.1.06beta")
 
     def test_both_public_sources_fail_preserves_rate_limit(self):
         def opener(url):

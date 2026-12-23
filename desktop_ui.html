@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="light" data-initial-accent="__INITIAL_ACCENT__" data-initial-theme="__INITIAL_THEME__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -379,6 +379,21 @@ body.maximized #resizeGrip{display:none}
   </div>
 </div>
 <script>
+// Local, validated theme seed is applied before the first startup-animation frame.
+function brandMix(a,b,t){const parse=(h)=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const x=parse(a),y=parse(b);return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*Math.max(0,Math.min(1,t))).toString(16).padStart(2,'0')).join('').toUpperCase()}
+function brandLuminance(h){const c=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722}
+function brandContrast(a,b){const x=brandLuminance(a),y=brandLuminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+function brandFit(seed,bg,toward){for(let i=0;i<=20;i++){const c=brandMix(seed,toward,i/20);if(brandContrast(c,bg)>=4.5)return c}return toward}
+function applyBrandAccent(value,dark){
+ const seed=/^#[0-9a-f]{6}$/i.test(value||'')?value.toUpperCase():'#6B5BA8',root=document.documentElement;
+ const bg=dark?'#302E41':'#FAF8F5',primary=brandFit(seed,'#FFFFFF','#000000'),accent=brandFit(seed,bg,dark?'#FFFFFF':'#000000');
+ const values={'--brand-seed':seed,'--accent':accent,'--accent-strong':brandMix(accent,dark?'#FFFFFF':'#000000',.18),'--accent-soft':brandMix(bg,accent,dark ? .20 : .11),
+ '--primary':primary,'--primary-hover':brandMix(primary,'#000000',.12),'--user-bubble':primary,'--on-primary':'#FFFFFF','--user-ink':'#FFFFFF'};
+ for(const [k,v] of Object.entries(values))root.style.setProperty(k,v);
+ root.dataset.accent=seed;
+ if(typeof syncBrandImages==="function")syncBrandImages();
+}
+(()=>{const r=document.documentElement,t=r.dataset.initialTheme,dark=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);r.dataset.theme=dark?'dark':'light';applyBrandAccent(r.dataset.initialAccent,dark)})();
 window.__PLUME_INK_READY__=new Promise(resolve=>{
  const letters=[...document.querySelectorAll('#startupLetters path')],pen=document.getElementById('startupPen');
  const lengths=letters.map(p=>p.getTotalLength()),total=lengths.reduce((a,b)=>a+b,0);
@@ -416,11 +431,15 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
         <button class="menu-item" type="button" role="menuitem" data-menu-action="theme-toggle">切换浅色 / 深色</button><div class="menu-sep"></div>
         <button class="menu-item" type="button" role="menuitem" data-menu-action="diagnostics">诊断与用量</button>
       </div></div>
+      <div class="menu-root"><button class="menu-trigger" type="button" data-menu="tools" aria-haspopup="true" aria-expanded="false">Tools</button><div class="menu-popup" id="menu-tools" role="menu" hidden>
+        <button id="manual" class="menu-item" type="button" role="menuitem" data-menu-action="terminal-toggle" aria-pressed="false">本地终端</button>
+      </div></div>
       <div class="menu-root"><button class="menu-trigger" type="button" data-menu="help" aria-haspopup="true" aria-expanded="false">Help</button><div class="menu-popup" id="menu-help" role="menu" hidden>
         <button class="menu-item" type="button" role="menuitem" data-menu-action="shortcuts">快捷键说明</button>
         <button class="menu-item" type="button" role="menuitem" data-menu-action="about">诊断与关于</button>
       </div></div>
     </nav>
+    <button id="workspaceBtn" class="chip" type="button" title="选择工作区"><span aria-hidden="true">▱</span><span id="workspaceName">选择工作区</span><span aria-hidden="true">▾</span></button>
     <div class="drag-zone pywebview-drag-region" id="dragZone">
       <span class="titlebar-brand">RyoLume</span><span class="titlebar-slash">/</span><span class="titlebar-caption" id="titlebarCaption"></span>
     </div>
@@ -480,13 +499,13 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
           <textarea id="input" rows="2" placeholder="告诉 RyoLume 你想完成什么…" aria-label="任务输入"></textarea>
           <div id="planComposer" class="form-note" hidden><span>使用 ChatGPT 订阅 · 文本预览</span> <button id="planComposerUsage" type="button" class="text-button">管理用量</button></div>
           <div class="composer-tools">
-            <button id="workspaceBtn" class="chip" type="button" title="选择工作区"><span aria-hidden="true">▱</span><span id="workspaceName">选择工作区</span><span aria-hidden="true">▾</span></button>
+            <button id="attach" type="button" class="chip attachment-button" title="Add attachments" aria-label="Add attachments"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg></button>
             <button id="modelChip" class="model-chip" type="button" title="模型与供应商设置"><span class="model-dot" aria-hidden="true"></span><span id="modelChipText">未配置供应商</span></button>
-            <div id="effortInline" class="effort-inline" hidden>
+            <div id="effortInline" class="effort-inline" data-expanded="false" hidden>
             <select id="quickEffort" aria-label="推理强度"><option value="">推理强度 · 未配置</option></select>
-              <div id="effortSliderPanel" role="group" aria-label="推理强度">
+              <div id="effortSliderPanel" role="group" aria-label="推理强度" aria-hidden="true" inert>
                 <div id="effortTrack" class="effort-track">
-                  <div id="effortPulse" aria-hidden="true"><svg viewBox="0 0 384 28" preserveAspectRatio="none" focusable="false"><defs><g id="ryoInkWave"><path d="M0 15 C24 15 40 6 64 6 C88 6 104 22 128 22 C152 22 168 15 192 15 L192 25 C168 25 152 28 128 28 C104 28 88 12 64 12 C40 12 24 25 0 25Z" fill="#bca7ef" opacity=".42"/><path d="M0 7 C24 7 40 14 64 14 C88 14 104 3 128 3 C152 3 168 7 192 7" fill="none" stroke="#edddff" stroke-width="1.4" stroke-linecap="round" vector-effect="non-scaling-stroke" opacity=".81"/><path d="M0 22 C24 22 40 11 64 11 C88 11 104 17 128 17 C152 17 168 22 192 22" fill="none" stroke="#f6e9ff" stroke-width=".8" vector-effect="non-scaling-stroke" opacity=".48"/></g></defs><use href="#ryoInkWave"/><use href="#ryoInkWave" x="192"/></svg></div>
+                  <div id="effortPulse" aria-hidden="true"><svg viewBox="0 0 384 28" preserveAspectRatio="none" focusable="false"><defs><g id="ryoInkWave"><path d="M0 15 C24 15 40 6 64 6 C88 6 104 22 128 22 C152 22 168 15 192 15 L192 25 C168 25 152 28 128 28 C104 28 88 12 64 12 C40 12 24 25 0 25Z" fill="var(--wave-band)" opacity=".42"/><path d="M0 7 C24 7 40 14 64 14 C88 14 104 3 128 3 C152 3 168 7 192 7" fill="none" stroke="var(--wave-line)" stroke-width="1.4" stroke-linecap="round" vector-effect="non-scaling-stroke" opacity=".81"/><path d="M0 22 C24 22 40 11 64 11 C88 11 104 17 128 17 C152 17 168 22 192 22" fill="none" stroke="var(--wave-light)" stroke-width=".8" vector-effect="non-scaling-stroke" opacity=".48"/></g></defs><use href="#ryoInkWave"/><use href="#ryoInkWave" x="192"/></svg></div>
                   <input id="effortSlider" type="range" min="0" max="0" step="1" value="0" aria-label="推理强度">
                 </div>
                 <span id="effortSliderValue" class="sr-only"></span>
@@ -496,9 +515,8 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
             <select id="mode" aria-label="执行权限档位"><option>严格确认</option><option>受信任工作区</option><option>低打扰</option><option>只读规划</option></select>
             <div class="grow"></div>
 
-            <button id="attach" type="button" class="chip attachment-button" title="Add attachments" aria-label="Add attachments"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg></button>
             <button id="stop" type="button" title="停止正在执行的任务" hidden>■ 停止</button>
-            <div class="terminalRow"><button id="manual" class="chip" type="button" title="把输入当作 PowerShell 命令；仍遵循当前权限与审批">终端</button><strong id="termLabel" hidden>PowerShell</strong></div>
+            <strong id="termLabel" hidden>PowerShell</strong>
             <button id="send" type="button" title="发送任务" aria-label="发送任务">↑</button>
           </div>
         </div>
@@ -701,6 +719,16 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
                 <button class="theme-choice" type="button" data-theme="dark">深色</button>
               </div>
             </div>
+            <div class="settingRow accent-setting">
+              <div><strong>主题色</strong><p>全局同步字标、启动墨迹、标签、按钮和推理动效。</p></div>
+              <div id="accentChoices" role="group" aria-label="主题色">
+                <button class="accent-choice" type="button" data-accent-choice="#6B5BA8" title="鸢尾紫" aria-label="鸢尾紫"><span style="--swatch:#6B5BA8"></span></button>
+                <button class="accent-choice" type="button" data-accent-choice="#2446A8" title="克莱因蓝" aria-label="克莱因蓝"><span style="--swatch:#2446A8"></span></button>
+                <button class="accent-choice" type="button" data-accent-choice="#147D7F" title="雾青" aria-label="雾青"><span style="--swatch:#147D7F"></span></button>
+                <button class="accent-choice" type="button" data-accent-choice="#A85D24" title="琥珀橙" aria-label="琥珀橙"><span style="--swatch:#A85D24"></span></button>
+                <label class="accent-custom"><input id="prefAccent" type="color" value="#6B5BA8" aria-label="自定义主题色"><span id="accentValue">#6B5BA8</span></label>
+              </div>
+            </div>
             <div class="settingRow">
               <div><strong>界面字号</strong><p>范围 12–18 px。影响消息、输入框与设置中的文字。</p></div>
               <div class="font-row"><input id="prefFont" type="range" min="12" max="18" step="1" value="14" aria-label="界面字号"><output id="fontValue" for="prefFont">14 px</output></div>
@@ -718,7 +746,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
             <h3>文字预览</h3>
             <div class="preview-thread" id="appearancePreview">
               <div class="message user"><div class="bubble">把想法变成可以运行的原型。</div></div>
-              <div class="message agent"><img class="avatar" src="data:image/svg+xml;base64,__PLUME_ICON__" alt=""><div class="bubble">已读取项目结构，正在等待下一步任务。日志默认收拢，只有需要时才展开。</div></div>
+              <div class="message agent"><img class="avatar" data-brand-image src="data:image/svg+xml;base64,__PLUME_ICON__" alt=""><div class="bubble">已读取项目结构，正在等待下一步任务。日志默认收拢，只有需要时才展开。</div></div>
             </div>
           </div>
         </section>
@@ -727,7 +755,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
           <h2>诊断与关于</h2>
           <p class="sub">可复现的本地环境信息，不包含 API Key、会话正文或私有文件内容。</p>
           <div class="card">
-            <div class="about-row"><img src="data:image/svg+xml;base64,__PLUME_ICON__" alt=""><div><strong>RyoLume</strong><p id="aboutVersion">0.3.0-alpha.1 · Your Personal Assistant</p></div></div>
+            <div class="about-row"><img data-brand-image src="data:image/svg+xml;base64,__PLUME_ICON__" alt=""><div><strong>RyoLume</strong><p id="aboutVersion">0.3.0-alpha.1 · Your Personal Assistant</p></div></div>
             <p class="form-note">Built on the work of others, built for others to build upon. 沿着前人的道路走来，也为后来者留下一条路。</p>
             <dl id="aboutFacts" class="about-facts"></dl>
           </div>
@@ -804,6 +832,15 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
 window.__PLUME_JS_ERRORS__=[];window.addEventListener('error',function(e){window.__PLUME_JS_ERRORS__.push(String(e.message||e.error||'error'));});window.addEventListener('unhandledrejection',function(e){window.__PLUME_JS_ERRORS__.push(String(e.reason||'rejection'));});
 const $ = function(id){ return document.getElementById(id); };
 const ICON = 'data:image/svg+xml;base64,__PLUME_ICON__';
+let themedIconCache=null,themedIconColor=null;
+function themedBrandIcon(){
+ const c=document.documentElement.style.getPropertyValue('--accent').trim();
+ if(!/^#[0-9a-f]{6}$/i.test(c))return ICON;
+ if(themedIconColor!==c){themedIconCache='data:image/svg+xml;base64,'+btoa(atob(ICON.split(',')[1]).replace(/#6B5BA8/gi,c));themedIconColor=c}
+ return themedIconCache;
+}
+function syncBrandImages(){document.querySelectorAll('img[data-brand-image]').forEach(img=>{const v=themedBrandIcon();if(img.getAttribute('src')!==v)img.src=v})}
+
 const LOG_KINDS = ['tool','retry','event'];
 const expandedActivity=new Set();
 const state = {
@@ -889,12 +926,22 @@ function setSidebarVisible(side){
     setTimeout(()=>body.classList.remove('sidebar-instant'),20);
   },300);
 }
+function syncAccentControls(seed){
+ if(!$('prefAccent'))return;
+ const v=(seed||'#6B5BA8').toUpperCase();
+ if($('prefAccent').value.toUpperCase()!==v)$('prefAccent').value=v;
+ $('accentValue').textContent=v;
+ document.querySelectorAll('.accent-choice').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.accentChoice===v)));
+}
+async function saveBrandAccent(seed){const c=await savePrefs({appearance:{accent_color:seed}},true);if(c){syncAccentControls(c.appearance.accent_color);showToast(tr('主题色已保存','Accent color saved'))}else applyAppearance()}
 function applyAppearance(){
   if(!state.config)return;
   const ap=state.config.appearance||{};
   const forcedDark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;
   const dark=ap.theme==='dark'||(ap.theme==='system'&&forcedDark);
   document.documentElement.dataset.theme=dark?'dark':'light';
+  applyBrandAccent(ap.accent_color,dark);
+  syncAccentControls(ap.accent_color||'#6B5BA8');
   const fs=Number(ap.font_size)||14;
   document.documentElement.style.fontSize=fs+'px';
   if($('prefFont'))$('prefFont').value=String(fs);
@@ -952,7 +999,8 @@ async function savePrefs(patch,silent){
 
 function renderModelChip(){
   const p=currentProvider();
-  $('planComposer').hidden=p?.kind!=='chatgpt_plan';
+  // Account type, limitations and usage are in the provider settings, not the composer.
+  $('planComposer').hidden=true;
   const chip=$('modelChip');
   if(!p||!p.selected_model){ $('modelChipText').textContent=localize('添加模型'); chip.title=localize('打开模型与供应商设置'); chip.setAttribute('aria-label',chip.title); refreshQuickEffort(); return; }
   const modelName=p.model_metadata?.[p.selected_model]?.display_name||p.selected_model;
@@ -1833,6 +1881,7 @@ async function handleMenuAction(action){
   if(action==='toggle-sidebar'){await toggleSidebar();return;}
   if(action==='appearance'){openSettings('appearance');return;}
   if(action==='theme-toggle'){await toggleThemeQuick();return;}
+  if(action==='terminal-toggle'){toggleTerminal();return;}
   if(action==='diagnostics'||action==='about'){openSettings('diagnostics');return;}
 }
 function bindEvents(){
@@ -1861,7 +1910,7 @@ function bindEvents(){
   $('mode').addEventListener('change',function(){state.mode=$('mode').value;updateManualState();renderAttachments();});
   bindAttachments();
   $('send').addEventListener('click',function(){send(terminal);});
-  $('manual').addEventListener('click',toggleTerminal);
+  // Manual terminal is opened from Tools, not from the message composer.
   $('stop').addEventListener('click',stopTask);
   $('input').addEventListener('input',autoGrow);
   $('input').addEventListener('keydown',function(ev){
@@ -1901,6 +1950,9 @@ function bindEvents(){
   $('revokeAllGrants').addEventListener('click',async function(){ try{const r=await window.pywebview.api.revoke_all_grants();if(r.error){showToast(r.error,'error');return;}state.grants=r.grants||[];renderGrants();showToast('已撤销全部会话授权');}catch(err){showToast('撤销失败：'+err,'error');} });
   $('auditDetails').addEventListener('toggle',function(){ if($('auditDetails').open)refreshGrantsAndAudit(); });
   document.querySelectorAll('.theme-choice').forEach(function(btn){btn.addEventListener('click',async function(){await savePrefs({appearance:{theme:btn.dataset.theme}},true);showToast('主题已更新');});});
+  document.querySelectorAll('.accent-choice').forEach(btn=>btn.addEventListener('click',()=>saveBrandAccent(btn.dataset.accentChoice)));
+  $('prefAccent').addEventListener('input',e=>{applyBrandAccent(e.target.value,document.documentElement.dataset.theme==='dark');syncAccentControls(e.target.value)});
+  $('prefAccent').addEventListener('change',e=>saveBrandAccent(e.target.value));
   $('prefFont').addEventListener('input',function(){const fs=asInt($('prefFont').value,14);document.documentElement.style.fontSize=fs+'px';$('fontValue').textContent=fs+' px';});
   $('prefFont').addEventListener('change',async function(){const fs=asInt($('prefFont').value,14);const cfg=await savePrefs({appearance:{font_size:fs}},true);if(cfg)showToast('字号已保存');else syncPreferenceControls();});
   $('refreshDiagnostics').addEventListener('click',function(){refreshDiagnostics(false);});

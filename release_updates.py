@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib, json, os, re, tempfile, threading, time
 from pathlib import Path
 from copy import deepcopy
+from concurrent.futures import ThreadPoolExecutor
 from release_version import version_key, preview_version
 from urllib.parse import quote, urlparse
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -51,7 +52,7 @@ def open_public(url, timeout=None):
     if timeout is None:timeout=15 if url in (API,FEED) else 60
     if url not in (API,FEED) and not valid_asset_url(url):
         raise UpdateError("Untrusted download address.")
-    return build_opener(RestrictedRedirect()).open(Request(url,headers={"User-Agent":"RyoLume-Updates","Accept":"application/vnd.github+json" if url==API else "application/json" if url==FEED else "application/octet-stream"}),timeout=timeout)
+    return build_opener(RestrictedRedirect()).open(Request(url,headers={"User-Agent":"RyoLume-Updates","Accept":"application/vnd.github+json" if url==API else "application/json" if url==FEED else "application/octet-stream",**({"Cache-Control":"no-cache","Pragma":"no-cache"} if url in (API,FEED) else {})}),timeout=timeout)
 
 def _read_release_list(url):
     with open_public(url) as f:
@@ -62,16 +63,29 @@ def _read_release_list(url):
     return result
 
 
+class ReleaseIndex(list):
+    def __init__(self,records,source):super().__init__(records);self.source=source
+
+
 def fetch_releases():
-    # Public raw index is a fallback when the unauthenticated API is rate-limited.
-    # Release assets still require the exact official URL and SHA-256.
-    try:
-        return _read_release_list(API)
-    except (OSError, ValueError, TypeError, UpdateError) as primary:
-        try:
-            return _read_release_list(FEED)
-        except (OSError, ValueError, TypeError, UpdateError):
-            raise primary
+    # Two independent public sources, in parallel: a stale mirror cannot mask a
+    # newer GitHub record. Duplicate tags use API records (including draft state).
+    failures=(OSError,ValueError,TypeError,UpdateError)
+    with ThreadPoolExecutor(max_workers=2,thread_name_prefix="update-index") as pool:
+        api_future=pool.submit(_read_release_list,API)
+        feed_future=pool.submit(_read_release_list,FEED)
+        try: primary=api_future.result()
+        except failures as primary_error:
+            try:return ReleaseIndex(feed_future.result(),"mirror")
+            except failures:raise primary_error
+        try:mirror=feed_future.result()
+        except failures:return ReleaseIndex(primary,"api")
+    records={}
+    for r in [*mirror,*primary]:
+        if isinstance(r,dict) and isinstance(r.get("tag_name"),str) and version_key(r["tag_name"]):
+            records[r["tag_name"]]=r
+    return ReleaseIndex(records.values(),"both")
+
 
 # Migration releases use a legacy-compatible tag only for 0.4.1 clients.
 # Current clients select the real version tag and must never loop on the alias.
@@ -134,7 +148,7 @@ class UpdateService:
     def _selection(self,releases,channel):
         choices={"stable":choose_release(releases,self.current,include_preview=False),
                  "beta":choose_release(releases,self.current,include_preview=True,only_preview=True)}
-        selected=deepcopy(choices[channel]);selected["channel"]=channel
+        selected=deepcopy(choices[channel]);selected["channel"]=channel;selected["source"]=getattr(releases,"source","fixture")
         selected["channels"]={k:{"status":v["status"],"version":v.get("version"),"prerelease":v.get("prerelease",False)} for k,v in choices.items()}
         return selected
     def check(self,force=False,channel="stable"):
