@@ -1,5 +1,10 @@
 [
   {
+    "path": ".github/workflows/windows-build.yml",
+    "sha256": "714103776456814bdf13d8a9cc6e1befbf2aa11c4670f5593e8cc2a006e4a3a8",
+    "bytes": 4605
+  },
+  {
     "path": ".gitignore",
     "sha256": "5a410187f91efdf1d4ad55b0993e8ebf3c83a7418897e0930235ce0be2874da6",
     "bytes": 311
@@ -263,6 +268,11 @@
     "path": "docs/RELEASE-NOTES-DRAFT.md",
     "sha256": "4e9e37129b4f54951a18ac2d1f60702ab54c00cbe81b21e66ed8a060c5104c84",
     "bytes": 1210
+  },
+  {
+    "path": "docs/SIGNING.md",
+    "sha256": "8fdea8828a966086212f445971054b8adbf1ee1c41b5bcb1b16b2602a74de679",
+    "bytes": 1374
   },
   {
     "path": "docs/V04-ACCEPTANCE.md",
