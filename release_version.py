@@ -11,7 +11,7 @@ _SHORT = re.compile(_BASE + r"\.([0-9]{2})(alpha|beta|beat|rc|release)?")
 
 # Keep MSI ProductVersion strictly increasing within one UpgradeCode family.
 # A provisional name alone must never produce an installable build.
-_WINDOWS = {"0.4.0-preview.1": "0.4.1", "0.4.1": "0.4.2", "0.4.1.00release": "0.4.3", "0.4.1.01beta": "0.4.3", "0.4.1.02beta": "0.4.4", "0.4.1.03beta": "0.4.5", "0.4.1.04beta": "0.4.6", "0.4.1.05beta": "0.4.7", "0.4.1.06beta": "0.4.8"}
+_WINDOWS = {"0.4.0-preview.1": "0.4.1", "0.4.1": "0.4.2", "0.4.1.00release": "0.4.3", "0.4.1.01beta": "0.4.3", "0.4.1.02beta": "0.4.4", "0.4.1.03beta": "0.4.5", "0.4.1.04beta": "0.4.6", "0.4.1.05beta": "0.4.7", "0.4.1.06beta": "0.4.8", "0.4.1.07beta": "0.4.9", "0.4.2.00beta": "0.4.10"}
 
 
 def version_key(tag):

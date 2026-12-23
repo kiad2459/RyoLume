@@ -218,7 +218,15 @@ class PlanProtocol:
             slug=model.get("slug");label=model.get("display_name")
             if not isinstance(slug,str) or not slug or len(slug)>240 or slug in seen or any(ord(c)<32 for c in slug):continue
             seen.add(slug)
-            rows.append({"id":slug,"label":label[:120] if isinstance(label,str) and label else slug})
+            item={"id":slug,"label":label[:120] if isinstance(label,str) and label else slug}
+            # Optional account metadata is a restriction, never a source of invented tiers.
+            tiers=model.get("service_tiers")
+            if isinstance(tiers,list):
+                item["plan_priority"]=any(t=="priority" or isinstance(t,dict) and t.get("id")=="priority" for t in tiers)
+            levels=model.get("supported_reasoning_levels")
+            if isinstance(levels,list):
+                item["plan_efforts"]=[x.get("effort") if isinstance(x,dict) else x for x in levels[:12]]
+            rows.append(item)
             if len(rows)>=500:break
         if not rows:raise PlanError("No eligible models returned by account catalog")
         return rows

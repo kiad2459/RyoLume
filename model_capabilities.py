@@ -58,9 +58,10 @@ def capabilities_for(kind,model,metadata=None,base_url=""):
         # Direct subscription route in this experimental build is text-only.
         # Unsupported/missing parameters must never be sent to Responses.
         levels=plan_reasoning_efforts(model)
+        if isinstance(meta.get("plan_efforts"),list):levels=[v for v in levels if v in meta["plan_efforts"]]
         return {"vision":{"supported":False,"source":""},
             "stream":{"supported":True,"include_usage":False},"model":model,"kind":kind,
-            "reasoning":{"supported":bool(levels),"adjustable":bool(levels),"values":levels,"default":"medium" if levels else "",
+            "reasoning":{"supported":bool(levels),"adjustable":bool(levels),"values":levels,"default":"medium" if "medium" in levels else (levels[0] if levels else ""),
                 "reason":"官方 Responses 模型档位；订阅预览仍待实际账户验证。" if levels else "当前模型没有已核实的推理档位，保留服务默认。","hinted":bool(levels)},
             "max_output":{"supported":False,"reason":"ChatGPT 订阅 Responses 不接受 max_output_tokens。"},
             "timeout":{"supported":True,"reason":"Client timeout"},

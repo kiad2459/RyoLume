@@ -370,7 +370,7 @@ body.maximized #resizeGrip{display:none}
 <div id="startupVeil" role="status" aria-label="RyoLume__RYOLUME_BETA_ARIA__ loading">
   <div class="startup-card">
     <svg id="startupInk" viewBox="0 0 410 158" role="img" aria-label="RyoLume" xmlns="http://www.w3.org/2000/svg">
-      <g id="startupLetters" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+      <g id="startupLetters" fill="none" stroke="currentColor" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M22 113 L39 43 Q45 31 62 34 Q87 37 82 57 Q76 75 41 76 L76 113"/><path d="M93 78 Q82 104 95 110 Q108 116 125 81 L111 125 Q105 141 91 136"/><path d="M135 98 Q139 77 153 79 Q170 82 163 102 Q154 117 141 110 Q132 105 135 98"/><path d="M183 36 Q174 83 168 111 Q194 98 211 110"/><path d="M222 80 Q209 110 225 113 Q243 114 253 81 L246 105 Q245 116 260 108"/><path d="M270 81 L262 111 Q276 79 290 82 Q301 83 294 107 Q309 80 323 84 Q333 87 326 107 Q327 115 340 107"/><path d="M350 97 Q373 94 374 84 Q375 74 363 79 Q348 83 346 99 Q344 117 366 112 Q379 109 388 102"/>
       </g>
       <g id="startupPen" transform="translate(22 113)"><g transform="scale(.48) translate(-10 -90)">__PLUME_INLINE_MARK__</g></g>
@@ -500,7 +500,9 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
           <div id="planComposer" class="form-note" hidden><span>使用 ChatGPT 订阅 · 文本预览</span> <button id="planComposerUsage" type="button" class="text-button">管理用量</button></div>
           <div class="composer-tools">
             <button id="attach" type="button" class="chip attachment-button" title="Add attachments" aria-label="Add attachments"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg></button>
+            <div id="attachmentCategories" role="menu" class="attachment-categories" hidden></div>
             <button id="modelChip" class="model-chip" type="button" title="模型与供应商设置"><span class="model-dot" aria-hidden="true"></span><span id="modelChipText">未配置供应商</span></button>
+            <button type="button" id="codexPick" class="chip" aria-haspopup="dialog" aria-pressed="false" hidden>Codex</button>
             <div id="effortInline" class="effort-inline" data-expanded="false" hidden>
             <select id="quickEffort" aria-label="推理强度"><option value="">推理强度 · 未配置</option></select>
               <div id="effortSliderPanel" role="group" aria-label="推理强度" aria-hidden="true" inert>
@@ -517,6 +519,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
 
             <button id="stop" type="button" title="停止正在执行的任务" hidden>■ 停止</button>
             <strong id="termLabel" hidden>PowerShell</strong>
+            <button id="voiceInput" type="button" aria-label="语音输入" title="语音输入" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/></svg></button><span id="voiceStatus" hidden role="status"></span>
             <button id="send" type="button" title="发送任务" aria-label="发送任务">↑</button>
           </div>
         </div>
@@ -742,6 +745,25 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
               <label class="inline-check"><input id="prefSidebar" type="checkbox">显示侧栏</label>
             </div>
           </div>
+          <div class="card" id="personalAppearance">
+            <h3>个性外观 · Personal appearance</h3>
+            <div class="settingRow"><label for="backgroundMode">背景布局</label><select id="backgroundMode"><option value="default">默认</option><option value="global">全局连续图片</option><option value="split">侧栏与对话区分开</option></select></div>
+            <div id="backgroundSlots" class="appearance-slots"></div>
+            <input id="backgroundFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+            <div class="settingRow"><label for="backgroundFit">图片方式</label><select id="backgroundFit"><option value="cover">填充</option><option value="contain">适应</option><option value="center">居中</option></select></div>
+            <div class="settingRow"><label for="backgroundX">水平位置</label><input id="backgroundX" type="range" min="0" max="100" value="50"></div>
+            <div class="settingRow"><label for="backgroundY">垂直位置</label><input id="backgroundY" type="range" min="0" max="100" value="50"></div>
+            <div class="settingRow"><label for="backgroundShade">背景遮罩</label><input id="backgroundShade" type="range" min="0" max="100" value="25"></div>
+            <div class="settingRow"><label for="materialSlider">玻璃质感 <output id="materialValue">100%</output></label><div class="material-range"><input id="materialSlider" type="range" min="0" max="100" step="1" value="100"><small>液态玻璃　　磨砂　　实色</small></div></div>
+            <div class="settingRow"><label for="glassBlur">玻璃模糊度</label><input id="glassBlur" type="range" min="0" max="100" step="1" value="50"></div>
+            <div class="settingRow"><label for="glassRefraction">玻璃折射强度</label><input id="glassRefraction" type="range" min="0" max="100" step="1" value="70"></div>
+            <div class="settingRow"><label for="backgroundRendering">后台继续渲染动效</label><input id="backgroundRendering" type="checkbox"></div>
+            <div class="settingRow"><label for="nickname">希望我如何称呼你？</label><input id="nickname" maxlength="40" placeholder="例如：纸谢"></div>
+            <div id="backgroundPalette" class="appearance-palette" aria-label="推荐颜色"></div>
+            <div class="glass-preview" id="glassPreview" aria-label="材质实时预览"><div class="glass-preview-panel"><strong>RyoLume</strong><span>今天，想把什么变成现实？</span></div></div>
+            <div class="buttonRow"><button id="appearanceApply" class="primary" type="button">应用</button><button id="appearanceCancel" class="secondary" type="button">取消</button><button id="appearanceReset" class="secondary" type="button">恢复外观默认</button></div>
+            <p class="form-note" id="materialSupport"></p>
+          </div>
           <div class="card">
             <h3>文字预览</h3>
             <div class="preview-thread" id="appearancePreview">
@@ -801,6 +823,23 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
   <div class="modalFoot"><button id="usageDialogClose" class="secondary" type="button">关闭</button></div>
 </dialog>
 <div id="textContextMenu" popover="auto" role="menu" aria-label="文本操作"></div>
+<dialog id="codexDialog" aria-labelledby="codexTitle" aria-describedby="codexDescription">
+  <div class="dialogPadding">
+    <div class="eyebrow">ChatGPT &nbsp; / &nbsp; Codex</div>
+    <h2 id="codexTitle"></h2>
+    <p id="codexDescription"></p>
+    <div class="codex-scope"><strong id="codexName"></strong><span id="codexScope"></span></div>
+    <p role="status" id="codexStatus"></p>
+    <section id="codexControls" hidden>
+      <label class="field"><span id="codexEffortLabel"></span><select id="codexEffort"></select></label>
+      <label class="codex-fast"><input type="checkbox" id="codexFast"><span id="codexFastLabel"></span></label>
+      <p id="codexFastNote"></p>
+      <details><summary id="codexLimitsLabel"></summary><p id="codexLimits"></p></details>
+    </section>
+    <p id="codexQuota"></p>
+  </div>
+  <div class="modalFoot"><button id="codexUsage" class="text-button" type="button"></button><button id="codexCancel" class="secondary" type="button"></button><button id="codexEnable" class="primary" type="button" disabled></button></div>
+</dialog>
 <dialog id="persistentDialog" aria-labelledby="persistentTitle">
   <div class="dialogPadding"><div class="eyebrow">Persistent</div><h2 id="persistentTitle">持续任务预算</h2><p id="persistentHint">仅长任务使用独立预算。普通对话仍走一次请求；权限、取消和重复执行保护不变。</p>
     <div class="persistent-fields">
@@ -871,6 +910,7 @@ function showToast(message,kind,timeout){
 
 const i18nOriginals=new WeakMap();const i18nAttrOriginals=new WeakMap();let i18nBusy=false,i18nTimer=null;
 function resolveLocale(){const lang=(state.config&&state.config.general&&state.config.general.language)||'zh-CN';if(lang==='en')return'en';if(lang==='zh-CN')return'zh-CN';const sys=String(navigator.language||'zh-CN').toLowerCase();return sys.indexOf('zh')===0?'zh-CN':'en';}
+Object.assign(I18N_EN,{"后台继续渲染动效":"Continue animations in background","玻璃模糊度":"Glass blur","玻璃折射强度":"Glass refraction","文档": "Documents", "表格": "Spreadsheets", "图片": "Images", "代码与文本": "Code & text", "视频关键帧": "Video keyframes", "全部支持文件": "All supported files", "个性外观 · Personal appearance": "Personal appearance", "背景布局": "Background layout", "默认": "Default", "全局连续图片": "Continuous wallpaper", "侧栏与对话区分开": "Separate sidebar and conversation", "启动页 · 默认": "Startup · Default", "启动页 · 已选图片": "Startup · Custom image", "侧栏 · 默认": "Sidebar · Default", "侧栏 · 已选图片": "Sidebar · Custom image", "全局 · 默认": "Global · Default", "全局 · 已选图片": "Global · Custom image", "对话区 · 默认": "Conversation · Default", "对话区 · 已选图片": "Conversation · Custom image", "选择图片": "Choose image", "图片方式": "Image fit", "填充": "Cover", "适应": "Contain", "居中": "Center", "水平位置": "Horizontal position", "垂直位置": "Vertical position", "背景遮罩": "Wallpaper shading", "玻璃质感": "Glass material", "液态玻璃　　磨砂　　实色": "Liquid glass · Frosted · Solid", "希望我如何称呼你？": "How should I address you?", "应用": "Apply", "恢复外观默认": "Reset appearance", "本地图片与取色，无 API 请求；玻璃预览使用局部矢量折射，低性能环境可保留基本透明效果。": "Local pictures and color extraction; no API calls. Preview uses local vector refraction with a lightweight fallback.", "语音输入": "Voice input", "例如：纸谢": "e.g. Ryo", "材质实时预览": "Live material preview", "推荐颜色": "Suggested accents", "停止语音输入": "Stop voice input", "正在聆听… 点击停止": "Listening… click to stop"});
 function localize(text){const key=String(text);if(resolveLocale()==='en'&&Object.prototype.hasOwnProperty.call(I18N_EN,key))return I18N_EN[key];if(resolveLocale()==='en'){const comp=translateComposite(key);if(comp!==key)return comp;}return key;}
 function translateComposite(text){
   if(resolveLocale()!=='en')return text;let m=null;
@@ -917,7 +957,7 @@ function setSidebarVisible(side){
   if(side!==wasHidden)return;
   clearTimeout(sidebarSettleTimer);
   body.classList.remove('sidebar-instant');
-  if(side){body.classList.remove('sidebar-settled');void sidebar.offsetWidth;body.classList.remove('sidebar-hidden');}
+  if(side){body.classList.remove('sidebar-settled');void sidebar.offsetWidth;body.classList.remove('sidebar-hidden');animateSidebarWordmark();}
   else body.classList.add('sidebar-hidden');
   sidebarSettleTimer=setTimeout(()=>{
     body.classList.add('sidebar-instant');
@@ -942,6 +982,7 @@ function applyAppearance(){
   document.documentElement.dataset.theme=dark?'dark':'light';
   applyBrandAccent(ap.accent_color,dark);
   syncAccentControls(ap.accent_color||'#6B5BA8');
+  syncPersonalAppearance(ap);
   const fs=Number(ap.font_size)||14;
   document.documentElement.style.fontSize=fs+'px';
   if($('prefFont'))$('prefFont').value=String(fs);
@@ -1001,6 +1042,7 @@ function renderModelChip(){
   const p=currentProvider();
   // Account type, limitations and usage are in the provider settings, not the composer.
   $('planComposer').hidden=true;
+  renderCodex();
   const chip=$('modelChip');
   if(!p||!p.selected_model){ $('modelChipText').textContent=localize('添加模型'); chip.title=localize('打开模型与供应商设置'); chip.setAttribute('aria-label',chip.title); refreshQuickEffort(); return; }
   const modelName=p.model_metadata?.[p.selected_model]?.display_name||p.selected_model;
@@ -1093,7 +1135,8 @@ function renderUsageDetails(){
 async function openUsageDetails(){renderUsageDetails();const d=$('usageDialog');if(!d.open)d.showModal();$('usageDialogClose').focus();}
 function showWelcome(){
   const box=mk('div','welcome');
-  box.append(mk('h1',null,tr('今天，想把什么变成现实？','What will you bring to life today?')));
+  const nick=state.config?.appearance?.nickname||'';
+  box.append(mk('h1',null,(nick?nick+'，':'')+tr('今天，想把什么变成现实？','What will you bring to life today?')));
   return box;
 }
 function logLabel(kind){ return kind==='retry'?tr('限流','Rate limit'):kind==='event'?tr('状态','Status'):tr('工具','Tool'); }
@@ -1209,7 +1252,7 @@ function updateRunningControls(){
   $('modelChip').disabled=r||terminal; $('quickEffort').disabled=r||terminal||!quickCaps.length; $('renameBtn').disabled=r||!state.conversation||!state.conversation.messages.length;
   $('deleteBtn').disabled=r||!state.conversation||!state.conversation.messages.length;
   $('resetSettings').disabled=r; $('revokeAllGrants').disabled=!state.grants.length;
-  updateManualState();if(typeof renderPersistent==="function")renderPersistent();
+  updateManualState();renderCodex();if(typeof renderPersistent==="function")renderPersistent();
   if(typeof renderAttachments==="function")renderAttachments();
   $('activity').hidden=true;
   $('extensions').disabled=r;openLibrary.disabled=r;
@@ -1336,7 +1379,7 @@ async function deleteCurrent(){
 }
 
 async function send(manual){
-  if(!state.ready||state.running||switching||state.pendingApproval||attachmentBusy)return;
+  if(!state.ready||state.running||switching||state.pendingApproval||attachmentBusy||mediaBusy||voiceActive)return;
   if(!$('attachmentRange').hidden){$('attachmentRange').querySelector('input')?.focus();return;}
   const input=$('input'); const files=activeAttachments(); const task=input.value.trim()||(!manual&&files.length?tr('请分析附件。','Please analyze the attachments.'): ''); if(!task)return;
   if(manual&&files.length){showToast(tr('请先移除附件或切回对话模式','Remove attachments or switch back to chat'),'error');return;}
@@ -1365,10 +1408,12 @@ async function send(manual){
     opts.attachment_send=to;
   }
   if(!manual){ Object.assign(opts,taskOptions());const p=currentProvider(); opts.provider_id=p.id; opts.model=p.selected_model; if($('quickEffort').value)opts.effort=$('quickEffort').value; }
+  if(!manual&&!bindCodex(opts))return;
   state.lastOutcome=null;state.lastMetrics=null;setRunning(true); state.task={state:'preparing',label:'正在准备任务…'}; setTaskState('preparing','正在准备任务…');
   try{
     const r=await window.pywebview.api.start_task(task,opts,convId,!!manual);
     if(r.error){setRunning(false);setReadyStatus('就绪');showToast(r.error,'error',6000);return;}
+    if(opts.codex)resetCodex(false);
     clearAttachments(convId); $('input').value=''; if(manual)commandDraft='';else agentDraft='';autoGrow();
   }catch(err){setRunning(false);setReadyStatus('就绪');showToast('无法开始任务：'+err,'error',5000);}
 }
@@ -1512,6 +1557,7 @@ function openSettings(section){
 }
 function closeSettings(){
   if(!state.settingsOpen)return;
+  discardAppearanceDraft();
   state.settingsOpen=false; $('settingsView').hidden=true;
   if(lastSettingsFocus&&typeof lastSettingsFocus.focus==='function')lastSettingsFocus.focus();
 }
@@ -1908,7 +1954,7 @@ function bindEvents(){
   $('workspaceChoose').addEventListener('click',function(){chooseWorkspace(true);});
   $('workspaceNewChat').addEventListener('click',function(){ if(!state.workspace){showToast('请先选择工作区','error');return;} state.conversation=newDraft(state.workspace); closeSettings(); renderAll(); $('input').focus(); });
   $('mode').addEventListener('change',function(){state.mode=$('mode').value;updateManualState();renderAttachments();});
-  bindAttachments();
+  bindAttachments();bindPersonalAppearance();bindVoice();animateSidebarWordmark();
   $('send').addEventListener('click',function(){send(terminal);});
   // Manual terminal is opened from Tools, not from the message composer.
   $('stop').addEventListener('click',stopTask);

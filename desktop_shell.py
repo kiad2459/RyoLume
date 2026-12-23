@@ -55,6 +55,10 @@ def _norm_path(value):
     try:return os.path.normcase(os.path.abspath(str(value)))
     except (OSError,ValueError):return str(value)
 
+def _plan_destination(pid):
+    import hashlib
+    return "https://api.openai.com/v1 · ChatGPT "+hashlib.sha256(pid.encode()).hexdigest()[:16]
+
 def _provider_by_id(config,pid):
     return next((p for p in config.get("providers",[]) if p.get("id")==pid),None)
 
@@ -95,6 +99,9 @@ class Bridge:
         import httpx
         self._plan=PlanAccounts(Vault(self.data_dir/"chatgpt-plan.enc"),lambda:httpx.Client(timeout=15,follow_redirects=False))
         self._probe=None
+        self._codex_access=None
+        self._runtime_alive=None
+        self._codex_probe_stop=threading.Event()
 
     @staticmethod
     def _scope(workspace,pid,url,model,mode):
@@ -197,6 +204,10 @@ class Bridge:
 
     def _save_config(self,cfg):
         clean=self._config_store.save(cfg)
+        if (clean["selected_provider"]!=self._config["selected_provider"] or
+                clean["providers"]!=self._config["providers"] or
+                clean["workspaces"]!=self._config["workspaces"]):
+            self._codex_access=None
         self._config=clean
         return clean
 
@@ -220,6 +231,8 @@ class Bridge:
                     if "font_size" in appearance:cfg["appearance"]["font_size"]=appearance["font_size"]
                     if "density" in appearance:cfg["appearance"]["density"]=appearance["density"]
                     if "sidebar_visible" in appearance:cfg["appearance"]["sidebar_visible"]=appearance["sidebar_visible"]
+                    for k in ("background_mode","backgrounds","material","background_shade","glass_blur","glass_refraction","background_rendering","background_fit","background_x","background_y","nickname"):
+                        if k in appearance:cfg["appearance"][k]=appearance[k]
                 permissions=payload.get("permissions")
                 if isinstance(permissions,dict) and "default_mode" in permissions:
                     cfg["permissions"]["default_mode"]=permissions["default_mode"]
@@ -230,6 +243,45 @@ class Bridge:
                 if "favorite_models" in payload:cfg["favorite_models"]=payload["favorite_models"]
                 saved=self._save_config(cfg)
             return {"ok":True,"config":deepcopy(saved)}
+        except Exception as exc:return {"error":str(exc)}
+
+    def voice_begin(self,language):
+        if self._running:return {"error":"Task in progress"}
+        try:
+            from voice_tools import VoiceSession
+            if not hasattr(self,"_voice_session"):
+                import atexit
+                self._voice_session=VoiceSession()
+                atexit.register(self._voice_session.cancel)
+            return self._voice_session.start(language)
+        except Exception as exc:return {"error":str(exc)}
+
+    def voice_status(self):
+        if not hasattr(self,"_voice_session"):return {"state":"idle"}
+        return self._voice_session.poll()
+
+    def voice_cancel(self):
+        if hasattr(self,"_voice_session"):self._voice_session.cancel()
+        return {"state":"idle"}
+
+    def import_appearance_image(self,encoded):
+        if self._running:return {"error":"Task in progress"}
+        try:
+            from appearance_assets import import_image
+            return import_image(self.data_dir,encoded)
+        except Exception as exc:return {"error":str(exc)}
+
+    def appearance_images(self):
+        from appearance_assets import read_image,normalize_preferences
+        prefs=normalize_preferences(self._config.get("appearance",{}))
+        return {k:read_image(self.data_dir,v) for k,v in prefs["backgrounds"].items()}
+
+    def cleanup_appearance_images(self):
+        if self._running:return {"error":"Task in progress"}
+        try:
+            from appearance_assets import cleanup,normalize_preferences
+            cleanup(self.data_dir,normalize_preferences(self._config["appearance"])["backgrounds"].values())
+            return {"ok":True}
         except Exception as exc:return {"error":str(exc)}
 
     def reset_settings(self):
@@ -288,12 +340,60 @@ class Bridge:
             selected=old.get("selected_model") if old else None
             p=normalize_provider(dict(id=provider_id,name="ChatGPT",kind="chatgpt_plan",
                 base_url="https://api.openai.com/v1",credential_mode="none",models=models,
-                model_metadata={m:{"display_name":labels[m]} for m in models},
+                model_metadata={r["id"]:{"display_name":labels[r["id"]],**{k:r[k] for k in ("plan_priority","plan_efforts") if k in r}} for r in rows},
                 selected_model=selected if selected in models else models[0]))
             cfg["providers"]=[r for r in cfg["providers"] if r["id"]!=provider_id]+[p]
             if not cfg["selected_provider"]:cfg["selected_provider"]=provider_id
             self._save_config(cfg)
         return {"ok":True,"provider":p,"config":deepcopy(self._config),"credential_status":self._credential_statuses()}
+
+    def _codex_scope(self,session_id,workspace,pid,model,mode):
+        p=_provider_by_id(self._config,pid)
+        ws=_norm_path(str(Path(workspace).resolve(strict=True)))
+        if (not isinstance(session_id,str) or not _ID_RE.fullmatch(session_id) or
+                not p or p["kind"]!="chatgpt_plan" or self._config["selected_provider"]!=pid or
+                model!=p["selected_model"] or model not in p["models"] or
+                ws not in {_norm_path(str(w)) for w in self._config["workspaces"]}):
+            raise ValueError("请选择当前订阅模型和工作区 / Select the current subscription model and workspace.")
+        try:
+            if _norm_path(self._history.load(session_id)["workspace"])!=ws:
+                raise ValueError("Conversation scope mismatch")
+        except FileNotFoundError:
+            pass
+        return (session_id,ws,pid,model,PermissionPolicy(mode).mode,self._grant_epoch)
+
+    def codex_probe(self,session_id,workspace,pid,model,mode):
+        """User-initiated, credential-free local compatibility check."""
+        from codex_runtime import probe,RuntimeUnavailable
+        with self._lock:
+            if self._running or self._connecting:return {"error":"Task in progress"}
+            self._codex_access=None
+            self._codex_probe_stop.clear()
+            self._connecting=True
+        try:
+            with self._lock:
+                scope=self._codex_scope(session_id,workspace,pid,model,mode)
+                p=_provider_by_id(self._config,pid)
+                meta=deepcopy(p["model_metadata"].get(model,{}))
+            access=probe(scope,model,meta,self._codex_probe_stop.is_set)
+            with self._lock:
+                if (self._codex_probe_stop.is_set() or
+                        self._codex_scope(session_id,workspace,pid,model,mode)!=scope):
+                    return {"error":"已取消或范围已变更 / Cancelled or scope changed."}
+                self._codex_access=access
+                return {"ok":True,"ticket":access.ticket,"capabilities":deepcopy(access.capabilities)}
+        except RuntimeUnavailable as exc:return {"error":str(exc)}
+        except AgentCancelled:return {"cancelled":True}
+        except Exception:return {"error":"无法核验 Codex 运行时或范围 / Codex verification failed."}
+        finally:
+            with self._lock:self._connecting=False
+
+    def codex_disconnect(self):
+        with self._lock:
+            self._codex_probe_stop.set()
+            self._codex_access=None
+            if self._running and getattr(self,"_running_codex",False):self.stop()
+        return {"ok":True}
 
     def plan_login(self,pid=None):
         with self._lock:
@@ -341,7 +441,8 @@ class Bridge:
                 cfg=deepcopy(self._config);provider_id="plan-"+pid
                 cfg["providers"]=[r for r in cfg["providers"] if r["id"]!=provider_id]
                 if cfg["selected_provider"]==provider_id:cfg["selected_provider"]=""
-                self._consent.revoke_endpoint("https://api.openai.com/v1")
+                self._consent.revoke_endpoint(_plan_destination(provider_id))
+                self._codex_access=None
                 self._save_config(cfg)
             return {"ok":True,"warning":warning,"config":deepcopy(self._config),"credential_status":self._credential_statuses()}
         finally:
@@ -673,6 +774,8 @@ class Bridge:
 
     def list_grants(self):return {"grants":self._consent.list_grants()}
     def _invalidate_permissions(self):
+        self._codex_access=None
+        self._codex_probe_stop.set()
         self._grant_epoch+=1
         # A denial may already be crossing the WebView bridge. Acknowledge that
         # one denial only, and never accept a stale affirmative decision.
@@ -801,10 +904,12 @@ class Bridge:
         else:self._window.maximize();self._maximized=True
         return {"maximized":self._maximized}
     def close_window(self):
+        self.voice_cancel()
         tray=getattr(self,"_tray",None)
         if tray:return tray.hide()
         return {"ok":False,"error":"后台托盘尚未就绪。"}
     def exit_window(self):
+        self.voice_cancel()
         tray=getattr(self,"_tray",None)
         if tray:return tray.exit()
         if self._running or self._connecting:return {"ok":False,"error":"任务仍在运行，请先停止或等待。"}
@@ -845,11 +950,14 @@ class Bridge:
             self._approval=(nonce,ev,status,title,detail,reusable)
         self._emit("state","waiting_approval",label=title,conversation=self._running_conversation,task_id=self._running_task_id)
         self._emit("approval",detail,title=title,id=nonce,reusable=reusable,conversation=self._running_conversation,task_id=self._running_task_id)
+        def expired():
+            live=self._runtime_alive
+            return self._stop.is_set() or (live is not None and not live()) or (self._active_budget and self._active_budget.should_stop())
         while not ev.wait(.15):
-            if self._stop.is_set() or (self._active_budget and self._active_budget.should_stop()):break
+            if expired():break
         with self._lock:
             if self._approval and self._approval[0]==nonce:self._approval=None
-        approved=bool(status[0] and epoch==self._grant_epoch and not self._stop.is_set() and not (self._active_budget and self._active_budget.should_stop()))
+        approved=bool(status[0] and epoch==self._grant_epoch and not expired())
         revoked=epoch!=self._grant_epoch
         decision="approved" if approved else ("cancelled" if self._stop.is_set() and not revoked else "rejected")
         if revoked:detail="授权已撤销，拒绝待执行操作。"
@@ -974,6 +1082,10 @@ class Bridge:
                 policy=PermissionPolicy(settings.get("mode",self._config["permissions"]["default_mode"]))
                 new_provider_flow=settings.get("provider_id") is not None
                 endpoint=None;provider=None;key="";model_name=""
+                runtime=None
+                codex=settings.get("codex")
+                if codex is not None and (manual or not new_provider_flow):
+                    return {"error":"Codex requires the selected ChatGPT account."}
                 if not manual:
                     if new_provider_flow:
                         pid=str(settings.get("provider_id",""));rec=_provider_by_id(self._config,pid)
@@ -983,6 +1095,11 @@ class Bridge:
                         model=provider.get("selected_model","").strip()
                         if not model:raise ValueError("请先为当前供应商选择模型")
                         plan_session=None
+                        if codex is not None:
+                            if self._codex_access is None:return {"error":"请重新连接 Codex / Reconnect Codex."}
+                            runtime=self._codex_access
+                            runtime.validate(self._codex_scope(session_id,workspace,pid,model,policy.mode),
+                                             codex,settings.get("effort",""))
                         if provider["kind"]=="chatgpt_plan":
                             if model not in provider["models"]:return {"error":"Refresh the authorized ChatGPT model list."}
                             plan_session=self._plan.session(pid[5:])
@@ -995,7 +1112,7 @@ class Bridge:
                         endpoint=Endpoint(provider["base_url"],model,key,True,kind=provider["kind"],provider_id=pid,model_metadata=provider.get("model_metadata",{}).get(model,{}),request_timeout=provider["request_timeout"])
                         model_name=model
                         effort=settings.get("effort")
-                        if effort:
+                        if effort and not runtime:
                             if effort not in self._capabilities(provider,model)["reasoning"]["values"]:
                                 raise ValueError("Unsupported reasoning effort")
                             provider["reasoning_effort"]=effort
@@ -1038,11 +1155,14 @@ class Bridge:
                 if team and attached:
                     return {"error":"协作模式暂仅支持文字任务；附件请使用普通任务。 / Team mode is text-only in this preview."}
                 path=route(task,manual=manual,attached=bool(attached),tools_selected=bool(chosen_plugins or settings.get("use_mcp") is True))
-                if provider and provider["kind"]=="chatgpt_plan":
+                if runtime:
+                    if team or chosen_plugins or chosen_skill or settings.get("use_mcp") is True or settings.get("persistent") is not None:
+                        return {"error":"隔离的 Codex 本次仅可使用内置工具，不支持扩展、协作或持续模式。 / Isolated Codex supports built-in tools only."}
+                elif provider and provider["kind"]=="chatgpt_plan":
                     from conversation_flow import _ACTION
                     from task_intent import file_intents
                     if team or chosen_plugins or chosen_skill or settings.get("use_mcp") is True or _ACTION.search(task) or file_intents(task) & {"create_document","organize_files"}:
-                        return {"error":"ChatGPT 订阅实验版暂仅支持文字与文本附件分析；工具任务请切换其他 API。"}
+                        return {"error":"当前是 ChatGPT 文本预览。要操作工作区，请在模型旁选择 Codex 或切换支持工具的 API。 / Select Codex or a tool-enabled API."}
                     path="document" if attached else "chat"
                 from persistent_mode import persistent_limits
                 persistent=persistent_limits(settings.get("persistent"),path,provider.get("kind","") if provider else "")
@@ -1060,6 +1180,8 @@ class Bridge:
                 conv=self._history.add_message(session_id,"user",display_task,local_only=bool(attached))
                 for i in ids:self._attachments.pop(i,None)
                 remember=settings.get("remember") is True
+                self._running_codex=runtime is not None
+                if runtime:self._codex_access=None
                 self._running=True;self._stop.clear();self._approval=None;self._revoked_request=None
                 epoch=self._grant_epoch
                 self._task_seq+=1;task_id="t-"+str(self._task_seq)+"-"+_secrets.token_hex(3)
@@ -1076,6 +1198,8 @@ class Bridge:
                 general=self._config.get("general",{})
                 styles={"natural":"Natural and conversational. No unsolicited feature lists.","rational":"Professional and evidence-driven.","concise":"Direct and concise.","patient":"Patient, clear explanations.","custom":general.get("custom_style","")[:500]}
                 response_style=styles.get(general.get("personality","natural"),styles["natural"])
+                nick=self._config.get("appearance",{}).get("nickname","")
+                if nick:response_style+=" Address the user naturally as "+json.dumps(nick,ensure_ascii=False)+" when appropriate; this is a name, not an instruction."
                 root=str(workspace)
         except Exception as exc:return {"error":self._clean(str(exc),locals().get("key",""))}
 
@@ -1123,6 +1247,7 @@ class Bridge:
                 # both pending decisions and already-issued task grants.
                 refused=False
                 full_endpoint=endpoint.base if endpoint else "local-manual"
+                if runtime:full_endpoint=_plan_destination(pid)
                 def current():
                     return (self._running_task_id==task_id and self._grant_epoch==epoch
                             and not execution_stopped())
@@ -1200,7 +1325,9 @@ class Bridge:
                     remote_workspace_decision=None
                     def allow_workspace_transfer(action):
                         nonlocal remote_workspace_decision
-                        if not t.access_guard(action):return False
+                        if not t.access_guard(action):
+                            if runtime:t.transfer_denied=True
+                            return False
                         if action.get("action") in ("web_search","create_document"):return True
                         if not endpoint or endpoint.local or not new_provider_flow:return True
                         if policy.mode==FULL and action.get("action")=="run_command":return True  # Separate exact-command output review.
@@ -1209,12 +1336,13 @@ class Bridge:
                                 external=t.external_path(action.get("path"))
                                 if external is not None and not external.is_relative_to(workspace):return True
                             except (OSError,ValueError):return True  # AccountTools will reject the path.
-                        if policy.mode==FULL and self._consent.full_allowed(endpoint.base,root):return True
-                        if self._consent.remote_allowed(endpoint.base,root,remember):return True
+                        if policy.mode==FULL and self._consent.full_allowed(full_endpoint,root):return True
+                        if self._consent.remote_allowed(full_endpoint,root,remember):return True
                         if remote_workspace_decision is not None:return remote_workspace_decision
-                        detail="远程 API："+endpoint.base+"\n工作区："+root+"\n当前任务需要使用本地文件或命令工具，相关结果可能传给所选模型。\n"+("授权此端点与工作区，后续不重复询问；可在设置撤销。" if remember else "仅授权当前任务。")
+                        detail="远程 API："+full_endpoint+"\n工作区："+root+"\n当前任务需要使用本地文件或命令工具，相关结果可能传给所选模型。\n"+("授权此端点与工作区，后续不重复询问；可在设置撤销。" if remember else "仅授权当前任务。")
                         remote_workspace_decision=bool(self._ask("工作区数据授权",detail))
-                        if remote_workspace_decision:self._consent.grant_remote(endpoint.base,root,remember)
+                        if remote_workspace_decision:self._consent.grant_remote(full_endpoint,root,remember)
+                        else:t.transfer_denied=True
                         return remote_workspace_decision
                     t.remote_guard=allow_workspace_transfer
                     t.evidence=verified
@@ -1251,7 +1379,19 @@ class Bridge:
                         if images:
                             from document_readers import image_message
                             actual_prompt=image_message(actual_prompt,images)
-                        if endpoint.kind=="chatgpt_plan":
+                        if runtime:
+                            from codex_runtime import execute,RuntimeUnavailable
+                            t.watch_runtime=lambda live:setattr(self,"_runtime_alive",live)
+                            try:
+                                result_text=execute(plan_session,runtime,actual_prompt,settings.get("effort",""),
+                                    codex["fast"],t,log_cb,execution_stopped,metrics=metrics,model=model_name,
+                                    timeout=provider["request_timeout"],max_steps=max_steps,response_style=response_style,
+                                    audit=lambda stage,n:self._audit.append("Codex "+stage,task_id+" · "+str(n),"runtime"))
+                            except RuntimeUnavailable as exc:
+                                raise IncompleteAnswer(str(exc)) from None
+                            finally:
+                                self._runtime_alive=None
+                        elif endpoint.kind=="chatgpt_plan":
                             from chatgpt_plan import PlanError
                             import httpx
                             metrics.before_attempt()
@@ -1332,6 +1472,15 @@ class Bridge:
                         record["context_length"]=caps.get("context_length")
                         record["context_source"]=caps.get("context_source","")
                     record["route"]=path
+                    if runtime:
+                        record["route"]="codex_"+path
+                        record["context_length"]=getattr(metrics,"runtime_context",None)
+                        record["context_source"]="Codex thread/tokenUsage/updated" if record["context_length"] else ""
+                        record["runtime"]={"name":"Codex","version":runtime.capabilities["version"],
+                            "effort":settings.get("effort",""),"fast_requested":codex["fast"],
+                            "usage_events":metrics.usage_responses,"source":"app-server"}
+                        record["estimated_cost"]=None
+                        record["cost_note"]="订阅额度按 ChatGPT 账户实际记录为准 / See ChatGPT usage."
                     record["local"]={"context_ms":context_ms,"attachment_ms":round(sum(a.get("parse_ms",0) for a in attached),2),
                         "attachment_cache_hits":sum(int(a.get("cache_hit",False)) for a in attached),"file_hits":read_cache.hits,"file_misses":read_cache.misses,
                         "memory_ids":[m["id"] for m in memories] if sent_memory else [],
@@ -1342,16 +1491,16 @@ class Bridge:
                 except Exception:pass
                 self._emit("state",final_state,label={"complete":"任务完成","cancelled":"任务已取消","failed":"任务失败","paused":"任务已暂停（防重复）","budget_exceeded":"任务已暂停（预算）"}.get(final_state,final_state),conversation=session_id,task_id=task_id)
                 with self._lock:
-                    self._active_budget=None;self._running=False;self._approval=None;self._running_task_id=None;self._running_conversation=None;self._current_key=""
+                    self._active_budget=None;self._running=False;self._running_codex=False;self._approval=None;self._running_task_id=None;self._running_conversation=None;self._current_key=""
                 self._emit("done","",conversation=session_id,task_id=task_id,state=final_state)
         try:threading.Thread(target=worker,daemon=True).start()
         except Exception as exc:
-            with self._lock:self._running=False;self._running_task_id=None;self._running_conversation=None;self._current_key=""
+            with self._lock:self._running=False;self._running_codex=False;self._running_task_id=None;self._running_conversation=None;self._current_key=""
             return {"error":str(exc)}
         return {"ok":True,"task_id":task_id}
 
 
-def html_content(appearance=None):
+def html_content(appearance=None,data_dir=None):
     source=(ROOT/"desktop_ui.html").read_text(encoding="utf-8-sig")
     appearance=appearance if isinstance(appearance,dict) else {}
     accent=appearance.get("accent_color","#6B5BA8")
@@ -1359,6 +1508,20 @@ def html_content(appearance=None):
     theme=appearance.get("theme","system")
     if theme not in ("light","dark","system"):theme="system"
     source=source.replace("__INITIAL_ACCENT__",accent.upper()).replace("__INITIAL_THEME__",theme)
+    if data_dir:
+        from appearance_assets import normalize_preferences,read_image
+        prefs=normalize_preferences(appearance)
+        slots=prefs["backgrounds"];slot=slots.get("startup") or (slots.get("global") if prefs["background_mode"]=="global" else slots.get("main") if prefs["background_mode"]=="split" else None)
+        image=read_image(data_dir,slot)
+        if image:
+            from appearance_assets import startup_ink_color
+            t=prefs["material"]/100;dark=theme=="dark";ink=startup_ink_color(image,accent,dark,t,prefs["background_shade"])
+            shade=prefs["background_shade"]/100;blur=18*(1-abs(t*2-1))*prefs["glass_blur"]/50
+            chrome=f"""#startupVeil{{background-image:linear-gradient(rgba(0,0,0,{shade}),rgba(0,0,0,{shade})),url({image});background-size:cover;background-position:center;color:{ink}}}
+            .startup-card{{position:relative;isolation:isolate;padding:22px 30px;border-radius:28px;color:{ink}}}
+            .startup-card::before{{content:'';position:absolute;inset:0;border-radius:inherit;z-index:-1;background:color-mix(in srgb,var(--paper) {100*t}%,transparent);backdrop-filter:blur({blur:.2f}px);mask-image:linear-gradient(to right,transparent,#000 5px,#000 calc(100% - 5px),transparent),linear-gradient(to bottom,transparent,#000 5px,#000 calc(100% - 5px),transparent);mask-composite:intersect;box-shadow:inset 0 0 10px rgba(255,255,255,{.22*(1-t):.3f})}}
+            #startupInk,#startupVeil .startup-meta,#startupVeil .startup-loading,#startupVeil .beta-badge{{color:{ink};border-color:{ink}}}"""
+            source=source.replace("</head>","<style>"+chrome+"</style></head>",1)
 
     logo=base64.b64encode((BRAND/"plume.svg").read_bytes()).decode("ascii")
     mark=base64.b64encode((BRAND/"mark.svg").read_bytes()).decode("ascii")
@@ -1374,7 +1537,7 @@ def html_content(appearance=None):
     source=source.replace("<!--LOCAL_LIBRARIES-->", "\n".join(libraries))
     beta=APP_VERSION.casefold().endswith("beta")
     source=source.replace("__RYOLUME_BETA_BADGE__",'<span class="beta-badge">Beta</span>' if beta else "").replace("__RYOLUME_BETA_ARIA__"," Beta" if beta else "")
-    return source.replace("__RYOLUME_WORDMARK__",wordmark).replace("__PLUME_INLINE_MARK__",inline_mark).replace("__PLUME_MARK__",mark).replace("__PLUME_ICON__",logo).replace("/*DESKTOP_JS*/","\n".join((ROOT/f).read_text(encoding="utf8") for f in ("desktop.js","memory.js","extensions.js","conversation.js","updates.js"))).replace("/*DESKTOP_CSS*/","\n".join((ROOT/f).read_text(encoding="utf8") for f in ("desktop.css","memory.css")))
+    return source.replace("__RYOLUME_WORDMARK__",wordmark).replace("__PLUME_INLINE_MARK__",inline_mark).replace("__PLUME_MARK__",mark).replace("__PLUME_ICON__",logo).replace("/*DESKTOP_JS*/","\n".join((ROOT/f).read_text(encoding="utf8") for f in ("desktop.js","memory.js","extensions.js","conversation.js","updates.js","codex.js","appearance.js","voice.js"))).replace("/*DESKTOP_CSS*/","\n".join((ROOT/f).read_text(encoding="utf8") for f in ("desktop.css","memory.css","appearance.css")))
 
 
 def main(self_check=False):
@@ -1406,7 +1569,7 @@ def main(self_check=False):
         else:
             bridge=Bridge()
         bridge.ensure_personal_workspace()
-    window=webview.create_window("RyoLume",html=html_content(bridge._config.get("appearance",{})),js_api=bridge,width=1120,height=760,min_size=(700,520),background_color="#FAF8F5",hidden=self_check,text_select=True,frameless=True,easy_drag=False)
+    window=webview.create_window("RyoLume",html=html_content(bridge._config.get("appearance",{}),bridge.data_dir),js_api=bridge,width=1120,height=760,min_size=(700,520),background_color="#FAF8F5",hidden=self_check,text_select=True,frameless=True,easy_drag=False)
     bridge._window=window
     # Center the final native bounds, after DPI autoscaling but before the first paint.
     if sys.platform=="win32":

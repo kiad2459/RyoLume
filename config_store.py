@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from permission_policy import MODES, DEFAULT_MODES, STRICT
 from version_info import APP_VERSION
+from appearance_assets import normalize_preferences
 
 CONFIG_VERSION=2
 PROVIDER_KINDS={
@@ -62,7 +63,7 @@ def default_config():
         "dismissed_release_notice":"",
         "general":{"language":"zh-CN","startup":"new_chat","max_tool_calls":12,"personality":"natural","custom_style":""},
         "budgets":{"max_model_requests":12,"max_total_tokens":50000,"max_seconds":300},
-        "appearance":{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True,"accent_color":"#6B5BA8"},
+        "appearance":{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True,"accent_color":"#6B5BA8",**normalize_preferences({})},
         "permissions":{"default_mode":STRICT},
         "providers":providers,
         "selected_provider":"",
@@ -98,6 +99,9 @@ def _meta(raw):
     """Keep a small, non-secret capability hint object from /models metadata."""
     if not isinstance(raw,dict):return {}
     out={}
+    if type(raw.get("plan_priority")) is bool:out["plan_priority"]=raw["plan_priority"]
+    if isinstance(raw.get("plan_efforts"),list):
+        out["plan_efforts"]=[x for x in raw["plan_efforts"] if x in ("none","minimal","low","medium","high","xhigh","max","ultra","persistent")][:12]
     if isinstance(raw.get("owned_by"),str):out["owned_by"]=_text(raw["owned_by"],limit=80)
     if isinstance(raw.get("display_name"),str):out["display_name"]=_text(raw["display_name"],limit=120)
     for k in ("context_length","max_model_len","context_window"):
@@ -231,6 +235,7 @@ def normalize_config(raw):
     accent=appearance.get("accent_color")
     out["appearance"]["accent_color"]=accent.upper() if isinstance(accent,str) and re.fullmatch(r"#[0-9A-Fa-f]{6}",accent) else "#6B5BA8"
 
+    out["appearance"].update(normalize_preferences(appearance))
     out["appearance"]["font_size"]=_int(appearance.get("font_size"),16,12,18)
     out["appearance"]["density"]=appearance.get("density") if appearance.get("density") in DENSITIES else "comfortable"
     out["appearance"]["sidebar_visible"]=appearance.get("sidebar_visible",True) if isinstance(appearance.get("sidebar_visible",True),bool) else True

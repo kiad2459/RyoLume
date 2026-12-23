@@ -136,7 +136,7 @@ async function libraryPage(tab){
  }
  }catch(e){localError(e)}
 }
-library.onclose=()=>library.replaceChildren();
+library.onclose=()=>{if(!library.open)library.replaceChildren()};
 
 
 let showArchived=false,quickCaps=[],quickKey=null,quickSeq=0,quickPersistent=false;
@@ -149,6 +149,17 @@ function setEffortOptions(el,caps,preferred){
 }
 async function refreshQuickEffort(){
   const p=currentProvider(), el=$('quickEffort');
+  if(renderCodex()&&codexChoice){
+    quickSeq++;quickKey=null;quickPersistent=false;
+    quickCaps=codexChoice.caps.levels;
+    const active=el.dataset.codexTicket===codexChoice.ticket;
+    el.dataset.codexTicket=codexChoice.ticket;
+    setEffortOptions(el,{values:quickCaps,default:codexChoice.effort},active?el.value:codexChoice.effort);
+    el.disabled=state.running||terminal||!quickCaps.length;
+    $('quickEffortPick').classList.toggle('unavailable',!quickCaps.length);
+    renderPersistent();return;
+  }
+  delete el.dataset.codexTicket;
   const key=JSON.stringify([p?.id,p?.kind,p?.base_url,p?.selected_model,p?.reasoning_effort,p?.model_metadata?.[p?.selected_model],document.documentElement.lang]);
   if(key===quickKey)return;
   const serial=++quickSeq;quickKey=key;quickCaps=[];quickPersistent=false;el.disabled=true;$('quickEffortPick').classList.add('unavailable');renderEffortSlider();
@@ -167,12 +178,12 @@ function persistentScope(){const p=currentProvider();return quickPersistent&&p?.
 function renderPersistent(){
   const scope=persistentScope(),row=$('persistentRow'),b=$('persistentToggle');
   const p=currentProvider(),plan=p?.kind==="chatgpt_plan";
-  row.hidden=!p||terminal||(!scope&&!plan);
+  row.hidden=!p||terminal||!scope;
   if(persistentSelection?.scope!==scope)persistentSelection=null;
   if(persistentGrant?.scope!==scope)persistentGrant=null;
   b.disabled=state.running||terminal||!scope;
   b.setAttribute('aria-pressed',String(!!persistentSelection));
-  const why=plan?tr('订阅文字预览尚未接入 Codex 持续执行引擎','Codex persistent execution is not connected in plan text preview'):'';
+  const why=plan?(codexChoice?tr('当前隔离线程不支持 Goal，未验证原生 Persistent','Isolated threads reject Goal. Native Persistent is unavailable.'):tr('文本预览不支持持续执行。可点 Codex 检测运行时。','No Persistent mode in text preview. Select Codex to check the runtime.')):'';
   const budget=persistentSelection?tr('本次长任务上限','Long-task caps')+' · '+persistentSelection.limits.max_model_requests+' / '+persistentSelection.limits.max_total_tokens.toLocaleString()+' Token / '+persistentSelection.limits.max_seconds+' s':'';
   b.title=why||budget||tr('持续模式 · 有限任务预算','Persistent mode · bounded task budget');
   $('persistentSummary').textContent=budget||why;
@@ -243,7 +254,7 @@ function renderEffortSlider(){
   panel.style.setProperty('--effort-intensity',String(strength));
   inline.style.setProperty('--effort-tone',String(strength));
   const pickLabel=button.querySelector('.pick-label');if(pickLabel&&active)pickLabel.textContent=label;
-  syncEffortFlowRate(strength);
+  syncEffortFlowRate(strength);if(typeof updateReasoningGlassTone==='function')updateReasoningGlassTone(strength);
   panel.classList.toggle('effort-inactive',range.disabled);
   button.title=tr('推理强度 · '+label+'（滑动调整）','Reasoning effort · '+label+' (slide to change)');
 }

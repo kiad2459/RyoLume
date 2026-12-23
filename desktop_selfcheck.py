@@ -240,6 +240,36 @@ def _run_selfcheck(window,bridge):
         check("accent_stored_in_local_profile",bridge._config_store.load()["appearance"]["accent_color"]=="#2446A8")
         window.evaluate_js("Array.from(document.querySelectorAll('.accent-choice')).find(b=>b.dataset.accentChoice==='#6B5BA8').click();true")
         _wait(window,"state.config.appearance.accent_color==='#6B5BA8'",5,"restore default accent")
+        stage("personalization")
+        # Generated image only; never read a user background or activate a microphone.
+        import base64,io
+        from PIL import Image
+        buf=io.BytesIO();Image.new("RGB",(180,120),(110,49,145)).save(buf,"PNG")
+        imported=bridge.import_appearance_image(base64.b64encode(buf.getvalue()).decode())
+        check("local_wallpaper_import",bool(imported.get("id") and imported.get("palette")))
+        window.evaluate_js("materialDraft.background_mode='global';materialDraft.backgrounds.global="+json.dumps(imported["id"])+";materialImages.global="+json.dumps(imported["uri"])+";materialDraft.material=25;renderAppearanceControls();true")
+        check("continuous_glass_midpoint",_get(window,"Number(getComputedStyle(document.documentElement).getPropertyValue('--material-alpha'))")==.25)
+        check("real_preview_refraction",_get(window,"Number($('ryoDisplacement').getAttribute('scale'))")>0)
+        window.evaluate_js("$('materialSlider').value='57';$('materialSlider').dispatchEvent(new Event('input',{bubbles:true}));true")
+        check("continuous_glass_non_discrete",_get(window,"Number(getComputedStyle(document.documentElement).getPropertyValue('--material-alpha'))")==.57)
+        window.evaluate_js("$('glassBlur').value='0';$('glassBlur').dispatchEvent(new Event('input',{bubbles:true}));true")
+        check("independent_blur_zero",_get(window,"parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--material-blur'))")==0)
+        window.evaluate_js("$('glassBlur').value='100';$('glassBlur').dispatchEvent(new Event('input',{bubbles:true}));true")
+        check("independent_blur_adjustment",_get(window,"parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--material-blur'))")>10)
+        window.evaluate_js("$('glassBlur').value='50';$('glassBlur').dispatchEvent(new Event('input',{bubbles:true}));true")
+        check("refraction_reduces_continuously",_get(window,"Number($('ryoDisplacement').getAttribute('scale'))")==0)
+        window.evaluate_js("$('nickname').value='测试称呼';$('nickname').dispatchEvent(new Event('input'));$('appearanceApply').click();true")
+        _wait(window,"state.config.appearance.material===57 && state.config.appearance.nickname==='测试称呼'",6)
+        check("material_preferences_saved",bridge._config_store.load()["appearance"]["backgrounds"]["global"]==imported["id"])
+        window.evaluate_js("$('appearanceReset').click();$('appearanceApply').click();true")
+        _wait(window,"state.config.appearance.background_mode==='default' && state.config.appearance.material===100",6)
+        check("appearance_reset_default",bridge._config_store.load()["appearance"]["nickname"]=="")
+        check("voice_control_present_without_recording",_get(window,"$('voiceInput').getAttribute('aria-pressed')")== "false")
+        check("local_voice_idle",bridge.voice_status()["state"]=="idle")
+        window.evaluate_js("openAttachmentCategories();true")
+        check("category_includes_video",_get(window,"$('attachmentCategories').innerText.includes('视频关键帧')"))
+        window.evaluate_js("openAttachmentCategories();true")
+
 
         window.evaluate_js("document.getElementById('settingsBack').click()")
         _wait(window,"document.getElementById('settingsView').hidden",5)
@@ -370,6 +400,41 @@ def _run_selfcheck(window,bridge):
         window.evaluate_js("document.getElementById('modelChip').click()")
         _wait(window,"document.getElementById('choice').matches(':popover-open')",3,'model list')
         capture("models")
+        # Capture actual workspace with synthetic local wallpaper and real glass settings.
+        from PIL import ImageDraw
+        wallpaper=Image.new("RGB",(1120,760));paint=ImageDraw.Draw(wallpaper)
+        for x in range(1120):
+            t=x/1119;paint.line((x,0,x,760),fill=(int(35+135*t),int(62+105*t),int(93+90*t)))
+        for x,y,r,col in ((240,260,185,(40,115,145)),(780,390,210,(189,146,184)),(990,95,100,(223,181,147))):
+            paint.ellipse((x-r,y-r,x+r,y+r),fill=col)
+        b=io.BytesIO();wallpaper.save(b,"PNG");wall=bridge.import_appearance_image(base64.b64encode(b.getvalue()).decode())
+        window.evaluate_js("dismiss(false);materialDraft.background_mode='global';materialDraft.backgrounds.global="+json.dumps(wall["id"])+";materialImages.global="+json.dumps(wall["uri"])+";materialDraft.material=12;renderAppearanceControls();$('appearanceApply').click();true")
+        _wait(window,"state.config.appearance.material===12 && document.documentElement.dataset.wallpaper==='global'",8)
+        _wait(window,"!!$('composer').querySelector('.glass-refraction-edge') && !$('composer').querySelector('.glass-refraction-edge').hidden",8)
+        check("glass_actual_composer_layer",_get(window,"getComputedStyle($('composer').querySelector('.glass-refraction-edge')).filter").startswith("url("))
+        check("glass_soft_edge_vector_mask",_get(window,"getComputedStyle($('composer'),'::before').maskImage").count("linear-gradient")>=2)
+        check("glass_tinted_primary",_get(window,"getComputedStyle($('newChat')).backgroundImage").startswith("linear-gradient"))
+        check("glass_footer_no_hard_separator",_get(window,"getComputedStyle(document.querySelector('#sidebar .sidebar-foot')).borderTopColor") in ("rgba(0, 0, 0, 0)","transparent"))
+        check("glass_titlebar_translucent",_get(window,"getComputedStyle($('titlebar')).backdropFilter")!="none")
+        check("global_wallpaper_continuous_canvas","url(" in _get(window,"getComputedStyle(document.body).backgroundImage"))
+        check("global_canvas_not_occluded",_get(window,"getComputedStyle($('app')).backgroundColor") in ("rgba(0, 0, 0, 0)","transparent"))
+        window.evaluate_js("updateReasoningGlassTone(0);window.__lowGlass=$('composer').style.getPropertyValue('--effort-glass-ink');updateReasoningGlassTone(1);window.__highGlass=$('composer').style.getPropertyValue('--effort-glass-ink');true")
+        check("glass_reasoning_tones_contrast",_get(window,"window.__lowGlass!==window.__highGlass && brandContrast(window.__lowGlass,$('composer').style.getPropertyValue('--effort-glass-bg'))>=4.5 && brandContrast(window.__highGlass,$('composer').style.getPropertyValue('--effort-glass-bg'))>=4.5"))
+        window.evaluate_js("materialDraft.background_rendering=false;updateRenderPolicy(false,false);true")
+        check("foreground_loss_pauses_animation",_get(window,"document.documentElement.dataset.renderPaused==='true'"))
+        window.evaluate_js("materialDraft.background_rendering=true;updateRenderPolicy(false,false);true")
+        check("background_rendering_user_override",_get(window,"document.documentElement.dataset.renderPaused==='false'"))
+        window.evaluate_js("materialDraft.background_rendering=false;updateRenderPolicy(true,false);true")
+        check("glass_shadow_continuous",_get(window,"parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--glass-shadow-radius'))")>12)
+        capture("liquid-glass-wallpaper")
+        window.evaluate_js("materialDraft.material=52;renderAppearanceControls();$('appearanceApply').click();true")
+        _wait(window,"state.config.appearance.material===52",8)
+        capture("frosted-glass-wallpaper")
+        window.evaluate_js("$('appearanceReset').click();$('appearanceApply').click();true")
+        _wait(window,"state.config.appearance.background_mode==='default'",6)
+        window.evaluate_js("$('modelChip').click()")
+        _wait(window,"$('choice').matches(':popover-open')",5)
+
         window.evaluate_js("document.querySelectorAll('#choice button[role=option]')[1].click()")
         _wait(window,"document.getElementById('modelChipText').innerText.includes('fixture-second')",5)
         window.evaluate_js("document.getElementById('modelChip').click();document.querySelectorAll('#choice button[role=option]')[1].click()")
@@ -440,7 +505,7 @@ def _run_selfcheck(window,bridge):
         _wait(window,"!!document.getElementById('threshold')",5)
         set_value("threshold","6500")
         hit("saveMemoryOptions")
-        _wait(window,"!document.getElementById('library').open",5)
+        _wait(window,"!document.getElementById('library').open && document.getElementById('library').childElementCount===0",5)
         hit("memoryButton")
         _wait(window,"!!document.getElementById('noteAdd')",5)
         hit("liboptions")
@@ -699,6 +764,20 @@ def _run_selfcheck(window,bridge):
         click("send")
         _wait(window,"!state.running && $('chat').innerText.includes('图片及表格已读取')",12,"multimodal answer")
         check("mixed_scoped_image_request",server_holder.get("got_image") and not bridge._attachments)
+        stage("local-video")
+        window.evaluate_js("""(async()=>{window.__videoFixture=false;try{
+          const c=document.createElement('canvas');c.width=160;c.height=100;const ctx=c.getContext('2d');ctx.fillStyle='#9020c0';ctx.fillRect(0,0,160,100);
+          const stream=c.captureStream(10),rec=new MediaRecorder(stream,{mimeType:'video/webm'}),chunks=[];
+          rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};const stopped=new Promise(r=>rec.onstop=r);
+          rec.start();let i=0;const tick=setInterval(()=>{ctx.fillStyle=i++%2?'#0088bb':'#ccaa44';ctx.fillRect(0,0,160,100)},100);
+          await new Promise(r=>setTimeout(r,1300));clearInterval(tick);rec.stop();await stopped;stream.getTracks().forEach(t=>t.stop());
+          await chooseMediaFiles([new File(chunks,'synthetic.webm',{type:'video/webm'})]);window.__videoFixture=activeAttachments().filter(x=>x.name.includes('synthetic-frame')).length===3;
+        }catch(e){window.__videoFixtureError=String(e)}finally{window.__videoFixtureDone=true}})();true""")
+        _wait(window,"window.__videoFixtureDone===true",40,"local video sample")
+        check("video_static_frame_extraction",_get(window,"window.__videoFixture"),_get(window,"window.__videoFixtureError||$('attachmentList').innerText"))
+        window.evaluate_js("Promise.all(activeAttachments().map(a=>window.pywebview.api.remove_attachment(state.conversation.id,a.id))).then(()=>{attachmentDrafts.delete(state.conversation.id);renderAttachments();}); true")
+        _wait(window,"activeAttachments().length===0",6)
+
         check("image_no_second_review",window.evaluate_js("!state.pendingApproval && !document.querySelector('dialog[open]')"))
         click("newChat")
         server_holder.update(images=False,document=False,exercise=False,hold_stream=True)
@@ -908,7 +987,7 @@ def _run_selfcheck(window,bridge):
         window.evaluate_js("(()=>{const s=$('effortSlider');s.value='3';s.dispatchEvent(new Event('input',{bubbles:true}));return true})()")
         check("effort_slider_maps_actual_model_level",window.evaluate_js("$('quickEffort').value==='xhigh' && $('effortSliderValue').textContent==='极高' && $('effortSlider').max==='4' && $('effortSliderPanel').style.getPropertyValue('--effort-progress')==='75%'"))
         check("effort_ribbon_continuous_motion",window.evaluate_js("(() => { const x=$('effortPulse').querySelector('svg'),s=getComputedStyle(x);return $('effortTrack').getBoundingClientRect().height>=28 && s.animationName==='ryo-ink-flow' && s.animationIterationCount==='infinite' && s.animationPlayState==='running' && s.filter==='none' && !$('effortSliderPanel').hasAttribute('popover') })()"))
-        check("plan_persistent_visible_disabled",window.evaluate_js("!$('persistentRow').hidden && $('persistentToggle').disabled && $('persistentSummary').textContent.includes('Codex')"))
+        check("plan_persistent_hidden_when_unsupported",window.evaluate_js("$('persistentRow').hidden && $('persistentToggle').disabled"))
         check("effort_inline_stays_visible",window.evaluate_js("(()=>{$('input').focus();return !$('effortInline').hidden && $('effortTrack').getClientRects().length>0 && !$('effortSliderPanel').hasAttribute('popover')})()"))
         window.evaluate_js("chooseEffortIndex(0);true")
         check("effort_low_no_overlap",window.evaluate_js("(()=>{const a=$('quickEffortPick').getBoundingClientRect(),b=$('effortTrack').getBoundingClientRect();return $('quickEffort').value==='low' && a.right<=b.left && b.height>=28 && $('effortSlider').value==='0'})()"))
@@ -937,6 +1016,36 @@ def _run_selfcheck(window,bridge):
         click("send")
         _wait(window,"!state.running && $('chat').innerText.includes('subscription answer')",12,"reasoning response")
         check("plan_reasoning_sent_to_responses",len(plan.calls)==2 and plan.calls[-1][1]["model"]=="gpt-6.3-astra" and plan.calls[-1][1]["reasoning"]=={"effort":"xhigh"})
+        import codex_transport
+        from dataclasses import replace
+        from benchmarks.codex_offline import loopback
+        try:
+            codex_transport.locate()
+        except codex_transport.RuntimeUnavailable:
+            metrics["official_cli"]="NOT_RUN · no compatible binary"
+            click("codexPick")
+            _wait(window,"$('codexDialog').open && $('codexStatus').textContent.includes('No verified')",8,"missing CLI")
+            check("unverified_runtime_not_enabled",window.evaluate_js("$('codexEnable').disabled"))
+            click("codexCancel")
+        else:
+            from test_plan_bridge import PID2
+            plan.rows[PID2]=replace(plan.rows[PID2],access_token="offline-only-fixture")
+            with loopback("chat") as (observed,started):
+                click("codexPick")
+                _wait(window,"$('codexDialog').open&&!$('codexEnable').disabled",18,"official runtime check")
+                check("codex_probe_offline_and_private",not observed and window.evaluate_js("!$('codexDialog').innerText.includes('@')&&$('codexFast').disabled"))
+                check("codex_no_false_persistent_or_ultra",window.evaluate_js("Array.from($('codexEffort').options).every(o=>!['ultra','persistent'].includes(o.value))&&$('persistentToggle').disabled"))
+                capture("codex-verified")
+                click("codexEnable")
+                _wait(window,"!!codexChoice&&$('codexPick').getAttribute('aria-pressed')==='true'",5)
+                set_value("input","你好")
+                click("send")
+                _wait(window,"!state.running&&$('chat').innerText.includes('Result confirmed.')",20,"actual Codex loopback turn")
+                check("codex_uses_runtime_once",len(observed)==1 and not observed[0].get("tools") and len(plan.calls)==2)
+                stats=_get(window,"({cleared:!codexChoice,outcome:state.lastOutcome,chat:$('rsTokens').textContent,task:state.lastMetrics?.total_tokens,source:state.lastMetrics?.route})")
+                check("codex_ticket_consumed_and_usage",stats==dict(cleared=True,outcome="complete",chat="115",task=100,source="codex_chat"),stats)
+                check("codex_no_credential_in_data",all(b"offline-only-fixture" not in f.read_bytes() for f in Path(bridge.data_dir).rglob("*") if f.is_file()))
+                metrics["official_cli"]="PASS · isolated CLI with loopback Responses"
         check("inline_js_clean",_get(window,"window.__PLUME_JS_ERRORS__||[]")==[])
         # No plaintext secret anywhere in the temporary data directory.
         leaked=[]

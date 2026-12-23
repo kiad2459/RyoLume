@@ -3,7 +3,7 @@
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
-> Beta v0.4.1.06beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
+> Beta v0.4.2.00beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
 
 ## Beta highlights
 
@@ -109,6 +109,8 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 - **更长期的个人协作**：历史对话可归档与恢复，个人偏好和本地记忆可由用户管理，按需检索而不是每次上传全部记忆。
 - **控制 API 消耗**：记录模型返回的 Token、缓存命中率与上下文占用等信息，配合上下文整理、预算、重复操作防护和限流重试。尚未完成真实模型的同质量成本对照，不宣称已领先其他 Agent。
 - **开放扩展**：支持 MCP、标准文本型 SKILL.md 导入和声明式 RyoLume 插件。第三方脚本或任意本机代码不会仅凭导入自动执行。
+
+**0.4.2.00beta 大更新候选**：全局与分区壁纸、自定义启动图、本地背景配色推荐、连续透明度 / 磨砂 / 实色材质及局部 SVG 位移玻璃效果；自定义称呼与侧栏字标动效；Windows 本地语音转写与可选本地朗读；附件分类及视频静态帧。保留官方隔离 Codex 运行时实验，原生 Persistent 和 Ultra 不受该运行方式支持，界面不显示无效档位。完整视频音频、真实订阅、不同设备语音质量均未宣称已验收。[新版说明](docs/V04200BETA-CANDIDATE.md)。
 
 ### 稳定版与测试版
 

@@ -571,13 +571,13 @@ async function addAttachmentFiles(files){
 function bindAttachments(){
  $('cancelReading').onclick=cancelReading;
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&attachmentJob){e.preventDefault();e.stopPropagation();cancelReading();}},true);
- $('attach').onclick=()=>$('attachmentPicker').click();
- $('attachmentPicker').onchange=e=>{const files=Array.from(e.target.files||[]);e.target.value='';addAttachmentFiles(files);};
+ $('attach').onclick=()=>openAttachmentCategories();
+ $('attachmentPicker').onchange=e=>{const files=Array.from(e.target.files||[]);e.target.value='';chooseMediaFiles(files);};
  const composer=$('composer');
  composer.addEventListener('dragover',e=>{if(Array.from(e.dataTransfer?.types||[]).includes('Files')){e.preventDefault();composer.classList.add('drag-files');}});
  composer.addEventListener('dragleave',e=>{if(!composer.contains(e.relatedTarget))composer.classList.remove('drag-files');});
- composer.addEventListener('drop',e=>{composer.classList.remove('drag-files');if(e.dataTransfer?.files?.length){e.preventDefault();addAttachmentFiles(Array.from(e.dataTransfer.files));}});
- $('input').addEventListener('paste',e=>{if(e.clipboardData?.files?.length){e.preventDefault();addAttachmentFiles(Array.from(e.clipboardData.files));}});
+ composer.addEventListener('drop',e=>{composer.classList.remove('drag-files');if(e.dataTransfer?.files?.length){e.preventDefault();chooseMediaFiles(Array.from(e.dataTransfer.files));}});
+ $('input').addEventListener('paste',e=>{if(e.clipboardData?.files?.length){e.preventDefault();chooseMediaFiles(Array.from(e.clipboardData.files));}});
  document.addEventListener('dragover',e=>{if(Array.from(e.dataTransfer?.types||[]).includes('Files'))e.preventDefault();});
  document.addEventListener('drop',e=>{composer.classList.remove('drag-files');e.preventDefault();});
  renderAttachments();

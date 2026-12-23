@@ -109,7 +109,8 @@ class TaskBudget:
             self._mark("time_budget",f"达到任务时长预算上限（{self.max_seconds:g} 秒）")
             return True
         return False
-    def before_attempt(self):
+    def ensure_next_request(self):
+        """Check before allowing an action that would require another model step."""
         if self.exceeded:raise BudgetExceeded(self.exceeded_code,self.exceeded_message)
         if self.elapsed_seconds()>=self.max_seconds:
             raise self._mark("time_budget",f"达到任务时长预算上限（{self.max_seconds:g} 秒）")
@@ -117,6 +118,8 @@ class TaskBudget:
             raise self._mark("request_budget",f"达到模型请求预算上限（{self.max_model_requests} 次）")
         if self.observed_total_tokens>=self.max_total_tokens:
             raise self._mark("token_budget",f"达到 Token 预算上限（{self.max_total_tokens}；已观测 {self.observed_total_tokens}）")
+    def before_attempt(self):
+        self.ensure_next_request()
         self.requests_started+=1
         self.warn_if_close()
     def constrain_request(self,request):
@@ -178,6 +181,16 @@ class TaskMetrics:
             payload=response.json()
         except Exception:payload=None
         usage=payload.get("usage") if isinstance(payload,dict) else None
+        self._observe_usage(usage)
+
+    def after_runtime_usage(self,usage):
+        """An observed model completion, without inventing an HTTP status."""
+        if self._attempt_starts:
+            self.api_duration_ms+=max(0.0,(time.perf_counter()-self._attempt_starts.pop())*1000.0)
+        self.successful_responses+=1
+        self._observe_usage(usage)
+
+    def _observe_usage(self,usage):
         parsed=parse_provider_usage(usage)
         self.budget.charge(parsed)
         if not parsed or parsed["prompt_tokens"] is None or parsed["completion_tokens"] is None:
