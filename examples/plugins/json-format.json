@@ -1,0 +1,7 @@
+{
+  "name": "json-format",
+  "version": "1.0.0",
+  "description": "Validate and format supplied JSON text. Reject duplicate keys and invalid constants. No file access.",
+  "tool": "plume_json_format",
+  "operation": "json_format"
+}

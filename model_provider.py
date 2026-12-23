@@ -24,6 +24,7 @@ def _thinking(controls):
 
 def request_chat(endpoint, client, provider, system, task):
     """The same Chat Completions parameters, without constructing a tool model."""
+    if endpoint.kind=="chatgpt_plan":raise ValueError("Use the official plan Responses adapter, not Chat Completions")
     from types import SimpleNamespace
     from agent_engine import IncompleteAnswer
     deepseek, controls, meta = _controls(endpoint, provider)
@@ -33,7 +34,7 @@ def request_chat(endpoint, client, provider, system, task):
     if "max_output_tokens" in controls:
         limit="max_tokens" if deepseek or ("max_tokens" in params and "max_completion_tokens" not in params) else "max_completion_tokens"
         request[limit]=controls["max_output_tokens"]
-    if "reasoning_effort" in controls:
+    if "reasoning_effort" in controls and not (deepseek and controls["reasoning_effort"]=="none"):
         request["reasoning_effort"]=controls["reasoning_effort"]
     if deepseek:
         request.update(_thinking(controls))
@@ -54,13 +55,14 @@ def request_chat(endpoint, client, provider, system, task):
 
 
 def make_model(endpoint, client, provider=None):
+    if endpoint.kind=="chatgpt_plan":raise ValueError("Plan tool execution is not yet available")
     from langchain_openai import ChatOpenAI
     deepseek, controls, _ = _controls(endpoint,provider)
     common={"model":endpoint.model,"base_url":endpoint.base,
             "api_key":endpoint.key or "local-no-key","timeout":controls["request_timeout"],"max_retries":0,
             "http_client":client}
     if "max_output_tokens" in controls:common["max_tokens"]=controls["max_output_tokens"]
-    if "reasoning_effort" in controls:common["reasoning_effort"]=controls["reasoning_effort"]
+    if "reasoning_effort" in controls and not (deepseek and controls["reasoning_effort"]=="none"):common["reasoning_effort"]=controls["reasoning_effort"]
     if deepseek:
         from langchain_deepseek import ChatDeepSeek
         if _thinking(controls):

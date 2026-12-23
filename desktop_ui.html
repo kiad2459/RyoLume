@@ -362,7 +362,7 @@ body.maximized #resizeGrip{display:none}
 </style>
 </head>
 <body>
-<div id="startupVeil" role="status" aria-label="RyoLume loading">
+<div id="startupVeil" role="status" aria-label="RyoLume__RYOLUME_BETA_ARIA__ loading">
   <div class="startup-card">
     <svg id="startupInk" viewBox="0 0 410 158" role="img" aria-label="RyoLume" xmlns="http://www.w3.org/2000/svg">
       <g id="startupLetters" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
@@ -370,7 +370,7 @@ body.maximized #resizeGrip{display:none}
       </g>
       <g id="startupPen" transform="translate(22 113)"><g transform="scale(.48) translate(-10 -90)">__PLUME_INLINE_MARK__</g></g>
     </svg>
-    <span class="startup-loading">Loading<span class="startup-dots">…</span></span>
+    <div class="startup-meta">__RYOLUME_BETA_BADGE__<span class="startup-loading">Loading<span class="startup-dots">…</span></span></div>
   </div>
 </div>
 <script>
@@ -431,7 +431,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
 
   <div id="shell">
     <aside id="sidebar" aria-label="导航">
-      <div class="brand" aria-label="RyoLume">__RYOLUME_WORDMARK__</div>
+      <div class="brand" aria-label="RyoLume__RYOLUME_BETA_ARIA__">__RYOLUME_WORDMARK____RYOLUME_BETA_BADGE__</div>
       <button id="newChat" class="primary new-chat" type="button">＋ <span>新建对话</span></button>
       <button id="extensions" class="text-button"></button>
       <div>
@@ -441,7 +441,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
       <div class="search-wrap"><span class="search-icon" aria-hidden="true">⌕</span><input id="search" type="search" autocomplete="off" placeholder="搜索当前工作区的历史" aria-label="搜索历史会话"><kbd>/</kbd></div>
       <div class="history-head"><span>会话记录</span><button class="text-button" type="button" id="archiveToggle" title="已归档">已归档</button><span id="historyCount"></span></div>
       <div id="history" class="history"></div>
-      <div class="sidebar-foot"><div class="sidebar-actions"><button id="settingsBtn" class="text-button" type="button">⚙ 设置</button><button id="updateBtn" type="button" class="text-button update-button" title="检查更新" aria-label="检查更新"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5m-4 8a8 8 0 0 0 14 3l3-3m0 5v-5h-5"/></svg><span id="updateDot" hidden></span></button></div><span id="versionFoot"></span></div>
+      <div class="sidebar-foot"><div class="sidebar-actions"><button id="settingsBtn" class="text-button" type="button">⚙ 设置</button><button id="updateBtn" type="button" class="text-button update-button" title="检查更新" aria-label="检查更新"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5m-4 8a8 8 0 0 0 14 3l3-3m0 5v-5h-5"/></svg><span id="updateDot" hidden aria-hidden="true"></span><span id="updateBetaDot" hidden aria-hidden="true"></span></button></div><span id="versionFoot"></span></div>
     </aside>
 
     <main class="new-draft">
@@ -459,10 +459,10 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
       </div>
       <div class="composer-wrap" id="composerWrap">
         <div id="composer">
-          <div id="attachmentDestination" hidden role="status"></div>
+          <div class="attachment-status"><div id="attachmentDestination" hidden role="status"></div><button type="button" id="cancelReading" class="text-button" hidden>取消读取</button></div>
           <div id="attachmentList" class="attachment-list" hidden></div>
           <div id="attachmentRange" class="range-strip" role="group" hidden></div>
-          <input type="file" id="attachmentPicker" accept=".txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.html,.htm,.css,.js,.ts,.jsx,.tsx,.py,.c,.h,.cpp,.hpp,.java,.rs,.go,.sql,.log,.ini,.toml,.sh,.ps1,.rst,.tex,.v,.sv,.pat,.pdf,.docx" multiple hidden aria-hidden="true">
+          <input type="file" id="attachmentPicker" accept=".txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.html,.htm,.css,.js,.ts,.jsx,.tsx,.py,.c,.h,.cpp,.hpp,.java,.rs,.go,.sql,.log,.ini,.toml,.sh,.ps1,.rst,.tex,.v,.sv,.pat,.pdf,.docx,.xlsx,.png,.jpg,.jpeg,.webp" multiple hidden aria-hidden="true">
           <section id="approval" hidden role="region" aria-labelledby="approvalTitle">
             <div class="reviewHeading"><strong id="approvalTitle" aria-live="polite"></strong><small id="reviewScope"></small></div>
             <pre id="approvalText" tabindex="0" dir="ltr"></pre>
@@ -473,6 +473,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
             </div>
           </section>
           <textarea id="input" rows="2" placeholder="告诉 RyoLume 你想完成什么…" aria-label="任务输入"></textarea>
+          <div id="planComposer" class="form-note" hidden><span>使用 ChatGPT 订阅 · 文本预览</span> <button id="planComposerUsage" type="button" class="text-button">管理用量</button></div>
           <div class="composer-tools">
             <button id="workspaceBtn" class="chip" type="button" title="选择工作区"><span aria-hidden="true">▱</span><span id="workspaceName">选择工作区</span><span aria-hidden="true">▾</span></button>
             <button id="modelChip" class="model-chip" type="button" title="模型与供应商设置"><span class="model-dot" aria-hidden="true"></span><span id="modelChipText">未配置供应商</span></button>
@@ -560,6 +561,17 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
           <h2>模型与供应商</h2>
           <p class="sub">供应商相互隔离。切换或移除一个供应商不会改写其他供应商；未声明的能力不会显示为可用参数。</p>
           <div class="panel-head"><h3>供应商</h3><button id="addProvider" class="secondary" type="button">＋ 添加供应商</button></div>
+          <div class="card" id="planCard">
+            <h3>ChatGPT 订阅（实验）</h3>
+            <p class="form-note">订阅额度由 ChatGPT 管理。此预览仅支持文字及文本附件分析，不支持本地工具和 Codex 执行引擎。</p>
+            <div class="buttonRow">
+              <button id="planLogin" class="primary" type="button">Continue with ChatGPT</button>
+              <button id="planCancel" class="secondary" type="button" hidden>取消登录</button>
+              <button id="planSettingsUsage" class="text-button" type="button">管理用量</button>
+            </div>
+            <div id="planAccountRows" class="provider-list"></div>
+            <p id="planMessage" role="status" class="form-note"></p>
+          </div>
           <div id="providerList" class="provider-list"></div>
           <div id="providerEditor" class="card provider-editor" hidden>
             <div class="editor-head"><h3 id="pfEditorTitle">编辑供应商</h3><button id="pfClose" class="text-button" type="button">收起</button></div>
@@ -629,6 +641,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
             </details>
             <details class="advanced">
               <summary>高级：任务预算与工具上限</summary>
+              <p class="muted" id="teamHint">文字任务以 /team 开头可启用协作：规划者与审核者只读，执行者沿用当前权限，所有请求共享预算。</p>
               <div class="settingRow"><div><strong>每个任务最多调用工具次数</strong><p>适用于之后的新任务，默认 12，范围 1–30。</p></div><input id="prefMaxTools" type="number" min="1" max="30" step="1" value="12"></div>
               <p class="form-note">预算按每个任务独立计算。达到任一上限会暂停后续模型调用与工具操作；在途的已批准命令会被停止。重试也计入实际 API 请求次数。</p>
               <div class="form-grid-3">
@@ -744,9 +757,13 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
   <div id="usageDetailBody"></div>
   <div class="modalFoot"><button id="usageDialogClose" class="secondary" type="button">关闭</button></div>
 </dialog>
+<dialog id="releaseNoticeDialog" aria-labelledby="releaseNoticeTitle">
+  <div class="dialogPadding"><div class="eyebrow" id="releaseNoticeEyebrow">RyoLume</div><h2 id="releaseNoticeTitle" style="margin:2px 0 0;font-size:1.25rem">版本更新公告</h2><p id="releaseNoticeVersion"></p><ul id="releaseNoticeNotes"></ul></div>
+  <div class="modalFoot update-actions"><button id="releaseNoticeDismiss" class="secondary" type="button">本版本不再提醒</button><button id="releaseNoticeClose" class="primary" type="button">知道了</button></div>
+</dialog>
 <dialog id="updateDialog" aria-labelledby="updateTitle">
-  <div class="dialogPadding"><div class="eyebrow">RyoLume</div><h2 id="updateTitle" style="margin:2px 0 0;font-size:1.15rem">软件更新</h2><p id="updateStatus" role="status"></p><div id="updateNotes" hidden></div><p id="updateHint"></p></div>
-  <div class="modalFoot update-actions"><button id="updateClose" class="secondary" type="button">关闭</button><button id="updateCheck" class="secondary" type="button">检查更新</button><button id="updatePage" class="secondary" type="button">发布页</button><button id="updateDownload" class="primary" type="button" hidden>下载更新</button><button id="updateFolder" class="primary" type="button" hidden>打开安装包位置</button></div>
+  <div class="dialogPadding"><div class="eyebrow">RyoLume</div><h2 id="updateTitle" style="margin:2px 0 0;font-size:1.15rem">软件更新</h2><div id="updateChannels" class="update-channels" role="group" aria-label="更新渠道"><button id="updateStable" class="secondary" type="button" aria-pressed="true">正式版</button><button id="updateBeta" class="secondary" type="button" aria-pressed="false">测试版</button></div><p id="updateChannelHint" class="update-channel-hint"></p><p id="updateStatus" role="status"></p><div id="updateNotes" hidden></div><p id="updateHint"></p></div>
+  <div class="modalFoot update-actions"><button id="updateClose" class="secondary" type="button">关闭</button><button id="updateCheck" class="secondary" type="button">检查更新</button><button id="updatePage" class="secondary" type="button">发布页</button><button id="updateDownload" class="primary" type="button" hidden>下载更新</button><button id="updateCancel" type="button" class="secondary" hidden>取消下载</button><button id="updateFolder" class="primary" type="button" hidden>打开安装包位置</button></div>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="resizeGrip" title="调整窗口大小" aria-hidden="true"></div>
@@ -889,9 +906,14 @@ async function savePrefs(patch,silent){
 
 function renderModelChip(){
   const p=currentProvider();
-  if(!p||!p.selected_model){ $('modelChipText').textContent=localize('添加模型'); $('modelChip').title='打开模型与供应商设置'; refreshQuickEffort(); return; }
-  $('modelChipText').textContent=p.name+' · '+(p.selected_model||localize('未选模型'));
-  $('modelChip').title=p.name+' · '+(p.base_url||'');
+  $('planComposer').hidden=p?.kind!=='chatgpt_plan';
+  const chip=$('modelChip');
+  if(!p||!p.selected_model){ $('modelChipText').textContent=localize('添加模型'); chip.title=localize('打开模型与供应商设置'); chip.setAttribute('aria-label',chip.title); refreshQuickEffort(); return; }
+  const modelName=p.model_metadata?.[p.selected_model]?.display_name||p.selected_model;
+  // Account email can be much longer than the model. Never put it ahead of the model.
+  $('modelChipText').textContent=p.kind==='chatgpt_plan'?modelName:modelName+' · '+p.name;
+  chip.title=modelName+' · '+p.name+(p.kind!=='chatgpt_plan'&&p.base_url?' · '+p.base_url:'');
+  chip.setAttribute('aria-label',chip.title);
   refreshQuickEffort();
 }
 function renderWorkspaceUI(){
@@ -1038,7 +1060,7 @@ function renderChat(keepPosition=false){
     conv.messages.forEach((msg,i)=>{
       if(LOG_KINDS.includes(msg.kind)){if(!logs.length)logStart=i;logs.push(msg);return;}
       if(msg.kind==='user'){flush();const row=mk('div','message user');row.append(mk('div','bubble',msg.value));container.append(row);return;}
-      if(msg.kind==='agent'){container.append(agentRow(msg.value));flush();return;}
+      if(msg.kind==='agent'){container.append(agentRow(msg.value));for(const file of msg.files||[])container.append(resultCard(conv.id,file));flush();return;}
       if(msg.kind==='info')container.append(mk('div','info-note',msg.value));
     });
     if(!state.running)flush();
@@ -1104,7 +1126,7 @@ function updateRunningControls(){
 }
 function setReadyStatus(text){ $('status').textContent=text||'就绪'; renderRuntimeStatus(); }
 function setTaskState(nextState,label){
-  const phase={preparing:tr('准备中','Preparing'),waiting_model:label==='正在分析'?tr('正在分析','Analyzing'):tr('正在思考','Thinking'),
+  const phase={preparing:tr('准备中','Preparing'),waiting_model:label==='协作 · 规划中'?tr('协作 · 规划中','Team · planning'):label==='协作 · 复核中'?tr('协作 · 复核中','Team · reviewing'):label==='正在分析'?tr('正在分析','Analyzing'):tr('正在思考','Thinking'),
     running_tool:tr('正在执行','Working'),waiting_approval:tr('等待确认','Review'),rate_limited:tr('限流重试','Rate limited'),writing:tr('正在回答','Replying')};
   label=phase[nextState]||label;
   state.task={state:nextState,label:label||''};
@@ -1233,6 +1255,7 @@ async function send(manual){
     if(!p){showToast('请先配置并选择模型供应商');openSettings('providers');return;}
     if(!p.selected_model){showToast('请先为当前供应商选择模型');openSettings('providers');return;}
     const cs=state.credentialStatus[p.id]||{};
+    if(p.kind==='chatgpt_plan'&&!cs.stored){showToast(tr('请先登录 ChatGPT','Sign in with ChatGPT first'));openSettings('providers');return;}
     if(p.credential_mode==='windows'&&!cs.stored){showToast('当前供应商还没有可用的 API Key');openSettings('providers');return;}
   }
   if(!state.conversation)state.conversation=newDraft(state.workspace);
@@ -1339,7 +1362,7 @@ function handleEvent(e){
     conv.messages.push({kind:e.kind,value:e.value,ts:new Date().toISOString()}); renderChat();
   }else if(e.kind==='reply'){
     const draft=streaming,follow=nearEnd();
-    conv.messages.push({kind:'agent',value:e.value,ts:new Date().toISOString(),status:e.status||''});
+    conv.messages.push({kind:'agent',value:e.value,ts:new Date().toISOString(),status:e.status||'',files:e.files||[]});
     clearStream();renderConversationHeader();renderChat(!!draft&&!follow);
   }
 }
@@ -1354,7 +1377,7 @@ function populateStaticOptions(){
   const composeMode=$('mode'); composeMode.replaceChildren(); modes.forEach(function(v){const o=mk('option',null,permissionLabels[v][0]);o.value=v;composeMode.append(o);});
   const prefPerm=$('prefPermission'); prefPerm.replaceChildren(); modes.filter(v=>v!=='全机访问').forEach(function(v){const o=mk('option',null,permissionLabels[v][0]);o.value=v;prefPerm.append(o);});
   const kindSelect=$('pfKind'); const kinds=state.boot&&state.boot.provider_kinds?state.boot.provider_kinds:{}; kindSelect.replaceChildren();
-  Object.keys(kinds).forEach(function(k){const o=mk('option',null,kinds[k]);o.value=k;kindSelect.append(o);});
+  Object.keys(kinds).filter(k=>k!=='chatgpt_plan').forEach(function(k){const o=mk('option',null,kinds[k]);o.value=k;kindSelect.append(o);});
   const gf=$('prefGeneralFont');gf.replaceChildren();for(let n=12;n<=18;n++){const o=mk('option',null,String(n));o.value=String(n);gf.append(o);}
   if(state.boot&&state.boot.app_version){
     const v=state.boot.app_version;
@@ -1379,7 +1402,7 @@ async function boot(){
     renderAll(); syncPreferenceControls(); autoGrow();
     if(!state.pollStarted){state.pollStarted=true;pollLoop();}
   }catch(err){ showToast('RyoLume 初始化失败：'+err,'error',7000); $('status').textContent='初始化失败'; }
-  finally {await window.__PLUME_INK_READY__; await new Promise(r=>{const fallback=setTimeout(r,120);requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(fallback);r()}))});const veil=$('startupVeil');if(veil){veil.classList.add('startup-done');veil.setAttribute('aria-hidden','true');setTimeout(()=>veil.hidden=true,240);}}
+  finally {await window.__PLUME_INK_READY__; await new Promise(r=>{const fallback=setTimeout(r,120);requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(fallback);r()}))});const veil=$('startupVeil');if(veil){veil.classList.add('startup-done');veil.setAttribute('aria-hidden','true');setTimeout(()=>{veil.hidden=true;showReleaseNotice();},240);}}
 }
 window.addEventListener('pywebviewready',boot);
 
@@ -1531,6 +1554,7 @@ function setProviderMessage(text,error){
 }
 function credentialSummary(p){
   const st=state.credentialStatus[p.id]||{};
+  if(p.kind==='chatgpt_plan')return st.stored?tr('ChatGPT 订阅已连接','ChatGPT plan connected'):tr('需要登录 ChatGPT','ChatGPT sign-in required');
   if(p.credential_mode==='none')return '不使用 API Key';
   if(st.error)return '密钥状态异常';
   if(p.credential_mode==='windows')return st.stored?'密钥：Windows 凭据管理器已保存':'密钥：未保存';
@@ -1538,6 +1562,7 @@ function credentialSummary(p){
 }
 function renderProviderList(){
   const box=clear($('providerList')); const rows=state.providers||[];
+  renderPlanAccounts();
   if(!rows.length){box.append(mk('div','empty-line','还没有供应商。点击“添加供应商”开始。'));return;}
   rows.forEach(function(p){
     const active=p.id===state.config.selected_provider;
@@ -1549,7 +1574,7 @@ function renderProviderList(){
     card.append(mk('div','pc-model',p.selected_model||'尚未选择模型'));
     card.append(mk('div','pc-line',credentialSummary(p)));
     const actions=mk('div','provider-actions');
-    const edit=mk('button','mini-btn','编辑'); edit.type='button'; edit.addEventListener('click',function(){editProvider(p.id);});
+    const edit=mk('button','mini-btn',p.kind==='chatgpt_plan'?tr('管理订阅','Manage plan'):'编辑'); edit.type='button'; edit.addEventListener('click',function(){if(p.kind==='chatgpt_plan')$('planCard').scrollIntoView({block:'center'});else editProvider(p.id);});
     actions.append(edit);
     if(!active){
       const use=mk('button','mini-btn','设为当前'); use.type='button'; use.addEventListener('click',function(){selectActiveProvider(p.id);}); actions.append(use);
@@ -1613,11 +1638,17 @@ function renderEditorCapabilities(){
   const box=clear($('pfCaps')); const caps=state.editorCaps;
   if(!caps){box.append(mk('div','cap-line off','填写模型 ID 后显示能力提示；未确认的参数保持禁用。'));$('pfReasoning').disabled=true;$('pfMaxOut').disabled=true;return;}
   const addCap=function(text,enabled){box.append(mk('div','cap-line'+(enabled?'':' off'),text));};
-  addCap('推理强度：'+(caps.reasoning.adjustable?'可调（'+caps.reasoning.values.join(' / ')+'）。'+caps.reasoning.reason:'已禁用。'+caps.reasoning.reason),caps.reasoning.adjustable);
-  addCap('最大输出：'+(caps.max_output.supported?'可用。'+caps.max_output.reason:'已禁用。'+caps.max_output.reason),caps.max_output.supported);
-  addCap('请求超时：可调。'+caps.timeout.reason,true);
-  addCap(caps.tool_calling.reason,caps.tool_calling.declared);
-  if(caps.context_length)addCap('上下文长度提示：'+Number(caps.context_length).toLocaleString()+' tokens（来自模型列表元数据）。',true);
+  const effort=caps.reasoning.adjustable?caps.reasoning.values.join(' / '):tr('模型未声明支持，已禁用','Disabled until the model advertises support');
+  addCap(tr('推理强度 · ','Effort · ')+effort,caps.reasoning.adjustable);
+  addCap(caps.max_output.supported?tr('可设置输出上限','Adjustable output limit'):tr('供应商未声明输出上限参数','Output limit parameter not declared'),caps.max_output.supported);
+  addCap(tr('超时由客户端控制','Timeout enforced by the client'),true);
+  addCap(caps.tool_calling.declared?tr('服务声明支持工具调用','Tool calls advertised'):tr('未确认工具调用支持','Tool support unconfirmed'),caps.tool_calling.declared);
+  addCap(caps.vision?.supported?tr('可接收静态图片','Still images supported'):tr('图片输入未确认，禁止发送图片','No confirmed image support. Image transfer disabled.'),!!caps.vision?.supported);
+  addCap(caps.stream?.supported?tr('使用流式回答','Streaming enabled'):tr('未声明流式回答','Streaming not declared'),!!caps.stream?.supported);
+  if(caps.context_length){
+    const source=caps.context_source==='model_metadata'?tr('模型列表','Model list'):tr('供应商文档','Provider documentation');
+    addCap(tr('上下文 · ','Context · ')+Number(caps.context_length).toLocaleString()+' tokens · '+source,true);
+  }
   if(caps.reasoning.adjustable){const pref=$('pfReasoning').value;setEffortOptions($('pfReasoning'),caps.reasoning,pref);}
   $('pfReasoning').disabled=!caps.reasoning.adjustable; $('pfReasoning').title=caps.reasoning.reason;
   $('pfMaxOut').disabled=!caps.max_output.supported; $('pfMaxOut').title=caps.max_output.reason;
@@ -1626,7 +1657,9 @@ function renderEditorCapabilities(){
 async function refreshEditorCapabilities(){
   const draft=draftProvider(); const seq=(state.capRequest||0)+1; state.capRequest=seq;
   if(!draft.selected_model){state.editorCaps=null;renderEditorCapabilities();return;}
-  const p=providerById(draft.id); const meta=(p&&p.model_metadata&&p.model_metadata[draft.selected_model])||{};
+  const p=providerById(draft.id),probe=state.ticket&&state.probedModels;
+  const match=q=>q&&q.kind===draft.kind&&q.base_url===draft.base_url;
+  const meta=(match(probe)?probe.metadata?.[draft.selected_model]:match(p)?p.model_metadata?.[draft.selected_model]:null)||{};
   try{
     const r=await window.pywebview.api.preview_capabilities({kind:draft.kind,model:draft.selected_model,base_url:draft.base_url,metadata:meta});
     if(seq!==state.capRequest)return;
@@ -1664,7 +1697,7 @@ async function discoverProvider(){
   const r=await window.pywebview.api.probe_provider(draft,key);
   if(JSON.stringify(draft)!==JSON.stringify(draftProvider())||key!==$('pfSecret').value.trim())return;
   if(r.error){setProviderMessage(r.error,true);return}
-  state.ticket=r.ticket;$('pfManual').checked=false;
+  state.ticket=r.ticket;state.probedModels={kind:draft.kind,base_url:draft.base_url,metadata:r.metadata};$('pfManual').checked=false;
   const list=clear($('pfModelList'));
   for(const id of r.models)list.append(new Option(id,id));
   if(!r.models.includes($('pfModel').value))$('pfModel').value=r.models[0];

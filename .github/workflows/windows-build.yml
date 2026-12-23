@@ -1,7 +1,7 @@
 name: Windows unsigned build
 on:
   push:
-    branches: [main, signing-ci]
+    branches: [signing-ci]
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,9 +31,18 @@ jobs:
           $reports = Join-Path $env:RUNNER_TEMP 'ryolume-reports'
           $runtime = Join-Path $env:RUNNER_TEMP 'v041-runtime.zip'
           New-Item -ItemType Directory -Path $reports | Out-Null
-          Invoke-WebRequest -Uri 'https://github.com/kiad2459/RyoLume/releases/download/v0.4.1/RyoLume-v0.4.1-Windows-x64-portable.zip' -OutFile $runtime
-          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'ec82027fa63c1614cd2b32cae5a45e9583a0f492e1e409d2d22663670893824d') { throw 'Runtime digest mismatch' }
-          python tools/windows/build_preview.py --step prepare --base $base --runtime $runtime --reports $reports
+          Invoke-WebRequest -Uri 'https://github.com/kiad2459/RyoLume/releases/download/v0.3.0-alpha.2/RyoLume-v0.3.0-alpha.2-Windows-x64-portable.zip' -OutFile $runtime
+          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'b5e5dde5fa87d09060a21db623cef63d6f3623362b348385c7a42a843e9b27a8') { throw 'Runtime digest mismatch' }
+          $wheelhouse = Join-Path $env:RUNNER_TEMP 'ryolume-wheels'
+          New-Item -ItemType Directory -Path $wheelhouse | Out-Null
+          $wheels = Get-Content tools/windows/document-wheels.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          foreach ($wheel in $wheels) {
+            if (-not $wheel.url.StartsWith('https://files.pythonhosted.org/') -or $wheel.file -notmatch '^[A-Za-z0-9_.-]+\.whl$') { throw 'Unexpected pinned wheel' }
+            $target = Join-Path $wheelhouse $wheel.file
+            Invoke-WebRequest -Uri $wheel.url -OutFile $target
+            if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() -ne $wheel.sha256) { throw 'Wheel digest mismatch' }
+          }
+          python tools/windows/build_preview.py --step prepare --base $base --runtime $runtime --reports $reports --wheelhouse $wheelhouse
           if ($LASTEXITCODE -ne 0) { throw 'Runtime preparation failed' }
           $wixDir = Join-Path $env:RUNNER_TEMP 'ryolume-wix'
           dotnet tool install wix --tool-path $wixDir --version 5.0.2
@@ -65,7 +74,7 @@ jobs:
           $view = Get-Content -LiteralPath $env:PLUME_WEBVIEW_REPORT -Raw -Encoding UTF8 | ConvertFrom-Json
           $completed = @($view.checks.PSObject.Properties)
           Write-Host "WebView2 result: $($view.status); checks: $($completed.Count)"
-          if ($view.status -ne 'PASS' -or $completed.Count -lt 118) {
+          if ($view.status -ne 'PASS' -or $completed.Count -lt 162) {
             Write-Host "Last check: $($completed[-1].Name)"
             Write-Host "Error: $($view.error)"
             Write-Host "Traceback: $($view.traceback)"

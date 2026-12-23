@@ -38,6 +38,9 @@ class AccountTools(Tools):
         name=action.get("action")
         if self.stopped():return "已停止"
         if self.access_guard and not self.access_guard(action):return "用户拒绝授权，未执行操作"
+        if name in ("read_document","create_document","organize_files"):
+            # These tools are workspace-only even under account file scope.
+            return super().act(action)
         if name=="web_search":
             from public_search import authorized_search
             if not self.access_guard:return "Search requires an active scope"

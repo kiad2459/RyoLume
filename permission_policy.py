@@ -19,9 +19,9 @@ class PermissionPolicy:
         if self.mode not in MODES:raise ValueError("未知权限档位")
     def needs_approval(self, action, root=None):
         name=action.get("action")
-        if name in {"list_files","read_file"}:return False
-        if name in {"write_file","run_command"} and self.mode==PLAN:return False
-        if name=="write_file":
+        if name in {"list_files","read_file","read_document","search_files"}:return False
+        if name in {"write_file","run_command","create_document","organize_files"} and self.mode==PLAN:return False
+        if name in ("write_file","create_document"):
             return self.mode == STRICT
         if name=="run_command":
             return not (self.mode in (LOW,FULL) and classify(action.get("command"),root))
@@ -32,15 +32,15 @@ class PermissionPolicy:
         Read-only planning is deliberately not an approval mode: allowing a user
         to approve a write would turn it back into a write-capable session.
         """
-        if self.mode==PLAN and action.get("action") in {"write_file","run_command"}:
+        if self.mode==PLAN and action.get("action") in {"write_file","run_command","create_document","organize_files"}:
             return "只读规划模式：仅允许列目录和读取文件，已阻止写入或执行命令。"
         return ""
     @property
     def description(self):
         if self.mode==FULL:return "按工作区和供应商一次授权；允许当前账户可访问的本地固定磁盘文本路径。当前工作区常规文本编辑与白名单只读命令免重复确认；外部修改、敏感传输和其他命令仍需明确确认，不自动提权。"
         if self.mode==STRICT:return "每次写文件和执行命令都确认。"
-        if self.mode==WORKSPACE:return "允许在当前工作区自动创建/修改文本文件；每条 PowerShell 命令仍须确认。"
-        if self.mode==LOW:return "允许当前工作区文本读写和经参数与路径校验的只读查询自动执行；其他命令仍须确认。"
+        if self.mode==WORKSPACE:return "允许在当前工作区自动创建/修改文本文件和新文档；每条 PowerShell 命令仍须确认。"
+        if self.mode==LOW:return "允许当前工作区文本读写、创建新文档和经参数与路径校验的只读查询自动执行；其他命令仍须确认。"
         return "只读分析：可列目录、读文件；写入和命令直接拒绝，不提供批准入口。"
 
 class SessionConsent:

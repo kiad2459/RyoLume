@@ -30,7 +30,7 @@ class LoopGuard:
         if self.halted:return ("任务已暂停："+self.reason,True)
         name=action.get("action")
         signature=self.signature(action)
-        key=(signature,"write") if name=="write_file" else (signature,self.state_version)
+        key=(signature,"write") if name in {"write_file","create_document","organize_files"} else (signature,self.state_version)
         count=self._counts.get(key,0)+1;self._counts[key]=count
         if count<self.repeat_limit:return None
         self.duplicates_skipped+=1
@@ -43,7 +43,7 @@ class LoopGuard:
         return self._warn("检测到重复工具调用，已跳过本次执行。请调整策略后继续。")
     def after(self,action,result):
         text=str(result or "")
-        if action.get("action")=="write_file" and text.startswith("已写入"):
+        if action.get("action") in ("write_file","create_document","organize_files") and text.startswith(("已写入","已创建并回读","已移动")):
             self.state_version+=1
         outcome=hashlib.sha256(text.encode("utf8","replace")).digest()
         self.stalled=self.stalled+1 if outcome in self.outputs or not text.strip() else 0
