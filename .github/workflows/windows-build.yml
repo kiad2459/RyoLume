@@ -31,8 +31,8 @@ jobs:
           $reports = Join-Path $env:RUNNER_TEMP 'ryolume-reports'
           $runtime = Join-Path $env:RUNNER_TEMP 'v041-runtime.zip'
           New-Item -ItemType Directory -Path $reports | Out-Null
-          Invoke-WebRequest -Uri 'https://github.com/kiad2459/RyoLume/releases/download/v0.3.0-alpha.2/RyoLume-v0.3.0-alpha.2-Windows-x64-portable.zip' -OutFile $runtime
-          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'b5e5dde5fa87d09060a21db623cef63d6f3623362b348385c7a42a843e9b27a8') { throw 'Runtime digest mismatch' }
+          Invoke-WebRequest -Uri 'https://github.com/kiad2459/RyoLume/releases/download/v0.4.1.01beta/RyoLume-v0.4.1.01beta-Windows-x64-portable.zip' -OutFile $runtime
+          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9ba31be8a1a9ab471193dc5e483b77402c366dd460a7fbc7714b31090e9e7842') { throw 'Runtime digest mismatch' }
           $wheelhouse = Join-Path $env:RUNNER_TEMP 'ryolume-wheels'
           New-Item -ItemType Directory -Path $wheelhouse | Out-Null
           $wheels = Get-Content tools/windows/document-wheels.json -Raw -Encoding UTF8 | ConvertFrom-Json

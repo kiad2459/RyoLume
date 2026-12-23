@@ -49,8 +49,13 @@ def unpack(cache, dest=None, fetch=False):
                 if not out.resolve().is_relative_to(Path(dest).resolve()):
                     raise ValueError("Invalid wheel member")
                 out.parent.mkdir(exist_ok=True, parents=True)
+                data=z.read(entry)
+                if out.exists():
+                    if not out.is_file() or out.read_bytes()!=data:
+                        raise ValueError("Existing wheel entry differs from verified wheel")
+                    continue
                 with out.open("xb") as f:
-                    f.write(z.read(entry))
+                    f.write(data)
 
 
 if __name__ == "__main__":

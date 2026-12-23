@@ -1,7 +1,7 @@
 """Build a local, versioned, side-by-side preview. No setup, upload or signing.
 
 Use python tools/windows/build_preview.py --help. Staging reads Git-tracked
-source and only the runtime portion of the hash-pinned Alpha 2 portable ZIP.
+source and only the runtime portion of the hash-pinned public Beta portable ZIP.
 """
 import argparse
 import hashlib
@@ -19,7 +19,7 @@ sys.path.insert(0,str(ROOT))
 from version_info import APP_VERSION
 from release_version import installer_family,is_beta_build
 
-BASE_SHA="b5e5dde5fa87d09060a21db623cef63d6f3623362b348385c7a42a843e9b27a8"
+BASE_SHA="9ba31be8a1a9ab471193dc5e483b77402c366dd460a7fbc7714b31090e9e7842"
 FAMILY=installer_family(APP_VERSION)
 PRODUCT="RyoLume-v"+APP_VERSION+"-Windows-x64"
 
@@ -164,7 +164,7 @@ if __name__=="__main__":
     if not __debug__:raise SystemExit("Build checks require an interpreter without -O")
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--base",type=Path,required=True,help="New private output directory, outside the repository")
-    cli.add_argument("--runtime",type=Path,help="Pinned Windows x64 Alpha 2 portable archive")
+    cli.add_argument("--runtime",type=Path,help="Pinned Windows x64 public Beta portable archive")
     cli.add_argument("--wix",type=Path,help="WiX 5 CLI, with WixToolset.UI.wixext available")
     cli.add_argument("--wheelhouse",type=Path,help="Verified document runtime wheels")
     cli.add_argument("--reports",type=Path,required=True,help="Local test logs")
