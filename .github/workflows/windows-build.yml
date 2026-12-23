@@ -46,7 +46,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $base = Join-Path $env:RUNNER_TEMP 'ryolume-build'
           $reports = Join-Path $env:RUNNER_TEMP 'ryolume-reports'
-          $env:PYTHONPATH = "$env:GITHUB_WORKSPACE;${base}\payload\.deps"
+          # Isolated MCP subprocesses use -I and locate dependencies relative to their source.
+          Copy-Item -LiteralPath (Join-Path $base 'payload\.deps') -Destination (Join-Path $env:GITHUB_WORKSPACE '.deps') -Recurse
+          $env:PYTHONPATH = "$env:GITHUB_WORKSPACE;$env:GITHUB_WORKSPACE\.deps"
           python -m unittest discover -v 2>&1 | Tee-Object -FilePath (Join-Path $reports 'units.txt')
           if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed' }
           python acceptance_v02.py --out (Join-Path $reports 'e2e.json')

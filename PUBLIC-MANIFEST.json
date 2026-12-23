@@ -1,8 +1,8 @@
 [
   {
     "path": ".github/workflows/windows-build.yml",
-    "sha256": "707f715b96daf25027ba04af094f0c9420ede65230d47cffaf43fc5b48be53b1",
-    "bytes": 4586
+    "sha256": "5692f043b8a4be9326a9d3db3b0328da7a2aa36fc65d4806b030f027124dbeb1",
+    "bytes": 4818
   },
   {
     "path": ".gitignore",
