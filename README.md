@@ -3,9 +3,12 @@
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
-> Beta v0.4.1.04beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
+> Beta v0.4.1.05beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
 
 ## Beta highlights
+
+- Original continuous ink-wave vector flow, actual playback speed changes across supported effort settings.
+- Model selector shows only the model name; provider sections and favorites remain in the menu.
 
 - Inline and rounded vector reasoning slider with continuous drag and discrete model-supported selection.
 - Provider-grouped model picker with a separate local favorites section.

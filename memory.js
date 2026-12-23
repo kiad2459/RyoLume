@@ -202,7 +202,26 @@ $('persistentConfirm').onclick=()=>{
   $('persistentDialog').close();renderPersistent();
 };
 Object.assign(I18N_EN,{'持续任务预算':'Persistent task budget','仅长任务使用独立预算。普通对话仍走一次请求；权限、取消和重复执行保护不变。':'Long tasks use a separate budget. Plain chat remains one request; permissions, cancellation and loop protection stay in place.','模型请求上限':'Maximum model requests','累计观测 Token 上限':'Observed token cap','运行时间上限（秒）':'Time limit (seconds)','工具步数上限':'Maximum tool steps','启用':'Enable','持续模式':'Persistent mode'});
-let effortDragging=false;
+let effortDragging=false,effortFlowFrame=0,effortFlowAnimation=null,effortFlowRate=0;
+function syncEffortFlowRate(strength){
+  const rate=.48+1.92*strength;
+  const panel=$('effortSliderPanel');
+  panel.dataset.flowRate=rate.toFixed(3);
+  if(effortFlowFrame)return;
+  effortFlowFrame=requestAnimationFrame(()=>{
+    effortFlowFrame=0;
+    const desired=Number(panel.dataset.flowRate);
+    const svg=$('effortPulse').querySelector('svg');
+    const wave=svg.getAnimations().find(a=>a.animationName==='ryo-ink-flow');
+    if(!wave)return;
+    if(wave!==effortFlowAnimation||Math.abs(desired-effortFlowRate)>.001){
+      // updatePlaybackRate preserves current timeline phase; avoid CSS duration restarts.
+      if(typeof wave.updatePlaybackRate==='function')wave.updatePlaybackRate(desired);
+      else wave.playbackRate=desired;
+      effortFlowAnimation=wave;effortFlowRate=desired;
+    }
+  });
+}
 function renderEffortSlider(){
   const range=$('effortSlider'),values=quickCaps,select=$('quickEffort'),panel=$('effortSliderPanel');
   const inline=$('effortInline'),button=$('quickEffortPick');
@@ -218,7 +237,7 @@ function renderEffortSlider(){
   const strength=last?index/last:0;
   panel.style.setProperty('--effort-progress',String(strength*100)+'%');
   panel.style.setProperty('--effort-intensity',String(strength));
-  // Keep animation phase stable while crossing effort thresholds; brightness changes smoothly.
+  syncEffortFlowRate(strength);
   panel.classList.toggle('effort-inactive',range.disabled);
   button.title=tr('推理强度 · '+label+'（滑动调整）','Reasoning effort · '+label+' (slide to change)');
 }
