@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light" data-initial-accent="__INITIAL_ACCENT__" data-initial-theme="__INITIAL_THEME__">
+<html data-native-backdrop="__NATIVE_DESKTOP_BACKDROP__" data-startup-glass="__STARTUP_GLASS__" data-startup-clear="__STARTUP_CLEAR__" data-brand-motion="__STARTUP_MOTION__" data-signature-flow="__SIGNATURE_FLOW__" lang="zh-CN" data-theme="__INITIAL_RESOLVED_THEME__" data-initial-accent="__INITIAL_ACCENT__" data-initial-theme="__INITIAL_THEME__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -369,10 +369,11 @@ body.maximized #resizeGrip{display:none}
 <body>
 <div id="startupVeil" role="status" aria-label="RyoLume__RYOLUME_BETA_ARIA__ loading">
   <div class="startup-card">
-    <svg id="startupInk" viewBox="0 0 410 158" role="img" aria-label="RyoLume" xmlns="http://www.w3.org/2000/svg">
+    <svg id="startupInk" viewBox="8 15 424 165" role="img" aria-label="RyoLume" xmlns="http://www.w3.org/2000/svg">
       <g id="startupLetters" fill="none" stroke="currentColor" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M22 113 L39 43 Q45 31 62 34 Q87 37 82 57 Q76 75 41 76 L76 113"/><path d="M93 78 Q82 104 95 110 Q108 116 125 81 L111 125 Q105 141 91 136"/><path d="M135 98 Q139 77 153 79 Q170 82 163 102 Q154 117 141 110 Q132 105 135 98"/><path d="M183 36 Q174 83 168 111 Q194 98 211 110"/><path d="M222 80 Q209 110 225 113 Q243 114 253 81 L246 105 Q245 116 260 108"/><path d="M270 81 L262 111 Q276 79 290 82 Q301 83 294 107 Q309 80 323 84 Q333 87 326 107 Q327 115 340 107"/><path d="M350 97 Q373 94 374 84 Q375 74 363 79 Q348 83 346 99 Q344 117 366 112 Q379 109 388 102"/>
       </g>
+      __RYOLUME_ORBIT__
       <g id="startupPen" transform="translate(22 113)"><g transform="scale(.48) translate(-10 -90)">__PLUME_INLINE_MARK__</g></g>
     </svg>
     <div class="startup-meta">__RYOLUME_BETA_BADGE__<span class="startup-loading">Loading<span class="startup-dots">…</span></span></div>
@@ -394,20 +395,28 @@ function applyBrandAccent(value,dark){
  if(typeof syncBrandImages==="function")syncBrandImages();
 }
 (()=>{const r=document.documentElement,t=r.dataset.initialTheme,dark=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);r.dataset.theme=dark?'dark':'light';applyBrandAccent(r.dataset.initialAccent,dark)})();
+/*SIGNATURE_TRACK*/
 window.__PLUME_INK_READY__=new Promise(resolve=>{
- const letters=[...document.querySelectorAll('#startupLetters path')],pen=document.getElementById('startupPen');
- const lengths=letters.map(p=>p.getTotalLength()),total=lengths.reduce((a,b)=>a+b,0);
- let done=false,started=null;
- letters.forEach((p,i)=>{p.style.strokeDasharray=lengths[i];p.style.strokeDashoffset=lengths[i]});
- function finish(){if(done)return;done=true;letters.forEach(p=>p.style.strokeDashoffset=0);pen.style.opacity='0';resolve();}
- if(matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
- function draw(t){if(done)return;if(started===null)started=t;let d=Math.min(1,(t-started)/2000)*total;
-   let remaining=d,point=null;
-   letters.forEach((p,i)=>{let n=Math.max(0,Math.min(lengths[i],remaining));p.style.strokeDashoffset=lengths[i]-n;if(remaining>=0)point=p.getPointAtLength(n);remaining-=lengths[i]});
-   if(point)pen.setAttribute('transform','translate('+point.x+' '+point.y+')');
-   if(d>=total){finish();return;}requestAnimationFrame(draw);
- }
- requestAnimationFrame(draw);setTimeout(finish,2800);
+ const letters=[...document.querySelectorAll('#startupLetters path:not(.signature-rail)')],pen=document.getElementById('startupPen'),veil=document.getElementById('startupVeil');
+ const lengths=letters.map(p=>Math.max(1,p.getTotalLength())),total=lengths.reduce((a,b)=>a+b,0),duration=1850,animations=[];
+ let done=false,penFrame=0;
+ function finish(){if(done)return;done=true;cancelAnimationFrame(penFrame);animations.forEach(a=>a.cancel());letters.forEach(p=>p.style.strokeDashoffset=0);if(pen)pen.style.opacity='0';veil.classList.remove('ink-writing');resolve();}
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches||!letters.length){finish();return;}
+ veil.classList.add('ink-writing');
+ letters.forEach((p,i)=>{p.style.strokeDasharray=lengths[i]+' '+lengths[i];p.style.strokeDashoffset=lengths[i]});
+ requestAnimationFrame(()=>{
+   if(done)return;const start=performance.now();let elapsed=0;
+   letters.forEach((p,i)=>{const ms=duration*lengths[i]/total;animations.push(p.animate([{strokeDashoffset:lengths[i]},{strokeDashoffset:0}],{duration:ms,delay:elapsed,easing:'linear',fill:'both'}));elapsed+=ms});
+   // Only the visible original pen needs a tracked position. Personalized ink
+   // uses browser-native path animations and no JavaScript per-frame loop.
+   if(pen&&getComputedStyle(pen).display!=='none'){
+     let active=0,offset=0;function track(t){if(done)return;const d=Math.min(1,Math.max(0,(t-start)/duration))*total;while(active<lengths.length-1&&d>offset+lengths[active]){offset+=lengths[active++]}
+       const point=letters[active].getPointAtLength(Math.max(0,Math.min(lengths[active],d-offset)));pen.setAttribute('transform','translate('+point.x+' '+point.y+')');if(d<total)penFrame=requestAnimationFrame(track)}
+     penFrame=requestAnimationFrame(track);
+   }
+   Promise.allSettled(animations.map(a=>a.finished)).then(finish);
+ });
+ setTimeout(finish,2600);
 });
 </script>
 <div id="app">
@@ -439,11 +448,13 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
         <button class="menu-item" type="button" role="menuitem" data-menu-action="about">诊断与关于</button>
       </div></div>
     </nav>
-    <button id="workspaceBtn" class="chip" type="button" title="选择工作区"><span aria-hidden="true">▱</span><span id="workspaceName">选择工作区</span><span aria-hidden="true">▾</span></button>
+    <button id="workspaceBtn" aria-expanded="false" class="chip" type="button" title="选择工作区"><span aria-hidden="true">▱</span><span id="workspaceName">选择工作区</span><span aria-hidden="true">▾</span></button>
     <div class="drag-zone pywebview-drag-region" id="dragZone">
       <span class="titlebar-brand">RyoLume</span><span class="titlebar-slash">/</span><span class="titlebar-caption" id="titlebarCaption"></span>
     </div>
     <div class="titlebar-tools">
+      <button id="opticalStop" class="title-icon-btn" type="button" title="停止桌面折射" aria-label="停止桌面折射" hidden>◇</button>
+      <button id="announcementQuick" class="title-icon-btn" type="button" title="版本公告" aria-label="版本公告"></button>
       <button id="themeQuick" class="title-icon-btn" type="button" title="切换浅色 / 深色主题" aria-label="切换浅色或深色主题">☾</button>
     </div>
     <div class="window-actions">
@@ -499,7 +510,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
           <textarea id="input" rows="2" placeholder="告诉 RyoLume 你想完成什么…" aria-label="任务输入"></textarea>
           <div id="planComposer" class="form-note" hidden><span>使用 ChatGPT 订阅 · 文本预览</span> <button id="planComposerUsage" type="button" class="text-button">管理用量</button></div>
           <div class="composer-tools">
-            <button id="attach" type="button" class="chip attachment-button" title="Add attachments" aria-label="Add attachments"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg></button>
+            <button id="attach" type="button" class="attachment-button" title="Add attachments" aria-label="Add attachments"><svg viewBox="-1.85 -0.5 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg></button>
             <div id="attachmentCategories" role="menu" class="attachment-categories" hidden></div>
             <button id="modelChip" class="model-chip" type="button" title="模型与供应商设置"><span class="model-dot" aria-hidden="true"></span><span id="modelChipText">未配置供应商</span></button>
             <button type="button" id="codexPick" class="chip" aria-haspopup="dialog" aria-pressed="false" hidden>Codex</button>
@@ -618,7 +629,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
                 <label class="field"><span>类型</span><select id="pfKind"></select></label>
                 <label class="field full-span"><span>API 地址</span><input id="pfBase" type="url" spellcheck="false" placeholder="https://api.deepseek.com"></label>
                 <label class="field"><span>API Key 保存方式</span><select id="pfCred"><option value="windows">Windows 凭据管理器</option><option value="session">仅本次会话（内存）</option><option value="none">不使用 API Key</option></select><small>Windows 模式不把密钥写入设置、历史或日志；会话模式关闭即清除。</small></label>
-                <label class="field"><span>API Key</span><div class="secret-row"><input id="pfSecret" type="password" autocomplete="new-password" spellcheck="false" placeholder="留空则保留现有密钥"><button id="pfShowSecret" class="mini-btn" type="button">显示</button></div><small id="pfSecretHint">留空会保留已保存的安全凭据。</small></label>
+                <label class="field"><span>API Key</span><div class="secret-row"><input id="pfSecret" type="password" autocomplete="new-password" spellcheck="false" placeholder="留空则保留现有密钥"><button id="pfShowSecret" class="mini-btn" type="button">显示</button></div><small id="pfSecretHint">留空会保留已保存的安全凭据。</small><button id="pfGetKey" type="button" class="secondary" hidden>获取 API Key ↗</button></label>
               </div>
               <div id="pfMessage" class="inline-message" hidden role="status"></div>
               <div class="buttonRow">
@@ -728,8 +739,9 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
                 <button class="accent-choice" type="button" data-accent-choice="#6B5BA8" title="鸢尾紫" aria-label="鸢尾紫"><span style="--swatch:#6B5BA8"></span></button>
                 <button class="accent-choice" type="button" data-accent-choice="#2446A8" title="克莱因蓝" aria-label="克莱因蓝"><span style="--swatch:#2446A8"></span></button>
                 <button class="accent-choice" type="button" data-accent-choice="#147D7F" title="雾青" aria-label="雾青"><span style="--swatch:#147D7F"></span></button>
+                <button class="accent-choice" type="button" data-accent-choice="#E889AD" title="樱雾粉" aria-label="樱雾粉"><span style="--swatch:#E889AD"></span></button>
                 <button class="accent-choice" type="button" data-accent-choice="#A85D24" title="琥珀橙" aria-label="琥珀橙"><span style="--swatch:#A85D24"></span></button>
-                <label class="accent-custom"><input id="prefAccent" type="color" value="#6B5BA8" aria-label="自定义主题色"><span id="accentValue">#6B5BA8</span></label>
+                <div class="accent-custom"><label for="prefAccent" class="accent-pick-label">自定义颜色 <input id="prefAccent" type="color" value="#6B5BA8" aria-label="自定义主题色"></label><input id="accentHex" type="text" inputmode="text" value="#6B5BA8" maxlength="7" aria-label="主题颜色十六进制色值" spellcheck="false"><span id="accentValue" hidden>#6B5BA8</span></div>
               </div>
             </div>
             <div class="settingRow">
@@ -747,22 +759,42 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
           </div>
           <div class="card" id="personalAppearance">
             <h3>个性外观 · Personal appearance</h3>
-            <div class="settingRow"><label for="backgroundMode">背景布局</label><select id="backgroundMode"><option value="default">默认</option><option value="global">全局连续图片</option><option value="split">侧栏与对话区分开</option></select></div>
+            <div class="settingRow"><label for="backgroundMode">背景布局</label><select id="backgroundMode"><option value="default">默认 · 桌面（Windows）</option><option value="global">全局连续图片</option><option value="split">侧栏与对话区分开</option></select></div>
             <div id="backgroundSlots" class="appearance-slots"></div>
             <input id="backgroundFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
             <div class="settingRow"><label for="backgroundFit">图片方式</label><select id="backgroundFit"><option value="cover">填充</option><option value="contain">适应</option><option value="center">居中</option></select></div>
             <div class="settingRow"><label for="backgroundX">水平位置</label><input id="backgroundX" type="range" min="0" max="100" value="50"></div>
             <div class="settingRow"><label for="backgroundY">垂直位置</label><input id="backgroundY" type="range" min="0" max="100" value="50"></div>
             <div class="settingRow"><label for="backgroundShade">背景遮罩</label><input id="backgroundShade" type="range" min="0" max="100" value="25"></div>
-            <div class="settingRow"><label for="materialSlider">玻璃质感 <output id="materialValue">100%</output></label><div class="material-range"><input id="materialSlider" type="range" min="0" max="100" step="1" value="100"><small>液态玻璃　　磨砂　　实色</small></div></div>
+            <div class="settingRow"><div><label for="glassScope">玻璃层次</label><p>分层玻璃保留局部质感；全局统一使整窗只应用一层不透明度。</p></div><select id="glassScope"><option value="layered">分层玻璃</option><option value="uniform">全局统一</option></select></div>
+            <div class="settingRow"><label for="materialSlider">玻璃不透明度 <output id="materialValue">50%</output></label><div class="material-range"><input id="materialSlider" type="range" min="0" max="100" step="1" value="50"><small>透明 — 不透明</small></div></div>
+            <div class="settingRow"><label for="pureDesktop">主题预设</label><button id="pureDesktop" type="button" class="secondary">全透明 · 桌面</button></div>
+            <div class="settingRow"><div><label for="nativeAcrylic">系统磨砂（固定）</label><p>系统磨砂独立开关；模糊滑条用于应用内材质和实验 GPU 折射。</p></div><input id="nativeAcrylic" type="checkbox"></div>
+            <div class="settingRow"><label for="fontContrast">字体对比度 <output id="fontContrastValue">72%</output></label><input id="fontContrast" type="range" min="0" max="100" step="1" value="72" aria-label="字体对比度"></div>
             <div class="settingRow"><label for="glassBlur">玻璃模糊度</label><input id="glassBlur" type="range" min="0" max="100" step="1" value="50"></div>
             <div class="settingRow"><label for="glassRefraction">玻璃折射强度</label><input id="glassRefraction" type="range" min="0" max="100" step="1" value="70"></div>
             <div class="settingRow"><label for="backgroundRendering">后台继续渲染动效</label><input id="backgroundRendering" type="checkbox"></div>
+            <div class="settingRow"><div><strong>个性签名</strong><p>导入本地 SVG 或清晰签名图片；图片近似矢量描线，笔画顺序为估计。原品牌图标保持不变。</p></div><button id="signaturePick" type="button" class="secondary">上传签名</button></div>
+            <input id="signatureFile" type="file" accept=".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp" hidden>
+            <div class="settingRow"><label>定制主题</label><div class="buttonRow"><button id="themePresetPick" type="button" class="secondary">导入主题文件</button><button id="bundledThemeApply" type="button" class="secondary" hidden>应用随包定制</button></div></div>
+            <input id="themePresetFile" type="file" accept=".json,.ryolume-theme" hidden>
+
+            <div class="signature-preview-row"><button id="signaturePreview" type="button" title="点击重播签名动画" aria-label="签名预览，点击重播"><span id="signaturePreviewInk"></span><span class="signature-preview-caption">点击重播签名动画</span></button></div>
+            <div class="settingRow"><label for="signatureStartup">启动签名</label><input id="signatureStartup" type="checkbox" checked></div>
+            <div class="settingRow"><label for="signatureSidebar">侧栏签名</label><input id="signatureSidebar" type="checkbox" checked></div>
+            <div class="settingRow"><label for="signatureAnimate">签名书写动画</label><input id="signatureAnimate" type="checkbox" checked></div>
+            <div id="signatureFlowRow" class="settingRow" hidden><label for="signatureFlow">签名下划线流光</label><input id="signatureFlow" type="checkbox" checked></div>
+            <div class="settingRow"><span id="signatureStatus"></span><button id="signatureRemove" type="button" class="secondary">恢复原签名</button></div>
             <div class="settingRow"><label for="nickname">希望我如何称呼你？</label><input id="nickname" maxlength="40" placeholder="例如：纸谢"></div>
             <div id="backgroundPalette" class="appearance-palette" aria-label="推荐颜色"></div>
             <div class="glass-preview" id="glassPreview" aria-label="材质实时预览"><div class="glass-preview-panel"><strong>RyoLume</strong><span>今天，想把什么变成现实？</span></div></div>
-            <div class="buttonRow"><button id="appearanceApply" class="primary" type="button">应用</button><button id="appearanceCancel" class="secondary" type="button">取消</button><button id="appearanceReset" class="secondary" type="button">恢复外观默认</button></div>
-            <p class="form-note" id="materialSupport"></p>
+
+            <div id="opticalControls" hidden>
+              <div class="settingRow"><label for="opticalToggle">真实桌面折射（实验）</label><button id="opticalToggle" type="button" class="secondary">选择显示器并启用</button></div>
+              <div class="settingRow"><div><label for="opticalProfile">GPU 渲染策略</label><p>自动识别 NVIDIA 等适配器；根据实际算力选择渲染比例。</p></div><select id="opticalProfile"><option value="auto">自动适配</option><option value="performance">性能优先</option><option value="quality">画质优先</option></select></div><div class="settingRow"><label for="opticalFps">折射刷新目标</label><select id="opticalFps"><option value="0">自动</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="120">120 FPS</option></select></div><p class="form-note" id="opticalHint">需系统选择整个显示器（单显示器预览）。画面只在本机 GPU 处理；不保存、不上传。启用时本软件暂时不出现在屏幕录制中，停止后恢复。</p>
+              <p class="form-note" id="opticalGpu"></p><p class="form-note" id="opticalMetrics"></p><p class="form-note" id="opticalStatus" role="status"></p>
+            </div>
+            <p class="form-note" id="materialSupport"></p><p class="form-note" id="nativeMaterialStatus" aria-live="polite"></p>
           </div>
           <div class="card">
             <h3>文字预览</h3>
@@ -771,6 +803,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
               <div class="message agent"><img class="avatar" data-brand-image src="data:image/svg+xml;base64,__PLUME_ICON__" alt=""><div class="bubble">已读取项目结构，正在等待下一步任务。日志默认收拢，只有需要时才展开。</div></div>
             </div>
           </div>
+          <div class="appearance-savebar"><span id="appearanceSaveState" role="status" aria-live="polite">已保存到本机</span><div class="appearance-save-actions"><button id="appearanceReset" class="secondary" type="button">恢复外观默认</button><button id="appearanceCancel" class="secondary" type="button">撤销未保存更改</button><button id="appearanceApply" class="primary" type="button">保存外观</button></div></div>
         </section>
 
         <section class="settings-section" data-panel="diagnostics" id="panel-diagnostics" hidden>
@@ -838,7 +871,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
     </section>
     <p id="codexQuota"></p>
   </div>
-  <div class="modalFoot"><button id="codexUsage" class="text-button" type="button"></button><button id="codexCancel" class="secondary" type="button"></button><button id="codexEnable" class="primary" type="button" disabled></button></div>
+  <div class="modalFoot"><button id="codexUsage" class="text-button" type="button"></button><button id="codexText" class="secondary" type="button"></button><button id="codexCancel" class="secondary" type="button"></button><button id="codexEnable" class="primary" type="button" disabled></button></div>
 </dialog>
 <dialog id="persistentDialog" aria-labelledby="persistentTitle">
   <div class="dialogPadding"><div class="eyebrow">Persistent</div><h2 id="persistentTitle">持续任务预算</h2><p id="persistentHint">仅长任务使用独立预算。普通对话仍走一次请求；权限、取消和重复执行保护不变。</p>
@@ -858,7 +891,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
 </dialog>
 <dialog id="updateDialog" aria-labelledby="updateTitle">
   <div class="dialogPadding"><div class="eyebrow">RyoLume</div><h2 id="updateTitle" style="margin:2px 0 0;font-size:1.15rem">软件更新</h2><div id="updateChannels" class="update-channels" role="group" aria-label="更新渠道"><button id="updateStable" class="secondary" type="button" aria-pressed="true">正式版</button><button id="updateBeta" class="secondary" type="button" aria-pressed="false">测试版</button></div><p id="updateChannelHint" class="update-channel-hint"></p><p id="updateStatus" role="status"></p><div id="updateTransfer" hidden><progress id="updateProgress" max="100" value="0" aria-label="下载进度"></progress><div id="updateTransferStats"><span id="updatePercent">0%</span><span id="updateSpeed"></span></div></div><div id="updateNotes" hidden></div><p id="updateHint"></p></div>
-  <div class="modalFoot update-actions"><button id="updateClose" class="secondary" type="button">关闭</button><button id="updateCheck" class="secondary" type="button">检查更新</button><button id="updatePage" class="secondary" type="button">发布页</button><button id="updateDownload" class="primary" type="button" hidden>下载更新</button><button id="updateCancel" type="button" class="secondary" hidden>取消下载</button><button id="updateFolder" class="primary" type="button" hidden>打开安装包位置</button></div>
+  <div class="modalFoot update-actions"><button id="updateClose" class="secondary" type="button">关闭</button><button id="updateCheck" class="secondary" type="button">检查更新</button><button id="updatePage" class="secondary" type="button">发布页</button><button id="updateDownload" class="primary" type="button" hidden>下载更新</button><button id="updateCancel" type="button" class="secondary" hidden>取消下载</button><button id="updateInstall" class="primary" type="button" hidden>安装并重启</button><button id="updateFolder" class="primary" type="button" hidden>打开安装包位置</button></div>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="updateNudge" role="status" aria-live="polite" hidden><button id="updateNudgeOpen" type="button"><strong id="updateNudgeTitle"></strong><span id="updateNudgeText"></span></button><button id="updateNudgeClose" type="button" aria-label="关闭">×</button></div>
@@ -970,7 +1003,7 @@ function syncAccentControls(seed){
  if(!$('prefAccent'))return;
  const v=(seed||'#6B5BA8').toUpperCase();
  if($('prefAccent').value.toUpperCase()!==v)$('prefAccent').value=v;
- $('accentValue').textContent=v;
+ $('accentValue').textContent=v;if($('accentHex')&&document.activeElement!==$('accentHex'))$('accentHex').value=v;
  document.querySelectorAll('.accent-choice').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.accentChoice===v)));
 }
 async function saveBrandAccent(seed){const c=await savePrefs({appearance:{accent_color:seed}},true);if(c){syncAccentControls(c.appearance.accent_color);showToast(tr('主题色已保存','Accent color saved'))}else applyAppearance()}
@@ -985,7 +1018,7 @@ function applyAppearance(){
   syncPersonalAppearance(ap);
   const fs=Number(ap.font_size)||14;
   document.documentElement.style.fontSize=fs+'px';
-  if($('prefFont'))$('prefFont').value=String(fs);
+  if($('prefFont'))$('prefFont').value=String(fs);if(typeof syncSettingsRanges==='function')syncSettingsRanges();
   if($('fontValue'))$('fontValue').textContent=fs+' px';
   document.querySelectorAll('.theme-choice').forEach(function(btn){ btn.classList.toggle('active',btn.dataset.theme===ap.theme); btn.setAttribute('aria-pressed',btn.dataset.theme===ap.theme?'true':'false'); });
   if($('themeQuick')){ iconOnly('themeQuick',dark?'sun':'moon'); $('themeQuick').title=dark?'切换到浅色主题':'切换到深色主题'; }
@@ -1028,7 +1061,13 @@ function syncPreferenceControls(){
   document.querySelectorAll('.mode-card').forEach(function(card){ card.classList.toggle('selected',card.dataset.mode===state.config.permissions.default_mode); });
   applyAppearance();
 }
-async function savePrefs(patch,silent){
+let preferencesSaveQueue=Promise.resolve();
+function savePrefs(patch,silent){
+ const snapshot=JSON.parse(JSON.stringify(patch));
+ const task=()=>savePrefsNow(snapshot,silent);
+ const result=preferencesSaveQueue.then(task,task);preferencesSaveQueue=result.catch(()=>null);return result;
+}
+async function savePrefsNow(patch,silent){
   try{
     const result=await window.pywebview.api.save_preferences(patch);
     if(result.error){showToast(result.error,'error',5000);return null;}
@@ -1165,20 +1204,63 @@ function buildLogGroup(messages,key){
   const count=mk('span','log-count',messages.length+' 条');
   add(summary,icon,badge,peek,count); details.append(summary);
   const stack=mk('div','log-stack');
-  messages.forEach(function(m){
+  function fill(){
+    if(!details.open||stack.childElementCount)return;
+    messages.forEach(function(m){
     const entry=mk('div','log-entry'); entry.append(mk('div','log-entry-label',logLabel(m.kind)+(m.ts?' · '+new Date(m.ts).toLocaleTimeString():'')));
     entry.append(mk('pre',null,m.value));
     const copy=mk('button','copy-btn','复制'); copy.type='button';
     copy.addEventListener('click',function(ev){ ev.preventDefault(); ev.stopPropagation(); copyText(m.value); });
     entry.append(copy); stack.append(entry);
-  });
+    });
+  }
+  details.addEventListener('toggle',fill);
+  fill();
   details.append(stack); return details;
+}
+function isTrajectory(m){return LOG_KINDS.includes(m.kind)||(m.kind==='info'&&m.value.startsWith('Evidence · '))}
+function appendActivity(container,logs,key){
+  const visible=logs.filter(m=>m.kind==='event'?(!['preparing','waiting_model','complete'].includes(m.status)&&!/^(准备任务|正在等待模型响应|正在准备任务|任务完成)$/.test(String(m.value))):!/^LangChain Agent 启动/.test(String(m.value)));
+  if(visible.length)container.append(buildLogGroup(visible,key));
+}
+function appendTurn(container,conv,m){
+  if(m.kind==='user'){
+    const row=mk('div','message user');row.append(mk('div','bubble',m.value));container.append(row);
+  }else if(m.kind==='agent'){
+    container.append(agentRow(m.value));
+    const outputs=m.files||[];
+    if(outputs.length>4){
+      const group=mk('details','log-group');
+      group.append(mk('summary',null,tr('已核验文件','Verified files')+' · '+outputs.length));
+      group.ontoggle=()=>{if(group.open&&group.childElementCount===1)for(const file of outputs)group.append(resultCard(conv.id,file))};
+      container.append(group);
+    }else for(const file of outputs)container.append(resultCard(conv.id,file));
+  }else if(m.kind==='info')container.append(mk('div','info-note',m.value));
+}
+function appendLive(conv,msg,follow){
+  const container=$('chat');
+  if(container.dataset.cid!==conv.id||container.closest('main').classList.contains('new-draft')){
+    renderChat(!follow);return;
+  }
+  if(isTrajectory(msg))return; // attached to the final answer only
+  const before=streaming?.row;
+  const i=conv.messages.length-1;
+  appendTurn(container,conv,msg);
+  if(before?.isConnected)container.append(before);
+  if(msg.kind==='agent'){
+    let first=i;
+    while(first>0&&!['user','agent'].includes(conv.messages[first-1].kind))first--;
+    const logs=conv.messages.slice(first,i).filter(isTrajectory);
+    if(logs.length)appendActivity(container,logs,conv.id+':'+conv.messages.indexOf(logs[0],first));
+  }
+  if(follow)requestAnimationFrame(()=>{if(state.conversation===conv)$('scroll').scrollTop=$('scroll').scrollHeight});
 }
 function renderChat(keepPosition=false){
   const priorScroll=$('scroll').scrollTop;
   const follow=!keepPosition||nearEnd();
   const container=$('chat'); container.replaceChildren();
   const conv=state.conversation;
+  container.dataset.cid=conv?.id||'';
   const empty=!conv||!conv.messages||conv.messages.length===0;
   const main=container.closest('main'),wrap=$('composerWrap');
   const wasEmpty=main.classList.contains('new-draft');
@@ -1187,19 +1269,15 @@ function renderChat(keepPosition=false){
   if(empty){ container.append(showWelcome()); }
   else{
     let logs=[],logStart=0;
-    function meaningful(m){
-      if(m.kind==='event')return !['preparing','waiting_model','complete'].includes(m.status)&&!/^(准备任务|正在等待模型响应|正在准备任务|任务完成)$/.test(String(m.value));
-      return !/^LangChain Agent 启动/.test(String(m.value));
-    }
     function flush(){
-      if(logs.length){const visible=logs.filter(meaningful);if(visible.length)container.append(buildLogGroup(visible,conv.id+':'+logStart));}
+      if(logs.length)appendActivity(container,logs,conv.id+':'+logStart);
       logs=[];
     }
     conv.messages.forEach((msg,i)=>{
-      if(LOG_KINDS.includes(msg.kind)){if(!logs.length)logStart=i;logs.push(msg);return;}
-      if(msg.kind==='user'){flush();const row=mk('div','message user');row.append(mk('div','bubble',msg.value));container.append(row);return;}
-      if(msg.kind==='agent'){container.append(agentRow(msg.value));for(const file of msg.files||[])container.append(resultCard(conv.id,file));flush();return;}
-      if(msg.kind==='info')container.append(mk('div','info-note',msg.value));
+      if(isTrajectory(msg)){if(!logs.length)logStart=i;logs.push(msg);return;}
+      if(msg.kind==='user')flush();
+      appendTurn(container,conv,msg);
+      if(msg.kind==='agent')flush();
     });
     if(!state.running)flush();
   }
@@ -1265,7 +1343,7 @@ function updateRunningControls(){
 function setReadyStatus(text){ $('status').textContent=text||'就绪'; renderRuntimeStatus(); }
 function setTaskState(nextState,label){
   const phase={preparing:tr('准备中','Preparing'),waiting_model:label==='协作 · 规划中'?tr('协作 · 规划中','Team · planning'):label==='协作 · 复核中'?tr('协作 · 复核中','Team · reviewing'):label==='正在分析'?tr('正在分析','Analyzing'):tr('正在思考','Thinking'),
-    running_tool:tr('正在执行','Working'),waiting_approval:tr('等待确认','Review'),rate_limited:tr('限流重试','Rate limited'),writing:tr('正在回答','Replying')};
+    preparing_account:tr('正在核对订阅','Checking subscription'),running_tool:label==='正在读取工作区'?tr('正在读取工作区','Reading workspace'):tr('正在执行','Working'),waiting_approval:tr('等待确认','Review'),rate_limited:tr('限流重试','Rate limited'),writing:tr('正在回答','Replying')};
   label=phase[nextState]||label;
   state.task={state:nextState,label:label||''};
   const map={preparing:'准备中',waiting_model:'等待模型',running_tool:'执行中',waiting_approval:'等待批准',rate_limited:'限流重试',complete:'已完成',cancelled:'已停止',failed:'任务失败',paused:'已暂停',budget_exceeded:'预算暂停'};
@@ -1378,8 +1456,10 @@ async function deleteCurrent(){
   }catch(err){showToast('删除失败：'+err,'error');}
 }
 
+Object.assign(I18N_EN,{'正在核对订阅':'Checking subscription','正在读取工作区':'Reading workspace'});
+let checkingLocal=false;
 async function send(manual){
-  if(!state.ready||state.running||switching||state.pendingApproval||attachmentBusy||mediaBusy||voiceActive)return;
+  if(checkingLocal||!state.ready||state.running||switching||state.pendingApproval||attachmentBusy||mediaBusy||voiceActive)return;
   if(!$('attachmentRange').hidden){$('attachmentRange').querySelector('input')?.focus();return;}
   const input=$('input'); const files=activeAttachments(); const task=input.value.trim()||(!manual&&files.length?tr('请分析附件。','Please analyze the attachments.'): ''); if(!task)return;
   if(manual&&files.length){showToast(tr('请先移除附件或切回对话模式','Remove attachments or switch back to chat'),'error');return;}
@@ -1388,7 +1468,19 @@ async function send(manual){
   if(manual&&(!terminal||state.running||task!==input.value.trim()))return;
   if(!state.workspace){showToast('请先选择工作区');openSettings('workspaces');return;}
   if(manual&&state.mode==='只读规划'){showToast('只读模式不允许执行命令','error');return;}
-  if(!manual){
+  let local=false;
+  // Skip provider setup and authentication only for an exact local read.
+  // Ordinary chat has no extra bridge round trip.
+  if(!manual&&!files.length&&/^(?:请|帮我|列出|显示|查看|读取|计算|统计|please |show |list |read |calculate )/i.test(task)&&/(?:工作区|workspace)/i.test(task)){
+    const snapshot=()=>JSON.stringify([contextId(),taskOptions(false),input.value,terminal,activeAttachments().map(a=>a.id)]);
+    const before=snapshot();
+    checkingLocal=true;
+    try{local=await window.pywebview.api.can_answer_locally(task,taskOptions(false))}
+    catch(err){showToast(tr('无法检查本地任务范围','Unable to check the local operation'),'error');return}
+    finally{checkingLocal=false}
+    if(before!==snapshot()||state.running||switching||attachmentBusy||mediaBusy||voiceActive||state.pendingApproval)return;
+  }
+  if(!manual&&!local){
     const p=currentProvider();
     if(!p){showToast('请先配置并选择模型供应商');openSettings('providers');return;}
     if(!p.selected_model){showToast('请先为当前供应商选择模型');openSettings('providers');return;}
@@ -1407,12 +1499,14 @@ async function send(manual){
     }
     opts.attachment_send=to;
   }
-  if(!manual){ Object.assign(opts,taskOptions());const p=currentProvider(); opts.provider_id=p.id; opts.model=p.selected_model; if($('quickEffort').value)opts.effort=$('quickEffort').value; }
-  if(!manual&&!bindCodex(opts))return;
+  if(local){Object.assign(opts,taskOptions(),{local_only:true})}
+  else if(!manual){ Object.assign(opts,taskOptions());const p=currentProvider(); opts.provider_id=p.id; opts.model=p.selected_model; if($('quickEffort').value)opts.effort=$('quickEffort').value; }
   state.lastOutcome=null;state.lastMetrics=null;setRunning(true); state.task={state:'preparing',label:'正在准备任务…'}; setTaskState('preparing','正在准备任务…');
   try{
+    if(!manual && !local && !(await bindCodex(opts))){setRunning(false);setReadyStatus('就绪');return;}
     const r=await window.pywebview.api.start_task(task,opts,convId,!!manual);
     if(r.error){setRunning(false);setReadyStatus('就绪');showToast(r.error,'error',6000);return;}
+    wakeEvents();
     if(opts.codex)resetCodex(false);
     clearAttachments(convId); $('input').value=''; if(manual)commandDraft='';else agentDraft='';autoGrow();
   }catch(err){setRunning(false);setReadyStatus('就绪');showToast('无法开始任务：'+err,'error',5000);}
@@ -1498,21 +1592,30 @@ function handleEvent(e){
     if(!Array.isArray(conv.messages))conv.messages=[];
     conv.messages.push({kind:'user',value:e.value,ts:new Date().toISOString()});
     if(e.title)conv.title=e.title;
-    renderConversationHeader(); renderChat(); refreshConversations();
+    renderConversationHeader();appendLive(conv,conv.messages.at(-1),true);refreshConversations();
   }else if(e.kind==='tool'||e.kind==='retry'||e.kind==='info'){
-    conv.messages.push({kind:e.kind,value:e.value,ts:new Date().toISOString()}); renderChat();
+    const msg={kind:e.kind,value:e.value,ts:new Date().toISOString()};
+    conv.messages.push(msg);
+    if(!isTrajectory(msg))appendLive(conv,msg,nearEnd());
   }else if(e.kind==='reply'){
-    const draft=streaming,follow=nearEnd();
+    const follow=nearEnd();
     conv.messages.push({kind:'agent',value:e.value,ts:new Date().toISOString(),status:e.status||'',files:e.files||[]});
-    clearStream();renderConversationHeader();renderChat(!!draft&&!follow);
+    clearStream();renderConversationHeader();appendLive(conv,conv.messages.at(-1),follow);
     if(Array.isArray(e.files)&&e.files.length)rememberSavedFiles(e.task_id,conv,e.files);
   }
 }
+let pollBusy=false,pollTimer=null;
+function wakeEvents(){
+  if(pollBusy||!state.pollStarted)return;
+  clearTimeout(pollTimer);pollTimer=setTimeout(pollLoop,0);
+}
 async function pollLoop(){
-  if(!state.ready)return;
+  if(!state.ready||pollBusy)return;
+  pollBusy=true;
   try{ const events=await window.pywebview.api.poll(); if(Array.isArray(events))for(let i=0;i<events.length;i++)handleEvent(events[i]); }
   catch(err){ $('status').textContent='连接异常'; }
-  setTimeout(pollLoop,state.running?24:120);
+  pollBusy=false;
+  pollTimer=setTimeout(pollLoop,state.running?24:120);
 }
 function populateStaticOptions(){
   const modes=Object.keys(permissionLabels);
@@ -1530,6 +1633,8 @@ function populateStaticOptions(){
 async function boot(){
   try{
     const init=await window.pywebview.api.initial();
+    // Finish writing on the desktop before rendering/hydrating the application UI.
+    await window.__PLUME_INK_READY__;
     state.boot=init; state.permissionModes=init.permission_modes||[]; state.credentialStatus=init.credential_status||{};
     state.config=init.config; state.providers=init.config.providers||[]; state.workspace=init.workspace||'';
     state.mode=init.config.permissions.default_mode; state.ready=true;
@@ -1544,7 +1649,7 @@ async function boot(){
     renderAll(); syncPreferenceControls(); autoGrow();
     if(!state.pollStarted){state.pollStarted=true;pollLoop();}
   }catch(err){ showToast('RyoLume 初始化失败：'+err,'error',7000); $('status').textContent='初始化失败'; }
-  finally {await window.__PLUME_INK_READY__; await new Promise(r=>{const fallback=setTimeout(r,120);requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(fallback);r()}))});const veil=$('startupVeil');if(veil){veil.classList.add('startup-done');veil.setAttribute('aria-hidden','true');setTimeout(()=>{veil.hidden=true;showReleaseNotice();},240);}}
+  finally {await window.__PLUME_INK_READY__; await new Promise(r=>{const fallback=setTimeout(r,120);requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(fallback);r()}))});const veil=$('startupVeil');if(veil){veil.classList.add('startup-done');veil.setAttribute('aria-hidden','true');requestAnimationFrame(()=>requestAnimationFrame(playStartupBrand));setTimeout(()=>{veil.hidden=true;showReleaseNotice();},240);}}
 }
 window.addEventListener('pywebviewready',boot);
 
@@ -1555,8 +1660,9 @@ function openSettings(section){
   state.settingsOpen=true; $('settingsView').hidden=false;
   showSection(section||'general');
 }
-function closeSettings(){
+async function closeSettings(){
   if(!state.settingsOpen)return;
+  if(!await saveAppearanceDraft())return;
   discardAppearanceDraft();
   state.settingsOpen=false; $('settingsView').hidden=true;
   if(lastSettingsFocus&&typeof lastSettingsFocus.focus==='function')lastSettingsFocus.focus();
@@ -1719,6 +1825,8 @@ function renderProviderList(){
     const actions=mk('div','provider-actions');
     const edit=mk('button','mini-btn',p.kind==='chatgpt_plan'?tr('管理订阅','Manage plan'):'编辑'); edit.type='button'; edit.addEventListener('click',function(){if(p.kind==='chatgpt_plan')$('planCard').scrollIntoView({block:'center'});else editProvider(p.id);});
     actions.append(edit);
+    const keyPage=officialKeyUrl(p.kind,p.base_url);
+    if(keyPage&&p.credential_mode!=='none'&&!state.credentialStatus[p.id]?.stored){const get=mk('button','mini-btn',tr('获取 API Key','Get API key'));get.type='button';get.title=keyPage;get.onclick=()=>openOfficialKeyPage(p.kind,p.base_url);actions.append(get);}
     if(!active){
       const use=mk('button','mini-btn','设为当前'); use.type='button'; use.addEventListener('click',function(){selectActiveProvider(p.id);}); actions.append(use);
     }
@@ -1734,7 +1842,21 @@ function replaceProviderInState(p){
   renderModelChip();
 }
 function currentTemplate(kind){const all=(state.boot&&state.boot.provider_templates)||{};const t=all[kind]||all.custom||{name:'自定义端点',kind:'custom',base_url:'',credential_mode:'windows'};return {id:'',name:t.name||'自定义端点',kind:kind,base_url:t.base_url||'',credential_mode:t.credential_mode||'windows',models:[],selected_model:'',model_metadata:{},reasoning_effort:'medium',max_output_tokens:4096,request_timeout:90,rate_limit_retries:2,rate_limit_max_wait:60};}
-function updateCredentialHint(){
+function officialKeyUrl(kind,base){
+ try{
+  const u=new URL(base);if(u.protocol!=='https:'||u.username||u.password||u.port||!['deepseek','kimi','openai_compatible','custom'].includes(kind))return '';
+  return (state.boot?.provider_key_pages||{})[u.hostname]||'';
+ }catch{return ''}
+}
+async function openOfficialKeyPage(kind,base){
+ const r=await window.pywebview.api.open_provider_key_page(kind,base);
+ if(!r.ok)showToast(tr('无法打开官方平台','Could not open official platform'),'error');
+}
+function updateKeyEntry(){
+ const b=$('pfGetKey'),url=officialKeyUrl($('pfKind').value,$('pfBase').value);
+ b.hidden=!url||$('pfCred').value==='none';b.title=url;b.onclick=()=>openOfficialKeyPage($('pfKind').value,$('pfBase').value);
+}
+function updateCredentialHint(){updateKeyEntry();
   const mode=$('pfCred').value; const id=$('pfId').value; const st=state.credentialStatus[id]||{}; const has=!!st.stored;
   const input=$('pfSecret'); const show=$('pfShowSecret');
   input.disabled=mode==='none'; show.disabled=mode==='none';
@@ -1954,7 +2076,7 @@ function bindEvents(){
   $('workspaceChoose').addEventListener('click',function(){chooseWorkspace(true);});
   $('workspaceNewChat').addEventListener('click',function(){ if(!state.workspace){showToast('请先选择工作区','error');return;} state.conversation=newDraft(state.workspace); closeSettings(); renderAll(); $('input').focus(); });
   $('mode').addEventListener('change',function(){state.mode=$('mode').value;updateManualState();renderAttachments();});
-  bindAttachments();bindPersonalAppearance();bindVoice();animateSidebarWordmark();
+  bindAttachments();bindPersonalAppearance();bindVoice();
   $('send').addEventListener('click',function(){send(terminal);});
   // Manual terminal is opened from Tools, not from the message composer.
   $('stop').addEventListener('click',stopTask);
@@ -1999,6 +2121,8 @@ function bindEvents(){
   document.querySelectorAll('.accent-choice').forEach(btn=>btn.addEventListener('click',()=>saveBrandAccent(btn.dataset.accentChoice)));
   $('prefAccent').addEventListener('input',e=>{applyBrandAccent(e.target.value,document.documentElement.dataset.theme==='dark');syncAccentControls(e.target.value)});
   $('prefAccent').addEventListener('change',e=>saveBrandAccent(e.target.value));
+  $('accentHex').addEventListener('change',e=>{const x=e.target,v=x.value.trim().replace(/^#?/,'#').toUpperCase();if(/^#[0-9A-F]{6}$/.test(v)){x.value=v;saveBrandAccent(v)}else{x.value=document.documentElement.dataset.accent||'#6B5BA8';showToast(tr('请输入六位十六进制颜色','Enter a six-digit hex color'),'error')}});
+  $('accentHex').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}});
   $('prefFont').addEventListener('input',function(){const fs=asInt($('prefFont').value,14);document.documentElement.style.fontSize=fs+'px';$('fontValue').textContent=fs+' px';});
   $('prefFont').addEventListener('change',async function(){const fs=asInt($('prefFont').value,14);const cfg=await savePrefs({appearance:{font_size:fs}},true);if(cfg)showToast('字号已保存');else syncPreferenceControls();});
   $('refreshDiagnostics').addEventListener('click',function(){refreshDiagnostics(false);});
@@ -2024,10 +2148,10 @@ function bindEvents(){
       $('pfBase').value=next.base_url||'';$('pfName').value=next.name||kind;$('pfSecret').value='';$('pfCred').value=next.credential_mode;$('pfModel').value='';clear($('pfModelList'));state.ticket=null;
       state.previousTemplate=kind; updateCredentialHint();
     }
-    scheduleCapabilities();
+    updateKeyEntry();scheduleCapabilities();
   });
   $('pfModel').addEventListener('input',scheduleCapabilities);
-  $('pfBase').addEventListener('input',scheduleCapabilities);
+  $('pfBase').addEventListener('input',()=>{updateKeyEntry();scheduleCapabilities()});
   $('pfReasoning').addEventListener('change',function(){});
   $('pfMaxOut').addEventListener('input',function(){});
 

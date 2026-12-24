@@ -31,21 +31,41 @@ class ToolRegistry:
                 return "用户未授权发送本地工作区数据；不要重复请求或绕过。请仅使用已获授权的信息回答。"
             if self.stopped():return "任务已停止；未执行操作。"
             guard_action=action
-            if action.get("action")=="read_file" and hasattr(self.executor,"root"):
-                # Never let duplicate suppression hide a changed file.
-                import hashlib
-                from workspace_reads import checked
-                try:
-                    p=checked(self.executor.root,action["path"])
-                    if p.is_file() and p.stat().st_size<=MAX_FILE:
-                        guard_action=dict(action,revision=hashlib.sha256(p.read_bytes()).hexdigest())
-                except (KeyError,ValueError,OSError):pass
+            snapshot=None
+            read_error=None
+            if external is None and action.get("action") in ("read_file","read_document") and hasattr(self.executor,"prepare_read"):
+                # Only a checked workspace-relative read can be staged. Absolute
+                # account paths must pass through AccountTools' own egress review.
+                from pathlib import Path
+                value=action.get("path")
+                if isinstance(value,str) and not Path(value).anchor:
+                    try:
+                        snapshot=self.executor.prepare_read(action)
+                    except (KeyError,ValueError,OSError) as exc:
+                        read_error="操作失败："+str(exc)
+                    if snapshot is None and not read_error:
+                        return "已停止" if self.executor.stopped() else "用户拒绝授权，未执行操作"
+                    if snapshot is not None:
+                        rel=snapshot.path.relative_to(self.executor.root).as_posix()
+                        guard_action=dict(action,path=rel,revision=snapshot.digest)
+                        first,last=("start","end") if action["action"]=="read_document" else ("start_line","end_line")
+                        guard_action.setdefault(first,1)
+                        guard_action.setdefault(last,0)
+            if self.stopped():return "任务已停止；未执行操作。"
             decision=self.loop_guard.before(guard_action)
             if decision:
+                cache=getattr(self.executor,"read_cache",None)
+                if snapshot and cache and cache.is_unchanged(
+                        ("doc:"+rel if action["action"]=="read_document" else rel),
+                        guard_action[first],guard_action[last],snapshot.digest):
+                    cache.hits+=1
                 message,halt=decision;self.log(message);return message
             self.count+=1
             self.log("工具 "+str(self.count)+" · "+str(action.get("action","")))
-            try:result=external() if external else self.executor.act(action)
+            try:
+                if read_error:result=read_error
+                elif snapshot is not None:result=self.executor.act(action,snapshot=snapshot)
+                else:result=external() if external else self.executor.act(action)
             except (ValueError,KeyError,OSError,UnicodeError) as exc:result="操作失败："+str(exc)
             if action.get("action")=="web_search":self.external_result=True
             if external is None:

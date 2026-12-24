@@ -118,6 +118,11 @@ class TaskBudget:
             raise self._mark("request_budget",f"达到模型请求预算上限（{self.max_model_requests} 次）")
         if self.observed_total_tokens>=self.max_total_tokens:
             raise self._mark("token_budget",f"达到 Token 预算上限（{self.max_total_tokens}；已观测 {self.observed_total_tokens}）")
+    def check_retry_delay(self,delay):
+        self.ensure_next_request()
+        if delay>=self.remaining_seconds():
+            raise self._mark("time_budget","限流等待将超出剩余任务时间，已停止重试")
+
     def before_attempt(self):
         self.ensure_next_request()
         self.requests_started+=1
@@ -164,7 +169,8 @@ class TaskMetrics:
         self.api_calls+=1;self._attempt_starts.append(start)
 
     def on_text(self,text):
-        if self.first_text_ms is None and self._attempt_starts and text.strip():
+        from conversation_flow import visible_text
+        if self.first_text_ms is None and self._attempt_starts and visible_text(text):
             self.first_text_ms=round((time.perf_counter()-self._attempt_starts[-1])*1000,2)
     def after_response(self,response):
         start=self._attempt_starts.pop() if self._attempt_starts else time.perf_counter()

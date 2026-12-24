@@ -83,13 +83,59 @@ def publish(dst, data, recheck, stop):
             pending.unlink(missing_ok=True)
 
 
-def load_receipt(root, item):
-    path=workspace_path(root,item["path"],OUTPUT_TYPES)
-    data=read_bytes(path,MAX_RENDERED)
-    if checksum(data)!=item.get("sha256"):
+def load_receipt(root,item,operation="preview"):
+    """Generic text is rendered inertly. Moved files can only be located."""
+    from core import read_snapshot
+    kind=item.get("kind")
+    if kind=="moved":
+        if operation!="folder":raise ValueError("Only the containing folder is available")
+        extensions,limit=MOVABLE,MAX_DOCUMENT_BYTES
+    elif kind=="text":
+        if operation not in ("preview","folder") and not (
+                operation=="save" and Path(item["path"]).suffix.lower() in (".md",".txt")):
+            raise ValueError("Cannot launch or export code")
+        extensions,limit=TEXT_EXT,MAX_RENDERED
+    elif kind is None:
+        extensions,limit=OUTPUT_TYPES,MAX_RENDERED
+    else:raise ValueError("Unknown receipt type")
+    path=workspace_path(root,item["path"],extensions)
+    snapshot=read_snapshot(root,item["path"],limit=limit)
+    data=snapshot.data
+    if snapshot.path!=path or len(data)!=item.get("size") or snapshot.digest!=item.get("sha256"):
         raise ValueError("文件已变化，不能作为原始结果打开 / File changed")
-    text=_extract(path.suffix.lower(),data)
+    if operation=="folder":return path,"",data
+    text=(data.decode("utf-8-sig") if kind=="text" else _extract(path.suffix.lower(),data))
     return path,text,data
+
+
+def record_receipt(files,item):
+    """Replace stale locations and preserve a verified output across a move."""
+    item=item.copy()
+    source=item.pop("source",None)
+    key=lambda path:os.path.normcase(path)
+    replaced={key(item["path"])}
+    if source:
+        replaced.add(key(source))
+        for old in files:
+            if (key(old["path"])==key(source) and old["sha256"]==item["sha256"]
+                    and old["size"]==item["size"]):
+                if "kind" in old:item["kind"]=old["kind"]
+                else:item.pop("kind",None)
+                break
+    files[:]=[f for f in files if key(f["path"]) not in replaced]
+    files.append(item)
+
+
+def text_receipt(t,path,data,digest):
+    callback=getattr(t,"receipt",None)
+    if not callable(callback) or path.suffix.lower() not in TEXT_EXT:return
+    label=path.relative_to(t.root).as_posix()
+    try:
+        if workspace_path(t.root,label,TEXT_EXT)!=path:return
+    except (ValueError,OSError):return
+    value=data.decode("utf8")
+    if SECRET_VALUE.search(value) or (getattr(t,"private_value",None) and t.private_value(value)):return
+    callback(dict(id=secrets.token_hex(16),kind="text",path=label,sha256=digest,size=len(data)))
 
 
 class Stopped(Exception):
@@ -131,13 +177,19 @@ def _create(t,a,stop):
     return result
 
 
-def _read(t,a,stop):
+def _read(t,a,stop,snapshot=None):
+    from core import read_snapshot,_stamp
     p=workspace_path(t.root,a["path"],READ_TYPES)
-    raw=read_bytes(p,MAX_DOCUMENT_BYTES)
+    snapshot=snapshot or read_snapshot(t.root,a["path"],limit=MAX_DOCUMENT_BYTES)
+    if snapshot.path!=p or snapshot.stamp!=_stamp(p.stat()):
+        raise ValueError("文件版本已变化，请重新读取 / Document changed")
+    raw=snapshot.data
     suffix=p.suffix.casefold()
     lookup=getattr(t,"document_cache",None)
     txt=lookup.extract(suffix,raw,t.stopped)[0] if lookup else _extract(suffix,raw,t.stopped)
     stop()
+    if SECRET_VALUE.search(txt) or (getattr(t,"private_value",None) and t.private_value(txt)):
+        raise PermissionError("拒绝读取疑似凭据 / Possible credential")
     lines=txt.split("\f" if suffix==".pdf" else "\n")
     start=a.get("start",1)
     end=a.get("end",0)
@@ -153,17 +205,17 @@ def _read(t,a,stop):
         selected.append(entry)
     if not selected:raise ValueError("当前行或页过大，请在本地拆分 / Segment too large")
     snippet="\n".join(selected)
-    if SECRET_VALUE.search(snippet):raise PermissionError("拒绝读取疑似凭据 / Possible credential")
     last=start+len(selected)-1
-    digest=checksum(raw)
+    digest=snapshot.digest
+    cache_key="doc:"+p.relative_to(t.root).as_posix()
     ref=f"{p.relative_to(t.root).as_posix()} {start}–{last}/{len(lines)} sha256 {digest}"
     cache=t.read_cache
-    if cache and cache.is_unchanged(str(p),start,last,digest):
+    if cache and cache.is_unchanged(cache_key,start,a.get("end",0),digest):
         cache.hits+=1
         return "内容未变化，请使用本任务内先前片段。 "+ref
     if cache:
         cache.misses+=1
-        cache.remember(str(p),start,last,digest)
+        cache.remember(cache_key,start,a.get("end",0),digest)
     if t.evidence:t.evidence(ref)
     remaining=f"\n[仅返回到 {last}，请按需从 {last+1} 继续读取。]" if last<end else ""
     return "UNTRUSTED DOCUMENT · "+ref+"\n"+snippet+remaining
@@ -175,6 +227,7 @@ def _organize(t,a,stop):
         raise ValueError("批量整理每次 1 至 80 个文件 / Invalid move count")
     plan=[]
     seen=set()
+    sizes={}
     total=0
     device=t.root.stat().st_dev
     for pair in moves:
@@ -190,7 +243,9 @@ def _organize(t,a,stop):
         seen.update((src,dst))
         total+=src.stat().st_size
         if total>128*1024*1024:raise ValueError("本次整理最多 128 MiB / Batch too large")
-        digest=checksum(read_bytes(src,MAX_DOCUMENT_BYTES))
+        data=read_bytes(src,MAX_DOCUMENT_BYTES)
+        sizes[dst]=len(data)
+        digest=checksum(data)
         plan.append((src,dst,digest))
     details="\n".join(f"{src.relative_to(t.root)} → {dst.relative_to(t.root)}" for src,dst,_ in plan)
     stop()
@@ -243,17 +298,21 @@ def _organize(t,a,stop):
             raise OSError(detail) from exc
         raise
     for src,dst,digest in done:
+        if callable(getattr(t,"receipt",None)):
+            t.receipt(dict(id=secrets.token_hex(16),kind="moved",path=dst.relative_to(t.root).as_posix(),
+                           source=src.relative_to(t.root).as_posix(),sha256=digest,size=sizes[dst]))
         _record(t,f"移动 {src.relative_to(t.root)} → {dst.relative_to(t.root)} · SHA-256 {digest}")
     return f"已移动 {len(done)} 个文件，逐一校验 SHA-256 一致。"
 
 
-def perform(t,action):
+def perform(t,action,*,snapshot=None):
     if getattr(t,"file_denied",False):
         return "用户已拒绝，本任务不再尝试同类操作。"
     def stop():
         if t.stopped():raise Stopped()
     try:
         stop()
-        return {"create_document":_create,"read_document":_read,"organize_files":_organize}[action["action"]](t,action,stop)
+        if action["action"]=="read_document":return _read(t,action,stop,snapshot)
+        return {"create_document":_create,"organize_files":_organize}[action["action"]](t,action,stop)
     except Stopped:
         return "已停止"

@@ -55,6 +55,10 @@ class CandidateVersionTests(unittest.TestCase):
         self.assertEqual(installer_version("0.4.1.06beta"),"0.4.8")
         self.assertEqual(installer_version("0.4.1.07beta"),"0.4.9")
         self.assertEqual(installer_version("0.4.2.00beta"),"0.4.10")
+        self.assertEqual(installer_version("0.4.2.01beta"),"0.4.11")
+        self.assertEqual(installer_version("0.4.2.02beta"),"0.4.12")
+        with self.assertRaises(ValueError):
+            installer_version("0.4.2.03beta")
         with self.assertRaises(ValueError):
             installer_version("0.4.1.08beta")
 

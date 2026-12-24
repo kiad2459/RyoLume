@@ -2,6 +2,8 @@
 from __future__ import annotations
 import os, json, re, difflib, subprocess, tempfile, time, codecs, urllib.request, urllib.parse, hashlib
 from pathlib import Path
+from dataclasses import dataclass
+import stat
 from permission_policy import PermissionPolicy
 
 MAX_FILE=120_000
@@ -23,6 +25,39 @@ def resolve(root, value, allow_root=False):
     if any(sensitive(part) for part in candidate.relative_to(root).parts):
         raise ValueError("不允许访问敏感路径")
     return candidate
+
+@dataclass(frozen=True)
+class FileSnapshot:
+    path: Path
+    data: bytes
+    digest: str
+    stamp: tuple
+
+
+def _stamp(info):
+    # On Windows stat reports creation time where fstat can report change time.
+    # A fresh SHA-256 is always computed, including when size/mtime are identical.
+    return (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns)
+
+
+def read_snapshot(root,value,*,limit=MAX_FILE):
+    """One bounded open per observation, including the repeat guard's fingerprint."""
+    from workspace_reads import checked
+    p=checked(root,value)
+    if not p.is_file() or p.stat().st_size>limit:
+        raise ValueError("文件不存在或超过读取上限")
+    with p.open("rb") as stream:
+        before=os.fstat(stream.fileno())
+        if (not stat.S_ISREG(before.st_mode) or before.st_nlink!=1 or
+                _stamp(before)!=_stamp(checked(root,value).stat())):
+            raise ValueError("文件路径已变化，未读取内容")
+        data=stream.read(min(limit,before.st_size)+1)
+        after=os.fstat(stream.fileno())
+    if (len(data)>limit or len(data)!=before.st_size or after.st_nlink!=1
+            or _stamp(before)!=_stamp(after) or _stamp(after)!=_stamp(checked(root,value).stat())):
+        raise ValueError("文件在读取期间变化，请核实后重试")
+    return FileSnapshot(p,data,hashlib.sha256(data).hexdigest(),_stamp(after))
+
 
 class ScopedFileCache:
     """In-task, scope-bound file read fingerprints. Never persisted or shared."""
@@ -124,7 +159,20 @@ class Tools:
         self.command_guard=None
         self.command_denied=False
         self.access_guard=None
-    def act(self,action):
+    def prepare_read(self,action):
+        if self.stopped() or self.permission.blocked_reason(action):
+            return None
+        if self.access_guard and not self.access_guard(action):
+            return None
+        if self.stopped():
+            return None
+        if action["action"]=="read_document":
+            from task_files import workspace_path,READ_TYPES,MAX_DOCUMENT_BYTES
+            workspace_path(self.root,action["path"],READ_TYPES)
+            return read_snapshot(self.root,action["path"],limit=MAX_DOCUMENT_BYTES)
+        return read_snapshot(self.root,action["path"])
+
+    def act(self,action,*,snapshot=None):
         name=action["action"]
         if self.stopped(): return "已停止"
         blocked=self.permission.blocked_reason(action)
@@ -134,7 +182,7 @@ class Tools:
         from workspace_reads import checked
         if name in ("read_document","create_document","organize_files"):
             from task_files import perform
-            return perform(self,action)
+            return perform(self,action,snapshot=snapshot)
         if name=="search_files":
             from local_work import inspect_files
             checked(self.root,action["path"])
@@ -148,14 +196,30 @@ class Tools:
                 try: checked(self.root,str(p.relative_to(self.root)))
                 except ValueError: continue
                 entries.append(("[DIR] " if p.is_dir() else "[FILE] ")+p.name)
-                if len(entries)>=150: break
+                if len(entries)>150:
+                    entries[-1]="[目录内容较多，仅列出前 150 项。/ Showing the first 150 entries.]"
+                    break
             return "\n".join(entries) or "(空目录)"
+        if name=="file_info":
+            item=read_snapshot(self.root,action["path"])
+            text=item.data.decode("utf-8-sig")
+            if "\0" in text:raise ValueError("请选择 UTF-8 文本文件")
+            if self.evidence:self.evidence(f"{action['path']} sha256 {item.digest}")
+            return (f"{action['path']} · {len(item.data)} bytes · {len(text.splitlines())} lines\n"
+                    f"SHA-256  {item.digest}")
         if name=="read_file":
             p=checked(self.root,action["path"])
-            if not p.is_file() or p.stat().st_size>MAX_FILE: raise ValueError("文件不存在或超过读取上限")
-            raw=p.read_bytes();fingerprint=hashlib.sha256(raw).hexdigest()
-            try:text=raw.decode("utf-8-sig")
+            snapshot=snapshot or read_snapshot(self.root,action["path"])
+            if p!=snapshot.path or _stamp(p.stat())!=snapshot.stamp:
+                raise ValueError("读取后文件发生变化，未发送过期内容")
+            if self.stopped():return "已停止"
+            fingerprint=snapshot.digest
+            try:text=snapshot.data.decode("utf-8-sig")
             except UnicodeError as exc:raise ValueError("文件不是 UTF-8 文本") from exc
+            # Check the whole file, including secrets split across the requested range.
+            from account_access import SECRET_VALUE
+            if SECRET_VALUE.search(text) or (getattr(self,"private_value",None) and self.private_value(text)):
+                return "访问拒绝：文件可能包含凭据。"
             rel=p.relative_to(self.root).as_posix()
             start_line=action.get("start_line",1);end_line=action.get("end_line",0)
             if isinstance(start_line,bool) or not isinstance(start_line,int) or start_line<1:raise ValueError("start_line 必须是正整数")
@@ -214,7 +278,11 @@ class Tools:
                     if out.read(MAX_FILE+1)!=original or os.fstat(out.fileno()).st_nlink>1:return "预览后文件发生变化，拒绝覆盖"
                     out.seek(0);out.write(expected);out.truncate()
             if checked(self.root,action["path"]).read_bytes()!=expected:raise OSError("写入后回读不一致")
-            if self.evidence:self.evidence(f"{action['path']} written sha256 {hashlib.sha256(expected).hexdigest()}")
+            digest=hashlib.sha256(expected).hexdigest()
+            if callable(getattr(self,"receipt",None)):
+                from task_files import text_receipt
+                text_receipt(self,p,expected,digest)
+            if self.evidence:self.evidence(f"{action['path']} written sha256 {digest}")
             if self.read_cache:self.read_cache.invalidate(p.relative_to(self.root).as_posix())
             return "已写入 "+action["path"]
         if name=="run_command":

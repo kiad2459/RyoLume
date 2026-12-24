@@ -1,12 +1,12 @@
 """Honest build identity for UI diagnostics; not a release publication record."""
-APP_VERSION="0.4.2.00beta"
+APP_VERSION="0.4.2.02beta"
 # Notes belong to a specific installed version, not a network response.
-RELEASE_NOTICE_VERSION="0.4.2.00beta"
+RELEASE_NOTICE_VERSION="0.4.2.02beta"
 RELEASE_NOTICE={
-    "zh-CN":["新增共享或分区壁纸、独立启动背景、本地取色和自定义称呼。","连续玻璃材质与矢量字标动效；支持默认、不透明外观。","新增本地 Windows 语音转写和附件分类，视频仅提取静态关键帧。","官方隔离 Codex 运行时实验接入；不能使用原生 Persistent/Ultra，隐藏订阅无效持续入口。","真实订阅、麦克风和不同 Windows 设备需进一步验收。"],
-    "en":["Shared or separate wallpapers, independent startup image, local color extraction and custom nickname.","Continuous glass material and vector wordmark animation; default opaque look remains available.","Local Windows dictation and attachment categories; video extracts sampled still frames only.","Experimental isolated official Codex runtime; native Persistent and Ultra are unavailable, so unsupported controls are hidden.","Live subscription, microphone and additional Windows devices still require validation."]
+    "zh-CN":["指定路径的目录、行范围和校验值可直接在本地查阅。","视频在本机选取 3 张静帧，发送前可查看和取消。完整视频和音频留在本地。","写入和移动后的结果可定位。工作区顶栏已对齐，可在外观中切换自定义签名下划线流光。","Beta 资料独立保存。真实桌面光学折射仍为实验功能，需主动选屏。"],
+    "en":["List a folder, read named lines or calculate a file digest locally.","Review or cancel three sampled frames before sending. Video and audio stay local.","Locate verified writes and moves. The top workspace picker is aligned. Eligible custom signatures support an optional underline wave.","Beta uses a separate profile. Experimental desktop refraction requires choosing a display."]
 }
-BUILD_ID="0.4.2.00beta+candidate"
+BUILD_ID="0.4.2.02beta+candidate"
 BUILD_DATE="2026-12-24"
 LICENSE_STATUS="MIT"
 PROJECT_HOMEPAGE="https://github.com/kiad2459/RyoLume"

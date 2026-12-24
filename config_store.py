@@ -31,6 +31,20 @@ PROVIDER_TEMPLATES={
     "ollama":{"name":"Ollama","kind":"ollama","base_url":"http://127.0.0.1:11434/v1","credential_mode":"none"},
     "custom":{"name":"自定义 OpenAI-compatible","kind":"custom","base_url":"","credential_mode":"windows"},
 }
+# Official key creation pages, never infer a browser destination from arbitrary URLs.
+PROVIDER_KEY_PAGES={
+    "api.deepseek.com":"https://platform.deepseek.com/api_keys",
+    "api.moonshot.cn":"https://platform.kimi.com/console/api-keys",
+    "api.moonshot.ai":"https://platform.kimi.com/console/api-keys",
+    "api.openai.com":"https://platform.openai.com/api-keys",
+}
+def provider_key_page(kind,base_url):
+    if kind not in ("deepseek","kimi","openai_compatible","custom") or not isinstance(base_url,str):return ""
+    try:
+        u=urlsplit(base_url)
+        if u.scheme!="https" or u.username or u.password or u.port not in (None,443):return ""
+        return PROVIDER_KEY_PAGES.get(u.hostname,"")
+    except (TypeError,ValueError):return ""
 THEMES={"system","light","dark"}
 LANGUAGES={"zh-CN","en","system"}
 DENSITIES={"comfortable","compact"}

@@ -132,6 +132,70 @@ class CodexBridgeTests(unittest.TestCase):
                     return event["state"],received
             time.sleep(.01)
         self.fail("worker timeout")
+    def auto(self,mode=STRICT):
+        return self.b.codex_probe(self.cid,self.opts["workspace"],self.opts["provider_id"],
+                                  self.opts["model"],mode,True)
+
+    def test_cached_catalog_has_no_access_grant_and_fresh_ticket(self):
+        first=self.auto()
+        self.assertFalse(first["cached"])
+        self.assertNotIn(first["ticket"],repr(self.b._codex_catalog))
+        second=self.auto()
+        self.assertTrue(second["cached"])
+        self.assertNotEqual(first["ticket"],second["ticket"])
+        self.assertEqual(self.script.sessions,[False])
+        self.opts["codex"]=dict(ticket=first["ticket"],fast=False)
+        self.assertIn("error",self.start())
+        self.opts["codex"]=dict(ticket=second["ticket"],fast=False)
+        state,_=self.run_task(answer("ok"))
+        self.assertEqual(state,"complete")
+        self.assertIn("error",self.start())
+        self.assertEqual(self.script.sessions,[False,True])
+        self.assertFalse(self.auto(PLAN)["cached"])
+        self.b.revoke_all_grants()
+        self.assertFalse(self.auto(PLAN)["cached"])
+        self.b.codex_disconnect()
+        self.assertFalse(self.auto(PLAN)["cached"])
+        self.assertEqual(self.script.sessions.count(False),4)
+
+    def test_cache_ttl_manual_probe_and_revalidate_model_on_actual_server(self):
+        from dataclasses import replace
+        self.assertFalse(self.auto()["cached"])
+        self.b._codex_catalog=replace(self.b._codex_catalog,expires=time.monotonic()-1)
+        self.assertFalse(self.auto()["cached"])
+        self.assertFalse(self.probe()["cached"])
+        new=self.auto()
+        self.assertTrue(new["cached"])
+        self.opts["codex"]=dict(ticket=new["ticket"],fast=False)
+        self.script.models=[]
+        state,events=self.run_task(answer("unreachable"))
+        self.assertEqual(state,"failed")
+        self.assertNotIn("turn/start",dict(self.script.requests))
+        self.assertIsNone(self.b._codex_catalog)
+        self.assertNotIn("unreachable",json.dumps(events))
+
+    def test_stop_during_session_refresh_does_not_start_authenticated_runtime(self):
+        import threading
+        self.connect()
+        entered=threading.Event()
+        release=threading.Event()
+        old=self.b._plan.session
+        def refresh(pid):
+            entered.set()
+            if not release.wait(3):raise RuntimeError("blocked")
+            return old(pid)
+        with patch.object(self.b._plan,"session",side_effect=refresh):
+            try:
+                self.assertTrue(self.start()["ok"])
+                self.assertTrue(entered.wait(2))
+                self.assertTrue(self.b._running)
+                self.assertTrue(self.b.stop()["ok"])
+            finally:release.set()
+            end=time.monotonic()+3
+            while self.b._running and time.monotonic()<end:time.sleep(.01)
+            self.assertIn("cancelled",[e.get("state") for e in self.b.poll() if e["kind"]=="done"])
+            self.assertEqual(self.script.sessions,[False])
+
     def test_local_probe_is_not_entitlement_or_inference(self):
         caps=self.connect()
         self.assertEqual(caps["levels"],["high"])

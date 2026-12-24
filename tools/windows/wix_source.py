@@ -37,6 +37,7 @@ pkg=el(w,'Package',{'Name':'RyoLume v'+version,'Manufacturer':'纸谢','Version'
 el(pkg,'MediaTemplate',{'EmbedCab':'yes','CompressionLevel':'high'})
 el(pkg,'MajorUpgrade',{'Schedule':'afterInstallInitialize','DowngradeErrorMessage':'已安装更新的 RyoLume。'})
 el(pkg,'Icon',{'Id':'AppIcon','SourceFile':str(payload/'assets/branding/ryolume/plume.ico')})
+el(pkg,'Icon',{'Id':'DesktopWordmark','SourceFile':str(payload/'assets/branding/ryolume/desktop-wordmark.ico')})
 el(pkg,'Property',{'Id':'ARPPRODUCTICON','Value':'AppIcon'})
 el(pkg,'Property',{'Id':'ARPURLINFOABOUT','Value':'https://github.com/kiad2459/RyoLume'})
 install_prop=el(pkg,'Property',{'Id':'INSTALLFOLDER','Secure':'yes'})
@@ -78,7 +79,7 @@ for d in sorted(bydir,key=lambda x:x.as_posix().casefold()):
 # Explicitly include a key path for non-advertised per-user shortcuts.
 c=el(install,'Component',{'Id':'Shortcuts','Guid':uid('shortcuts')})
 for where,id in [('RyoMenu','MenuLaunch'),('DesktopFolder','DesktopLaunch')]:
- el(c,'Shortcut',{'Id':id,'Directory':where,'Name':family,'Target':'[#'+ids['runtime/pythonw.exe']+']','Arguments':'-I -B "[#'+ids['RyoLumeLauncher.pyw']+']"','WorkingDirectory':'INSTALLFOLDER','Icon':'AppIcon','Description':'RyoLume v'+version})
+ el(c,'Shortcut',{'Id':id,'Directory':where,'Name':family,'Target':'[#'+ids['runtime/pythonw.exe']+']','Arguments':'-I -B "[#'+ids['RyoLumeLauncher.pyw']+']"','WorkingDirectory':'INSTALLFOLDER','Icon':'DesktopWordmark' if where=='DesktopFolder' else 'AppIcon','Description':'RyoLume v'+version})
 el(c,'RemoveFolder',{'Id':'RemoveMenu','Directory':'RyoMenu','On':'uninstall'})
 el(c,'RemoveFolder',{'Id':'RemoveEmptyWorkspace','Directory':'GeneratedWorkspace','On':'uninstall'})
 el(c,'RemoveFolder',{'Id':'RemoveEmptyInstallFolder','Directory':'INSTALLFOLDER','On':'uninstall'})

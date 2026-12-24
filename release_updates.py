@@ -98,7 +98,13 @@ def is_legacy_bridge(release):
     body=release.get("body")
     a=_BRIDGE_TAG.fullmatch(tag) if isinstance(tag,str) else None
     b=_BRIDGE_NOTE.search(body) if isinstance(body,str) else None
-    return bool(a and b and release.get("prerelease") is True and int(a.group(1))==int(b.group(1)))
+    if release.get("prerelease") is not True or not a:return False
+    # The public v0.4.2-beta.7 bridge switched to the four-part .00 target.
+    # Only the documented legacy marker excludes an alias, never a real tag
+    # with coincidentally similar version numbers.
+    if tag=="v0.4.2-beta.7" and isinstance(body,str) and "<!-- ryolume-legacy-bridge: v0.4.2.00beta -->" in body:
+        return True
+    return bool(b and len(a.group(1))<=2 and int(a.group(1))==int(b.group(1)))
 
 
 def choose_release(releases,current,include_preview=True,only_preview=False):
@@ -200,6 +206,18 @@ class UpdateService:
                 return path.parent
         except OSError:pass
         return None
+
+    def verified_installer(self,version,channel):
+        with self.lock:
+            r=self.last or {}
+            if r.get("status")!="available" or r.get("version")!=version or r.get("channel")!=channel:return None
+            asset=deepcopy(r.get("asset"))
+        with self._signal_lock:
+            path=self.downloaded
+            expected=deepcopy(self._verified)
+        if not path or not asset or asset!=expected or not self.verified_folder():return None
+        if path.name!=asset["name"]:return None
+        return path,asset
 
     def download(self,version,channel="stable"):
         with self.lock:

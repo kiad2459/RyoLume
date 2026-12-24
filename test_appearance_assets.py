@@ -24,12 +24,25 @@ class AppearanceTests(unittest.TestCase):
             b=import_image(d,self.image("#22AA44"))["id"]
             cleanup(d,[a]);self.assertTrue(read_image(d,a));self.assertFalse(read_image(d,b))
     def test_preferences_preserve_defaults_and_bound_continuous_material(self):
-        d=default_config()["appearance"];self.assertEqual(d["material"],100)
+        d=default_config()["appearance"];self.assertEqual(d["material"],50)
         for n in (0,1,28,50,74,99,100):
             self.assertEqual(normalize_preferences({"material":n})["material"],n)
         self.assertEqual(normalize_preferences({"material":-1})["material"],0)
         self.assertEqual(normalize_preferences({"material":1000})["material"],100)
         self.assertEqual(normalize_preferences({"backgrounds":{"main":"../x"},"nickname":"a\\nb"})["backgrounds"],{})
+    def test_optical_profile_defaults_and_bounds(self):
+        self.assertEqual(default_config()["appearance"]["optical_profile"],"auto")
+        self.assertEqual(normalize_preferences({"optical_profile":"quality","optical_target":120})["optical_profile"],"quality")
+        self.assertEqual(normalize_preferences({"optical_target":120})["optical_target"],120)
+        self.assertEqual(normalize_preferences({"optical_target":999})["optical_target"],0)
+    def test_glass_scope_defaults_and_values(self):
+        self.assertEqual(default_config()["appearance"]["glass_scope"],"layered")
+        self.assertEqual(normalize_preferences({"glass_scope":"uniform"})["glass_scope"],"uniform")
+        self.assertEqual(normalize_preferences({"glass_scope":"other"})["glass_scope"],"layered")
+    def test_font_contrast_defaults_bounds(self):
+        self.assertEqual(default_config()["appearance"]["font_contrast"],72)
+        for raw,expected in [(-2,0),(30,30),(101,100),("bad",72)]:
+            self.assertEqual(normalize_preferences({"font_contrast":raw})["font_contrast"],expected)
     def test_rejects_invalid_file(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(Exception):import_image(d,base64.b64encode(b"bad").decode())

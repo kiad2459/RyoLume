@@ -1,4 +1,4 @@
-Object.assign(I18N_EN,{'打开所在文件夹 ↗':'Open containing folder ↗','文件已保存':'File saved','主题色':'Accent color','鸢尾紫':'Iris purple','克莱因蓝':'Klein blue','雾青':'Mist teal','琥珀橙':'Amber orange','全局同步字标、启动墨迹、标签、按钮和推理动效。':'Applies to wordmark, startup ink, badges, buttons and reasoning effects.','自定义主题色':'Custom accent color'});
+Object.assign(I18N_EN,{'打开所在文件夹 ↗':'Open containing folder ↗','文件已保存':'File saved','主题色':'Accent color','鸢尾紫':'Iris purple','克莱因蓝':'Klein blue','雾青':'Mist teal','樱雾粉':'Sakura pink','琥珀橙':'Amber orange','全局同步字标、启动墨迹、标签、按钮和推理动效。':'Applies to wordmark, startup ink, badges, buttons and reasoning effects.','自定义主题色':'Custom accent color','自定义颜色':'Custom color','主题颜色十六进制色值':'Hex accent color','请输入六位十六进制颜色':'Enter a six-digit hex color'});
 // Keep persisted permission values stable across locales.
 const permissionLabels={
  '只读规划':['只读模式','Read-only','仅分析和读取允许的文件，不写入、不运行命令。','Analyze and read allowed files only. No edits or commands.'],
@@ -43,7 +43,7 @@ function glyph(name){
  svg.setAttribute('viewBox','0 0 20 20');svg.setAttribute('class','glyph');svg.setAttribute('aria-hidden','true');p.setAttribute('d',icons[name]);svg.append(p);return svg;
 }
 function iconOnly(id,key){$(id).replaceChildren(glyph(key))}
-for(const [id,key] of Object.entries({winMin:'min',winMax:'max',winClose:'close',sidebarToggle:'side',themeQuick:'moon',send:'up'}))iconOnly(id,key);
+for(const [id,key] of Object.entries({winMin:'min',winMax:'max',winClose:'close',sidebarToggle:'side',themeQuick:'moon',announcementQuick:'document',send:'up'}))iconOnly(id,key);
 new MutationObserver(()=>iconOnly('winMax',document.body.classList.contains('maximized')?'restore':'max')).observe(document.body,{attributes:true,attributeFilter:['class']});
 for(const [id,key,label] of [['settingsBtn','gear','设置'],['extensions','ext','扩展'],['addProvider','plus','添加供应商'],['stop','stop','停止'],['settingsBack','back','返回对话'],['newChat','plus','新建对话']])$(id).replaceChildren(glyph(key),mk('span',null,label));
 document.querySelectorAll('.tab-mark').forEach((el,i)=>el.replaceChildren(glyph(['gear','box','shield','folder','sun','info'][i])));
@@ -365,7 +365,8 @@ function serverForm(srv){
   manage('save',{id:srv.id,name:name.value,transport,command:cmd.value,args:args.value?args.value.split('\n'):[],url:url.value,clear:forget.checked,timeout:timeout.value},secret)
  },'primary','mcSave'),action(tr('取消','Cancel'),extensionsPage));form.append(bar);name.focus();
 }
-ext.addEventListener('close',()=>ext.replaceChildren());
+// A queued close event can arrive after a rapid reopen. Clear only a closed dialog.
+ext.addEventListener('close',()=>{if(!ext.open)ext.replaceChildren()});
 
 Object.assign(I18N_EN,{'添加模型':'Add model','自定义 OpenAI-compatible':'Custom OpenAI-compatible','手动配置':'Manual setup','测试并获取模型':'Test & load models','还没有供应商。点击“添加供应商”开始。':'No providers yet. Add a provider to get started.'});
 $('pfModel').addEventListener('click',()=>{
@@ -472,28 +473,33 @@ function renderAttachments(){
  const items=activeAttachments(),to=attachmentRecipient(),notice=$('attachmentDestination');
  // Polling may call render repeatedly: preserve the range editor and focus
  // while this exact draft, recipient, state and attachment data are unchanged.
- const signature=JSON.stringify([state.conversation?.id,state.ready,state.workspace,state.mode,state.running,terminal,attachmentBusy,to,items,attachmentJob?.name,attachmentJob?.cancelled,state.language]);
+ const signature=JSON.stringify([state.conversation?.id,state.ready,state.workspace,state.mode,state.running,terminal,attachmentBusy,mediaBusy,mediaJob?.frames,mediaJob?.controller.signal.aborted,to,items,attachmentJob?.name,attachmentJob?.cancelled,state.language]);
  const same=signature===lastAttachmentRender;lastAttachmentRender=signature;
  if(!same){
    const keepRange=rangeEditor&&rangeEditor.cid===state.conversation?.id&&rangeEditor.scope===JSON.stringify(to)&&items.some(a=>a.id===rangeEditor.id)&&!state.running&&!terminal;
    list.replaceChildren();if(!keepRange){rangeEditor=null;$('attachmentRange').hidden=true;}
  }
- notice.hidden=!to&&!attachmentBusy;
+ notice.hidden=!to&&!attachmentBusy&&!mediaBusy;
  const hasImage=items.some(a=>a.unit==='image');
  const label=hasImage?tr('发送所选图片和资料至 ','Send selected images and materials to '):tr('发送所选内容至 ','Send selection to ');
- const status=attachmentJob?.cancelled?tr('正在取消…','Cancelling…'):attachmentBusy?tr('正在读取文档','Reading document')+(attachmentJob?.name?' · '+attachmentJob.name:''):to?label+to.base+' · '+to.model:'';
+ const cancelling=attachmentJob?.cancelled||mediaJob?.controller.signal.aborted;
+ const status=cancelling?tr('正在取消…','Cancelling…'):mediaBusy&&!attachmentBusy?
+   tr('本地采样视频','Sampling locally')+' · '+mediaJob.frames+'/3':attachmentBusy?tr('正在读取文档','Reading document')+(attachmentJob?.name?' · '+attachmentJob.name:''):to?label+to.base+' · '+to.model:'';
  if(notice.textContent!==status)notice.textContent=status;
- const cancel=$('cancelReading');cancel.hidden=!attachmentJob;cancel.disabled=!!attachmentJob?.cancelled;
+ const cancel=$('cancelReading');cancel.hidden=!attachmentJob&&!mediaBusy;cancel.disabled=!!cancelling;
  cancel.textContent=tr('取消读取','Cancel reading');
  notice.dataset.scope=JSON.stringify(to);
  list.hidden=!items.length||terminal;
- button.disabled=!state.ready||!state.workspace||state.running||terminal||attachmentBusy||items.length>=5;
+ button.disabled=!state.ready||!state.workspace||state.running||terminal||attachmentBusy||mediaBusy||items.length>=5;
  button.title=tr('添加或拖入文本、PDF、Word、Excel 和图片','Attach or drop text, PDF, Word, Excel or images');
  button.setAttribute('aria-label',button.title);
  if(same)return;
  for(const a of items){
    const chip=mk('div','attachment-chip');const name=mk('span','attachment-name',a.name);
    name.title=a.name+' · '+a.chars+' chars'+(a.truncated?' · excerpt':'');
+   const kind=a.videoFrame?tr('视频帧','Frame'):({document:tr('文档','Doc'),sheet:tr('表格','Sheet'),
+     code:tr('代码','Code'),text:tr('文本','Text'),image:tr('图片','Image')})[a.category];
+   if(kind)chip.append(mk('span','attachment-kind',kind));
    chip.append(name);
    if(a.unit==='image'){
      name.title=a.name+' · '+a.width+' × '+a.height;
@@ -520,6 +526,7 @@ function renderAttachments(){
 }
 function clearAttachments(cid){attachmentDrafts.delete(cid);renderAttachments();}
 async function cancelReading(){
+ if(mediaJob)cancelMedia();
  const job=attachmentJob;if(!job||job.cancelled)return;
  job.cancelled=true;renderAttachments();
  if(job.reader?.readyState===FileReader.LOADING)job.reader.abort();
@@ -534,18 +541,19 @@ function readAttachment(file,job){
    reader.readAsDataURL(file);
  });
 }
-async function addAttachmentFiles(files){
- if(attachmentBusy||state.running||terminal||!state.ready||!state.workspace)return;
+async function addAttachmentFiles(files,batch=null){
+ if(attachmentBusy||state.running||terminal||!state.ready||!state.workspace||(mediaBusy&&batch!==mediaJob))return false;
  if(!state.conversation)state.conversation=newDraft(state.workspace);
  const cid=state.conversation.id;
  const job=attachmentJob={cid,cancelled:false};
- const stale=()=>job.cancelled||cid!==state.conversation?.id||terminal||state.running;
+ const staged=[];
+ const stale=()=>job.cancelled||cid!==state.conversation?.id||terminal||state.running||(batch&&mediaStale(batch));
  attachmentBusy=true;renderAttachments();
  try{
    for(const f of files){
      if(stale())break;
      const items=attachmentDrafts.get(cid)||[];
-     if(items.length>=5){showToast(tr('每条消息最多 5 个附件','At most 5 attachments'),'error');break;}
+     if(items.length+staged.length>=5){showToast(tr('每条消息最多 5 个附件','At most 5 attachments'),'error');break;}
      const mb=/\.(pdf|docx|xlsx)$/i.test(f.name)?16:5;
      if(f.size>mb*1024*1024){showToast(f.name+' · '+mb+tr(' MiB 上限，请先拆分',' MiB limit. Split before attaching.'),'error');continue;}
      try{
@@ -559,18 +567,27 @@ async function addAttachmentFiles(files){
          break;
        }
        if(res.error){showToast(res.error,'error',6000);continue;}
-       const entry={...res.attachment,chars:res.chars};
-       attachmentDrafts.set(cid,[...(attachmentDrafts.get(cid)||[]),entry]);
+       const entry={...res.attachment,chars:res.chars,videoFrame:!!batch?.samples.has(f)};
+       if(batch)staged.push(entry);
+       else attachmentDrafts.set(cid,[...(attachmentDrafts.get(cid)||[]),entry]);
      }catch(err){if(!stale())showToast(tr('无法读取附件','Unable to read attachment'),'error');}
    }
+   if(batch){
+     if(stale()||staged.length!==files.length)return false;
+     attachmentDrafts.set(cid,[...(attachmentDrafts.get(cid)||[]),...staged]);
+     staged.length=0;
+   }
+   return !job.cancelled;
  }finally{
+   // A cancelled, stale or partial batch must never join a later draft.
+   if(staged.length)await Promise.allSettled(staged.map(a=>window.pywebview.api.remove_attachment(cid,a.id)));
    attachmentBusy=false;attachmentJob=null;renderAttachments();
    if(job.cancelled)$('input').focus({preventScroll:true});
  }
 }
 function bindAttachments(){
  $('cancelReading').onclick=cancelReading;
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&attachmentJob){e.preventDefault();e.stopPropagation();cancelReading();}},true);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(attachmentJob||mediaBusy)){e.preventDefault();e.stopPropagation();cancelReading();}},true);
  $('attach').onclick=()=>openAttachmentCategories();
  $('attachmentPicker').onchange=e=>{const files=Array.from(e.target.files||[]);e.target.value='';chooseMediaFiles(files);};
  const composer=$('composer');
@@ -617,11 +634,14 @@ function resultCard(cid,file){
  const card=mk('section','result-card'),top=mk('div','result-head'),details=mk('div','result-title');
  const actions=mk('div','result-actions'),body=mk('div','result-body');
  const name=mk('strong',null,file.path);
- const subtitle=mk('small',null,tr('生成时已回读','Read back on creation')+' · '+Number(file.size).toLocaleString()+' B · SHA-256 '+file.sha256.slice(0,10));
+ const origin=file.kind==='moved'?tr('移动后已核验','Verified after move'):file.kind==='text'?tr('写入后已回读','Verified after writing'):tr('生成时已回读','Read back on creation');
+ const subtitle=mk('small',null,origin+' · '+Number(file.size).toLocaleString()+' B · SHA-256 '+file.sha256.slice(0,10));
  subtitle.title=file.sha256;details.append(name,subtitle);
  top.append(glyph('document'),details,actions);body.hidden=true;
  card.append(top,body);card.setAttribute('aria-label',file.path);
  for(const [op,label] of [['preview',tr('预览','Preview')],['open',tr('打开','Open')],['folder',tr('所在位置','Folder')],['save',tr('另存为','Save as')]]){
+   if(file.kind==='moved'&&op!=='folder')continue;
+   if(file.kind==='text'&&(op==='open'||(op==='save'&&!/\.(txt|md)$/i.test(file.path))))continue;
    const button=mk('button','text-button',label);button.type='button';
    if(op==='preview')button.setAttribute('aria-expanded','false');
    button.onclick=async()=>{

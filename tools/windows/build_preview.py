@@ -48,20 +48,48 @@ def source_files():
     return files
 
 
+def frozen_head():
+    assert not git("status","--porcelain","--untracked-files=all").strip(),"Commit and test the exact source first"
+    return git("rev-parse","HEAD").decode().strip()
+
+
 def require_tests(report):
+    commit=frozen_head()
+    assert (report/"commit.txt").read_text("utf-8-sig").strip()==commit,"Tested commit does not match HEAD"
     txt=(report/"units.txt").read_text("utf-8-sig")
     tests=re.search(r"Ran (\d+) tests",txt)
-    assert tests and int(tests[1])>=182 and txt.rstrip().endswith("OK")
-    for k,n,key in [("webview",147,"checks"),("e2e",5,"tasks"),("protocol",3,"scenarios")]:
+    assert tests and int(tests[1])>=278 and txt.rstrip().endswith("OK")
+    for k,n,key in [("webview",278,"checks"),("e2e",5,"tasks"),("protocol",3,"scenarios")]:
         v=json.loads((report/(k+".json")).read_text("utf8"))
         assert v["status"]=="PASS" and len(v[key])>=n,k
     view=json.loads((report/"webview.json").read_text("utf8"))
     assert view["metrics"]["initial"]["version"]==APP_VERSION
     cases=json.loads((report/"field.json").read_text("utf8"))
     assert cases["version"]==APP_VERSION and len(cases["tasks"])==10
-    assert all(x["status"]!="FAIL" for x in cases["tasks"])
+    assert {x["id"] for x in cases["tasks"]}==set(range(1,11))
+    assert all(x["status"]=="PASS" or x["id"]==7 and x["status"]=="NOT_IMPLEMENTED" for x in cases["tasks"])
+    for name in ("optical_real_helper_idle_stop","workspace_centered_on_menu","workspace_expands_below_titlebar",
+                 "workspace_escape_restores_focus","video_static_frame_extraction","cancelled_video_is_detached",
+                 "signature_original_rail_only","signature_flow_optional","workbook_on_disk","local_read_no_api"):
+        assert view["checks"][name]["ok"],name
+    pair=json.loads((report/"comparison.json").read_text("utf8"))
+    assert pair["versions"][-1]==APP_VERSION and pair["status"]=="PASS" and not pair["regressions"]
+    assert pair["total"]["after"]["n"]==pair["total"]["after"]["complete"]>=60
+    codex=json.loads((report/"codex.json").read_text("utf8"))
+    assert codex["provider"]=="loopback only" and codex["live_subscription"]=="NOT_RUN"
+    assert {item["scenario"] for item in codex["checks"] if item["status"]=="PASS"}>={
+        "chat","tool","denied","outside","budget","token_limit","cancel","limit","drop","empty","fast"}
+    print("Frozen HEAD",commit,flush=True)
     print("Test gate",tests[1],len(view["checks"]),"source files inspected",len(source_files()),flush=True)
     return len(view["checks"])
+
+
+def package_launcher(data,version):
+    old=b" / 'RyoLume')"
+    if data.count(old)!=1:raise ValueError("Unexpected runtime launcher")
+    if is_beta_build(version):
+        data=data.replace(old,b" / 'RyoLumeBeta')\nos.environ['RYOLUME_PACKAGED_BETA'] = '1'")
+    return data.replace(b'sys.dont_write_bytecode = True',b'sys.dont_write_bytecode = True\nos.environ["PYTHONDONTWRITEBYTECODE"] = "1"')
 
 
 def prepare(runtime,stage):
@@ -81,10 +109,13 @@ def prepare(runtime,stage):
             if rel=="Start RyoLume.cmd":
                 data=data.replace(b' -I ',b' -I -B ')
             if rel=="RyoLumeLauncher.pyw":
-                data=data.replace(b'sys.dont_write_bytecode = True',b'sys.dont_write_bytecode = True\nos.environ["PYTHONDONTWRITEBYTECODE"] = "1"')
+                data=package_launcher(data,APP_VERSION)
             if rel=="FIRST-RUN.txt":
                 text=data.decode("utf8").replace("0.3.0-alpha.2",APP_VERSION).replace("RyoLume (Alpha)",FAMILY)
                 text=text.replace("RyoLume Alpha",FAMILY).replace("早期 Alpha","开发预览版")
+                if is_beta_build(APP_VERSION):
+                    text=text.replace(r"%LOCALAPPDATA%\RyoLume.",r"%LOCALAPPDATA%\RyoLumeBeta.")
+                    text+="\n首次遇到旧版共用资料，请先退出旧版，再选择是否复制到独立 Beta 目录。可取消。密钥、登录凭证和权限授权不复制。\n"
                 text+="\nSee vendor/README.md for local Markdown and math rendering licenses.\n"
                 text+=("Beta 使用独立安装目录与用户配置，不自动迁移正式版数据。\n" if is_beta_build(APP_VERSION) else "正式更新沿用原有用户配置，请在安装前退出旧版。\n")
                 data=text.encode("utf8")
@@ -99,21 +130,42 @@ def source_manifest(files):
     (ROOT/"PUBLIC-MANIFEST.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf8",newline="\n")
 
 
-def build(base,wix):
+def check_private_entries(entries,stage,runtime):
+    # The pinned SDK has two source-code packages called conversations.
+    # Verify those exact upstream files byte-for-byte. No chat exports qualify.
+    excluded={"appearance-images","appearance-signatures","personal-workspace","custom-theme.json",
+              "remote_grants.json","chatgpt-plan.enc","conversations","settings.json","memory.sqlite3"}
+    if not runtime or hashfile(runtime)!=BASE_SHA:raise ValueError("Expected pinned --runtime for source verification")
+    with zipfile.ZipFile(runtime) as original:
+        for item in entries:
+            if not (excluded&set(item.replace("\\","/").lower().split("/"))):continue
+            trusted=re.fullmatch(r"\.deps/openai/(?:types|resources)/conversations/(?:[A-Za-z0-9_]+\.py|api\.md)",item)
+            if not trusted or original.read("RyoLume/"+item)!=(stage/item).read_bytes():
+                raise ValueError("Unexpected profile entry in package: "+item)
+
+
+def build(base,wix,runtime):
     stage=base/"payload"
     files=source_files()
     source_manifest(files)
-    assert not git("diff","--name-only","--",".",":(exclude)PUBLIC-MANIFEST.json").strip(),"Stage the reviewed source first"
+    head=frozen_head()
+    if is_beta_build(APP_VERSION):
+        launcher=(stage/"RyoLumeLauncher.pyw").read_bytes()
+        assert b" / 'RyoLumeBeta')" in launcher and b"RYOLUME_PACKAGED_BETA" in launcher
+    assert not (stage/"custom-theme.json").exists(),"Installer cannot contain personal themes"
     for name in files:
         p=ROOT/name
         dst=stage/name
         dst.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(p,dst)
         assert hashfile(p)==hashfile(dst)
+    from stage_optical_runtime import stage_optical_runtime
+    optical_files=stage_optical_runtime(ROOT,base,stage)
     subprocess.run([sys.executable,str(Path(__file__).with_name("wix_source.py")),str(base),APP_VERSION],check=True,cwd=base)
     entries=(base/"package-filelist.txt").read_text("utf8").splitlines()
-    approved=set(files)|{"FIRST-RUN.txt","Start RyoLume.cmd","bundled-dependencies.txt","RyoLumeLauncher.pyw"}
+    approved=set(files)|set(optical_files)|{"FIRST-RUN.txt","Start RyoLume.cmd","bundled-dependencies.txt","RyoLumeLauncher.pyw"}
     assert {n for n in entries if not n.startswith(("runtime/",".deps/"))}==approved
+    check_private_entries(entries,stage,runtime)
     msi=base/(PRODUCT+".msi")
     portable=base/(PRODUCT+"-portable.zip")
     assert not msi.exists() and not portable.exists(),"Use a new build directory"
@@ -124,6 +176,8 @@ def build(base,wix):
     with zipfile.ZipFile(portable) as z:
         assert z.testzip() is None
         for rel in entries:assert z.read("RyoLume/"+rel)==(stage/rel).read_bytes()
+    assert head==frozen_head()
+    (base/"commit.txt").write_text(head+"\n",encoding="ascii")
     for p in (msi,portable):
         (base/(p.name+".sha256")).write_text(hashfile(p)+"  "+p.name+"\n",encoding="ascii")
         print(p.name,p.stat().st_size,hashfile(p),flush=True)
@@ -131,6 +185,9 @@ def build(base,wix):
 
 def verify(base,expected):
     msi=base/(PRODUCT+".msi")
+    assert (base/"commit.txt").read_text("ascii").strip()==frozen_head()
+    for path in (msi,base/(PRODUCT+"-portable.zip")):
+        assert (base/(path.name+".sha256")).read_text("ascii").strip()==hashfile(path)+"  "+path.name
     extract=base/"admin-image"
     extract.mkdir(exist_ok=True)
     assert not any(extract.iterdir()),'Use an empty extraction directory'
@@ -156,8 +213,12 @@ def verify(base,expected):
                      timeout=300,creationflags=subprocess.CREATE_NO_WINDOW)
     v=json.loads((check/"webview.json").read_text(encoding="utf8"))
     print("packaged WebView2",r.returncode,v["status"],len(v["checks"]),str(v.get("error",""))[:140])
-    assert r.returncode==0 and v["status"]=="PASS" and len(v["checks"])==expected
+    assert r.returncode==0 and v["status"]=="PASS" and len(v["checks"])>=expected
+    assert v["checks"].get("optical_real_helper_idle_stop",{}).get("ok"),"Installer omitted or failed the native optical helper"
     assert v["metrics"]["initial"]["version"]==APP_VERSION
+    for name in ("workspace_centered_on_menu","workspace_expands_below_titlebar","signature_original_rail_only",
+                 "video_static_frame_extraction","workbook_on_disk","grouped_results_inert_code_and_moves"):
+        assert v["checks"][name]["ok"],name
 
 
 if __name__=="__main__":
@@ -181,6 +242,6 @@ if __name__=="__main__":
     if args.step in ("build","all","verify"):
         expected=require_tests(args.reports)
     if args.step in ("build","all"):
-        build(base,args.wix.resolve())
+        build(base,args.wix.resolve(),args.runtime)
     if args.step in ("verify","all"):
         verify(base,expected)

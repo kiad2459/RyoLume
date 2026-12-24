@@ -148,6 +148,11 @@ def _run_selfcheck(window,bridge):
         window.evaluate_js("$('releaseNoticeDismiss').click();true")
         _wait(window,"!$('releaseNoticeDialog').open",5,"release notice preference")
         check("release_notice_suppressed_this_version",bridge.release_notice() is None and bridge._config_store.load()["dismissed_release_notice"]==APP_VERSION and not window.evaluate_js("showReleaseNotice()"))
+        window.evaluate_js("$('announcementQuick').click();true")
+        _wait(window,"$('releaseNoticeDialog').open",3,"manual announcement after dismissal")
+        check("manual_announcement_after_dismissal",window.evaluate_js("$('releaseNoticeVersion').textContent.includes(state.boot.app_version)"))
+        window.evaluate_js("$('releaseNoticeClose').click();true")
+        check("startup_signature_has_no_card",window.evaluate_js("getComputedStyle(document.querySelector('.startup-card'),'::before').content==='none'"))
         expected_beta=APP_VERSION.casefold().endswith("beta")
         check("beta_startup_and_sidebar_marks",window.evaluate_js("(()=>{const a=document.querySelector('#startupVeil .beta-badge'),b=document.querySelector('.brand .beta-badge');return !!a && !!b && a.textContent==='Beta' && b.textContent==='Beta' && document.querySelector('#startupVeil').getAttribute('aria-label').includes('Beta') && document.querySelector('.brand').getAttribute('aria-label').includes('Beta')})()")==expected_beta)
         check("beta_sidebar_badge_fits",not expected_beta or window.evaluate_js("(()=>{const a=document.querySelector('.brand'),b=a.querySelector('.beta-badge'),s=a.querySelector('svg'),r=a.getBoundingClientRect();return b.getBoundingClientRect().right<=r.right+1 && s.getBoundingClientRect().right<=b.getBoundingClientRect().left+1 && b.getBoundingClientRect().width>20})()"))
@@ -221,7 +226,9 @@ def _run_selfcheck(window,bridge):
         check("sidebar_inline_vector",window.evaluate_js("document.querySelector('.brand svg path')!==null && document.querySelector('.brand img')===null && getComputedStyle(document.querySelector('.brand svg')).shapeRendering.toLowerCase()==='geometricprecision'"))
         check("personal_assistant_positioning",window.evaluate_js("document.getElementById('titlebarCaption').textContent===''"))
         check("six_settings_sections",info.get("tabs")==6 and info.get("panels")==6,info)
-        check("same_handwritten_wordmark",window.evaluate_js("Array.from(document.querySelectorAll('.brand svg path')).map(p=>p.getAttribute('d')).join()===Array.from(document.querySelectorAll('#startupLetters path')).map(p=>p.getAttribute('d')).join()"))
+        check("same_handwritten_wordmark",window.evaluate_js("Array.from(document.querySelectorAll('.brand svg path')).filter(p=>!p.closest('.brand-orbit')).map(p=>p.getAttribute('d')).join()===Array.from(document.querySelectorAll('#startupLetters path')).map(p=>p.getAttribute('d')).join()"))
+        check("startrack_startup_sidebar",window.evaluate_js("document.querySelectorAll('#startupInk .orbit-flow').length===2 && document.querySelectorAll('#sidebar .brand .orbit-flow').length===2"))
+        check("startrack_infinite_animation",window.evaluate_js("Array.from(document.querySelectorAll('#sidebar .brand .orbit-tone')).length===22 && Array.from(document.querySelectorAll('#sidebar .brand .orbit-tone')).every(e=>getComputedStyle(e).animationIterationCount==='infinite') && Array.from(document.querySelectorAll('#sidebar .brand .orbit-flow')).every(e=>getComputedStyle(e).strokeDasharray==='none')"))
         check("full_access_is_opt_in",window.evaluate_js("!!Array.from(document.getElementById('mode').options).find(o=>o.value==='全机访问') && !Array.from(document.getElementById('prefPermission').options).find(o=>o.value==='全机访问') && document.getElementById('mode').value!=='全机访问'"))
         check("custom_titlebar_drag_region",info.get("drag") is True)
         check("vector_logo",info.get("vector") is True)
@@ -241,6 +248,26 @@ def _run_selfcheck(window,bridge):
         window.evaluate_js("Array.from(document.querySelectorAll('.accent-choice')).find(b=>b.dataset.accentChoice==='#6B5BA8').click();true")
         _wait(window,"state.config.appearance.accent_color==='#6B5BA8'",5,"restore default accent")
         stage("personalization")
+        check("fresh_default_frosted",bridge._config_store.load()["appearance"]["material"]==50 and bridge._config_store.load()["appearance"]["native_acrylic"] is True)
+        # Settings must be a transparent material, without duplicated chat underneath.
+        check("settings_glass_columns_flush",window.evaluate_js("(()=>{const n=document.querySelector('.settingsNav').getBoundingClientRect(),b=$('settingsBody').getBoundingClientRect();return Math.abs(n.right-b.left)<2&&parseFloat(getComputedStyle($('settingsBody')).paddingLeft)<=14})()"))
+        check("settings_transparent_shell",_get(window,"getComputedStyle($('settingsView')).backgroundColor")== "rgba(0, 0, 0, 0)" and _get(window,"getComputedStyle($('shell')).visibility")=="hidden")
+        glass_card=_get(window,"getComputedStyle(document.querySelector('.settingsShell')).backgroundImage")
+        check("settings_reflective_card",glass_card.startswith("linear-gradient"),glass_card)
+        check("settings_single_material_no_stacked_alpha",window.evaluate_js("Array.from(document.querySelectorAll('#settingsView .settingsNav,#settingsView .settingsBody,#settingsView .settings-section:not([hidden]) .card')).every(e=>getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)')"))
+        check("opacity_linear_settings",_get(window,"(()=>{const saved=materialDraft.material,vals=[0,23,50,77,100].map(v=>{materialDraft.material=v;renderMaterial(materialDraft,materialImages);return Number(getComputedStyle(document.documentElement).getPropertyValue('--material-alpha'))});materialDraft.material=saved;renderMaterial(materialDraft,materialImages);return JSON.stringify(vals)===JSON.stringify([0,.23,.5,.77,1])})()"))
+        check("blur_linear_independent",_get(window,"(()=>{const old=materialDraft.glass_blur;let a=[0,25,50,75,100].map(v=>{materialDraft.glass_blur=v;renderMaterial(materialDraft,materialImages);return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--material-blur'))});materialDraft.glass_blur=old;renderMaterial(materialDraft,materialImages);return JSON.stringify(a)===JSON.stringify([0,6,12,18,24])})()"))
+        # The real settings page must retain geometry when the material hits 100%.
+        check("opacity_stable_layout",window.evaluate_js("(()=>{const saved=materialDraft.material;let a=[0,63,100,63].map(v=>{materialDraft.material=v;renderMaterial(materialDraft,materialImages);let r=$('panel-appearance').getBoundingClientRect();return [Math.round(r.left),Math.round(r.width),document.documentElement.dataset.wallpaper]});materialDraft.material=saved;renderMaterial(materialDraft,materialImages);return a.every(x=>JSON.stringify(x)===JSON.stringify(a[0]))})()"))
+        check("appearance_save_sticky_right",window.evaluate_js("(()=>{let r=$('appearanceApply').getBoundingClientRect(),s=$('settingsBody').getBoundingClientRect();return r.bottom<=s.bottom+1 && r.top>=s.top && r.right>s.left+s.width/2})()"))
+        window.evaluate_js("(()=>{for(const [id,n] of [['materialSlider',63],['glassBlur',100],['glassRefraction',100],['materialSlider',50]]){let e=$(id);e.value=n;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}return true})()")
+        _wait(window,"state.config.appearance.material===50 && state.config.appearance.glass_blur===100 && state.config.appearance.glass_refraction===100",8,"completed appearance drag auto-save")
+        saved=bridge._config_store.load()["appearance"]
+        check("appearance_drag_saved_on_disk",tuple(saved[k] for k in ("material","glass_blur","glass_refraction"))==(50,100,100))
+        window.evaluate_js("(()=>{for(const [id,n] of [['glassBlur',50],['glassRefraction',70]]){let e=$(id);e.value=n;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}return true})()")
+        _wait(window,"state.config.appearance.glass_blur===50 && state.config.appearance.glass_refraction===70",8)
+        check("optical_entry_visible_with_or_without_helper",window.evaluate_js("!$('opticalControls').hidden"))
+
         # Generated image only; never read a user background or activate a microphone.
         import base64,io
         from PIL import Image
@@ -257,22 +284,106 @@ def _run_selfcheck(window,bridge):
         window.evaluate_js("$('glassBlur').value='100';$('glassBlur').dispatchEvent(new Event('input',{bubbles:true}));true")
         check("independent_blur_adjustment",_get(window,"parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--material-blur'))")>10)
         window.evaluate_js("$('glassBlur').value='50';$('glassBlur').dispatchEvent(new Event('input',{bubbles:true}));true")
-        check("refraction_reduces_continuously",_get(window,"Number($('ryoDisplacement').getAttribute('scale'))")==0)
+        check("refraction_reduces_continuously",0<_get(window,"Number($('ryoDisplacement').getAttribute('scale'))")<18)
         window.evaluate_js("$('nickname').value='测试称呼';$('nickname').dispatchEvent(new Event('input'));$('appearanceApply').click();true")
         _wait(window,"state.config.appearance.material===57 && state.config.appearance.nickname==='测试称呼'",6)
         check("material_preferences_saved",bridge._config_store.load()["appearance"]["backgrounds"]["global"]==imported["id"])
+        # Exercise a synthetic user-selected local theme file through the real file input.
+        fixture_theme={"format":"ryolume-theme-v1","name":"UI test","accent_color":"#E889AD","signature":{"viewbox":[0,0,100,60],"stroke":4,"paths":["M4 48 Q20 3 48 40 L92 18","M3 55 H96"]}}
+        window.evaluate_js("(()=>{const f=$('themePresetFile'),d=new DataTransfer();d.items.add(new File(["+json.dumps(json.dumps(fixture_theme))+"],'fixture.ryolume-theme.json',{type:'application/json'}));f.files=d.files;f.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
+        _wait(window,"!!materialDraft.signature_id && !!document.querySelector('#sidebar .personal-signature path')",8,"private signature preview")
+        check("signature_settings_preview",window.evaluate_js("$('signaturePreviewInk').querySelector('path').getAttribute('d')==='M4 48 Q20 3 48 40 L92 18'"))
+        check("signature_svg_rendered_locally",_get(window,"document.querySelector('#sidebar .personal-signature path').getAttribute('d')==='M4 48 Q20 3 48 40 L92 18'"))
+        check("signature_original_rail_only",window.evaluate_js("""(()=>{
+          return !$('signatureFlowRow').hidden&&$('signatureFlow').checked&&['#sidebar .personal-signature','#signaturePreviewInk svg'].every(sel=>{
+           const svg=document.querySelector(sel),p=svg.querySelectorAll('path'),g=svg.querySelector('linearGradient');
+           return p.length===2&&!p[0].hasAttribute('stroke')&&p[1].getAttribute('d')==='M3 55 H96'&&
+             g?.querySelectorAll('stop').length===11&&p[1].getAttribute('stroke')==='url(#'+g.id+')'&&
+             g.getAttribute('gradientUnits')==='userSpaceOnUse'&&getComputedStyle(p[1]).strokeDasharray==='none';
+          });
+        })()"""))
+        check("signature_ambiguous_tracks_static",window.evaluate_js("""(()=>{
+           const probe=document.querySelector('#sidebar .personal-signature').cloneNode(true);
+           const paths=probe.querySelectorAll('path');probe.querySelector('defs').remove();
+           paths[1].removeAttribute('class');paths[1].removeAttribute('stroke');
+           paths[1].parentNode.append(paths[1].cloneNode());
+           document.body.append(probe);
+           try{
+            const two=!applySignatureWave(probe,'preview');probe.querySelectorAll('path')[2].remove();
+            paths[1].setAttribute('d','M3 12 H96');const top=!applySignatureWave(probe,'preview');
+            paths[1].setAttribute('d','M3 55 H60 L40 53 H96');const retraced=!applySignatureWave(probe,'preview');
+            paths[1].remove();return two&&top&&retraced&&!applySignatureWave(probe,'preview')&&!probe.querySelector('defs');
+           }finally{probe.remove()}
+        })()"""))
+        window.evaluate_js("$('signatureFlow').click();true")
+        _wait(window,"state.config.appearance.signature_flow===false",6,"save disabled underline wave")
+        check("signature_flow_optional",not bridge._config_store.load()["appearance"]["signature_flow"] and window.evaluate_js(
+            "getComputedStyle(document.querySelector('#sidebar .signature-tone')).animationName==='none'&&getComputedStyle(document.querySelector('#sidebar .signature-rail')).stroke===getComputedStyle(document.querySelector('#sidebar .personal-signature')).color"))
+        window.evaluate_js("$('signatureFlow').click();true")
+        _wait(window,"state.config.appearance.signature_flow===true",6,"restore underline wave")
+        window.evaluate_js("$('appearanceApply').click();true")
+        _wait(window,"!!state.config.appearance.signature_id && state.config.appearance.accent_color==='#E889AD'",6)
+        check("private_theme_persists",bridge._config_store.load()["appearance"]["signature_id"]==_get(window,"state.config.appearance.signature_id"))
+
         window.evaluate_js("$('appearanceReset').click();$('appearanceApply').click();true")
-        _wait(window,"state.config.appearance.background_mode==='default' && state.config.appearance.material===100",6)
+        _wait(window,"state.config.appearance.background_mode==='default' && state.config.appearance.material===50",6)
         check("appearance_reset_default",bridge._config_store.load()["appearance"]["nickname"]=="")
+        # Regression: material is independent from the wallpaper slot.
+        window.evaluate_js("materialDraft.native_acrylic=false;$('materialSlider').value='6';$('materialSlider').dispatchEvent(new Event('input',{bubbles:true}));$('appearanceApply').click();true")
+        _wait(window,"state.config.appearance.background_mode==='default' && state.config.appearance.material===6",6)
+        check("default_canvas_glass_surface",_get(window,"getComputedStyle($('composer'),'::before').maskImage").count("linear-gradient")>=2)
+        check("default_canvas_glass_titlebar",_get(window,"getComputedStyle($('titlebar')).backdropFilter")!="none")
+        check("default_canvas_glass_footer",_get(window,"getComputedStyle(document.querySelector('#sidebar .sidebar-foot')).borderTopColor") in ("rgba(0, 0, 0, 0)","transparent"))
+        _wait(window,"document.documentElement.dataset.nativeGlass==='clear'",6,"native default clear")
+        check("native_clear_on_low_opacity",True)
+        # Actual helper idle lifecycle; never request or choose a desktop source during self-check.
+        if bridge.optical_status().get("available"):
+            _wait(window,"!$('opticalControls').hidden && !$('opticalToggle').disabled",8,"optical helper available")
+            window.evaluate_js("$('opticalToggle').click();true")
+            _wait(window,"opticalState.state==='selecting' && !$('opticalStop').hidden",9,"native helper awaiting user source")
+            import ctypes
+            from ctypes import wintypes
+            h=window.native.Handle.ToInt64();aff=wintypes.DWORD()
+            ctypes.windll.user32.GetWindowDisplayAffinity.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.DWORD)]
+            check("optical_before_picker_no_exclusion",bool(ctypes.windll.user32.GetWindowDisplayAffinity(h,ctypes.byref(aff))) and aff.value==0)
+            window.evaluate_js("$('opticalStop').click();true")
+            _wait(window,"opticalState.state==='idle' && $('opticalStop').hidden",12,"native helper stops without selection")
+            check("optical_real_helper_idle_stop",bridge.optical_status()["state"]=="idle" and bool(ctypes.windll.user32.GetWindowDisplayAffinity(h,ctypes.byref(aff))) and aff.value==0)
+
+        window.evaluate_js("materialDraft.material=52;materialDraft.glass_blur=80;materialDraft.native_acrylic=true;renderAppearanceControls();true")
+        _wait(window,"['acrylic','clear'].includes(document.documentElement.dataset.nativeGlass)",6)
+        time.sleep(.2)
+        system_glass=_get(window,"document.documentElement.dataset.nativeGlass")
+        check("native_acrylic_or_clear_fallback",system_glass in ["acrylic","clear"],system_glass)
+        window.evaluate_js("$('pureDesktop').click();$('appearanceApply').click();true")
+        _wait(window,"state.config.appearance.material===0 && state.config.appearance.glass_blur===0 && state.config.appearance.glass_refraction===0 && !state.config.appearance.native_acrylic",6)
+        _wait(window,"document.documentElement.dataset.nativeGlass==='clear'",6)
+        check("native_clear_after_acrylic",True)
+        check("pure_desktop_preset",_get(window,"document.documentElement.dataset.wallpaper==='desktop' && Number(getComputedStyle(document.documentElement).getPropertyValue('--material-alpha'))===0"))
+
+        window.evaluate_js("$('appearanceReset').click();$('appearanceApply').click();true")
+        _wait(window,"state.config.appearance.background_mode==='default' && state.config.appearance.material===50",6)
+
         check("voice_control_present_without_recording",_get(window,"$('voiceInput').getAttribute('aria-pressed')")== "false")
         check("local_voice_idle",bridge.voice_status()["state"]=="idle")
-        window.evaluate_js("openAttachmentCategories();true")
-        check("category_includes_video",_get(window,"$('attachmentCategories').innerText.includes('视频关键帧')"))
-        window.evaluate_js("openAttachmentCategories();true")
-
-
         window.evaluate_js("document.getElementById('settingsBack').click()")
         _wait(window,"document.getElementById('settingsView').hidden",5)
+        window.evaluate_js("openAttachmentCategories();true")
+        check("category_includes_video",_get(window,"$('attachmentCategories').innerText.includes('视频关键帧')"))
+        check("media_categories_keyboard",window.evaluate_js("""(()=>{
+          const el=$('attachmentCategories'),key=k=>document.activeElement.dispatchEvent(
+            new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));
+          const box=el.getBoundingClientRect();
+          key('End');const last=document.activeElement===el.lastElementChild;
+          key('ArrowDown');const first=document.activeElement===el.firstElementChild;
+          key('Escape');
+          return first&&last&&el.hidden&&document.activeElement===$('attach')&&box.bottom<=innerHeight+1&&
+            box.top>=0&&box.left>=0&&box.right<=innerWidth+1&&$('attachmentPicker').dataset.all.includes('.webm');
+        })()"""))
+        window.evaluate_js("openAttachmentCategories();true")
+        window.evaluate_js("openAttachmentCategories();true")
+
+
         window.resize(700,520);time.sleep(.45)
         small=_get(window,"(function(){var s=document.getElementById('send').getBoundingClientRect(),c=document.getElementById('composer').getBoundingClientRect(),t=document.getElementById('titlebar').getBoundingClientRect();return {iw:innerWidth,ih:innerHeight,sw:document.documentElement.scrollWidth,sendBottom:s.bottom,composerRight:c.right,composerBottom:c.bottom,titlebarBottom:t.bottom};})()")
         metrics["small_700x520"]=small
@@ -335,6 +446,26 @@ def _run_selfcheck(window,bridge):
         window.evaluate_js("$('sidebarToggle').click();true")
         _wait(window,"document.body.classList.contains('sidebar-hidden') && $('workspaceBtn').getClientRects().length>0",5,"workspace titlebar fallback")
         check("workspace_titlebar_when_sidebar_closed",True)
+        _wait(window,"document.body.classList.contains('sidebar-settled')",5,"sidebar collapsed")
+        pos=_get(window,"""(()=>{
+          const box=e=>e.getBoundingClientRect(),mid=r=>r.top+r.height/2;
+          const btn=box($('workspaceBtn')),nav=[...document.querySelectorAll('.menu-trigger')].map(box);
+          const brand=box(document.querySelector('.titlebar-brand'));
+          return {width:innerWidth,dpi:devicePixelRatio,offset:Math.max(...nav.map(r=>Math.abs(mid(btn)-mid(r)))),
+            fits:btn.width<=132.1&&btn.left>=nav.at(-1).right-.1&&(!brand.width||brand.left>=btn.right-.1)};
+        })()""")
+        metrics["workspace_titlebar"]=pos
+        check("workspace_centered_on_menu",pos["fits"] and pos["offset"]<=.55,pos)
+        arrow="new DOMMatrix(getComputedStyle($('workspaceBtn').querySelector('.dropdown-chevron')).transform).d"
+        _wait(window,arrow+"<-.99",3,"closed top workspace points up")
+        window.evaluate_js("$('workspaceBtn').click();true")
+        _wait(window,"$('choice').matches(':popover-open') && "+arrow+">.99",3,"open top workspace points down")
+        check("workspace_expands_below_titlebar",window.evaluate_js("""$('choice').dataset.opens==='down' &&
+          $('choice').getBoundingClientRect().top >= $('workspaceBtn').getBoundingClientRect().bottom &&
+          $('choice').getBoundingClientRect().bottom<=innerHeight+1"""))
+        window.evaluate_js("$('choice').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true")
+        _wait(window,"!$('choice').matches(':popover-open') && "+arrow+"<-.99",3,"top workspace closed")
+        check("workspace_escape_restores_focus",window.evaluate_js("document.activeElement===$('workspaceBtn') && $('workspaceBtn').getAttribute('aria-expanded')==='false'"))
         window.evaluate_js("$('sidebarToggle').click();true")
         _wait(window,"!document.body.classList.contains('sidebar-hidden')",5,"sidebar restored")
 
@@ -659,6 +790,10 @@ def _run_selfcheck(window,bridge):
         click('extClose')
         click('extensions')
         _wait(window,"document.getElementById('extPanel').open",5)
+        check("reopened_extension_list_survives_queued_close",window.evaluate_js("""(()=>{
+            const ext=$('extPanel');ext.dispatchEvent(new Event('close'));
+            return ext.open&&!!ext.querySelector('nav button')&&!!$('exampleMcp');
+        })()"""))
         window.evaluate_js("Array.from(document.querySelectorAll('#extPanel nav button')).find(b=>b.textContent==='Skills').click()")
         _wait(window,"!!document.getElementById('localExtText')",5)
         window.evaluate_js("Array.from(document.querySelectorAll('#extPanel .actions button')).find(b=>b.textContent==='添加示例').click()")
@@ -765,6 +900,21 @@ def _run_selfcheck(window,bridge):
         _wait(window,"!state.running && $('chat').innerText.includes('图片及表格已读取')",12,"multimodal answer")
         check("mixed_scoped_image_request",server_holder.get("got_image") and not bridge._attachments)
         stage("local-video")
+        window.evaluate_js("""(async()=>{
+          const bad=new File(['corrupt'],'damaged.mp4',{type:'video/mp4'});
+          const cancel=chooseMediaFiles([bad]);
+          window.__canCancelVideo=!$('cancelReading').hidden;
+          $('cancelReading').click();await cancel;
+          window.__cancelClean=!activeAttachments().length&&!mediaBusy&&!attachmentBusy&&mediaJob===null;
+          await chooseMediaFiles([bad]);
+          window.__badVideoClean=!activeAttachments().length&&!mediaBusy;
+          await chooseMediaFiles([bad,bad]);
+          window.__multiVideoClean=!activeAttachments().length&&!mediaBusy;
+          window.__videoNegativeDone=true;
+        })();true""")
+        _wait(window,"window.__videoNegativeDone===true",24,"negative video fixtures")
+        check("cancelled_video_is_detached",_get(window,"window.__canCancelVideo&&window.__cancelClean"))
+        check("invalid_or_multi_video_rejected",_get(window,"window.__badVideoClean&&window.__multiVideoClean"))
         window.evaluate_js("""(async()=>{window.__videoFixture=false;try{
           const c=document.createElement('canvas');c.width=160;c.height=100;const ctx=c.getContext('2d');ctx.fillStyle='#9020c0';ctx.fillRect(0,0,160,100);
           const stream=c.captureStream(10),rec=new MediaRecorder(stream,{mimeType:'video/webm'}),chunks=[];
@@ -775,9 +925,28 @@ def _run_selfcheck(window,bridge):
         }catch(e){window.__videoFixtureError=String(e)}finally{window.__videoFixtureDone=true}})();true""")
         _wait(window,"window.__videoFixtureDone===true",40,"local video sample")
         check("video_static_frame_extraction",_get(window,"window.__videoFixture"),_get(window,"window.__videoFixtureError||$('attachmentList').innerText"))
+        check("sampled_frames_labeled",window.evaluate_js("activeAttachments().every(x=>x.videoFrame&&x.category==='image'&&x.width===160&&x.height===100)&&document.querySelectorAll('#attachmentList .attachment-kind').length===3"))
+        window.evaluate_js("""(async()=>{
+          const ids=activeAttachments().map(f=>f.id);
+          await chooseMediaFiles([new File(['short'],'sample.mov')]);
+          window.__videoSlotOK=JSON.stringify(ids)===JSON.stringify(activeAttachments().map(f=>f.id))&&!mediaBusy;
+        })();true""")
+        _wait(window,"window.__videoSlotOK===true",6,"video slots")
+        check("video_slot_capacity_preflight",True)
+        capture("video-frames")
         window.evaluate_js("Promise.all(activeAttachments().map(a=>window.pywebview.api.remove_attachment(state.conversation.id,a.id))).then(()=>{attachmentDrafts.delete(state.conversation.id);renderAttachments();}); true")
         _wait(window,"activeAttachments().length===0",6)
 
+        window.evaluate_js("""(async()=>{
+          const batch=mediaJob={controller:new AbortController(),scope:contextId(),cid:state.conversation.id,frames:3,samples:new Set()};
+          mediaBusy=true;
+          try{
+            const ok=await addAttachmentFiles([new File(['local test'],'test.txt'),new File(['not-image'],'wrong.jpg')],batch);
+            window.__partialRollback=!ok&&activeAttachments().length===0&&!attachmentBusy;
+          }finally{mediaJob=null;mediaBusy=false;renderAttachments()}
+        })();true""")
+        _wait(window,"window.__partialRollback===true",7,"cancel partial frame import")
+        check("partial_attachment_batch_rolled_back",not bridge._attachments and not bridge._reading)
         check("image_no_second_review",window.evaluate_js("!state.pendingApproval && !document.querySelector('dialog[open]')"))
         click("newChat")
         server_holder.update(images=False,document=False,exercise=False,hold_stream=True)
@@ -805,6 +974,21 @@ def _run_selfcheck(window,bridge):
             return before===$('chat').innerText;
         })()"""))
         server_holder["hold_stream"]=False
+        stage("local-stream")
+        path=Path(ws)/"ryolume-offline-lines.txt"
+        path.write_text("01 Introduction\n02 Render locally\n03 No provider\n04 End\n",encoding="utf8")
+        window.evaluate_js("window.__previousAnswer=document.querySelector('#chat .message.agent');true")
+        set_value("input","显示工作区「ryolume-offline-lines.txt」第 2 到 3 行")
+        click("send")
+        _wait(window,"!state.running && state.lastMetrics?.route==='local' && $('chat').innerText.includes('02 Render locally')",9,"local without model")
+        check("local_read_no_api",window.evaluate_js("state.lastMetrics.api_calls===0&&!state.pendingApproval&&!$('chat').innerText.includes('04 End')"))
+        check("retained_message_node",window.evaluate_js("window.__previousAnswer.isConnected && document.querySelectorAll('#chat .copy-answer').length===2"))
+        check("old_log_bodies_lazy",window.evaluate_js("!!document.querySelector('#chat details.log-group')&&!document.querySelector('#chat .log-entry')"))
+        window.evaluate_js("document.querySelector('#chat details.log-group').open=true;true")
+        _wait(window,"!!document.querySelector('#chat .log-entry')",4,"expand trace")
+        check("trace_expands_on_demand",window.evaluate_js("document.querySelector('#chat .log-stack').innerText.includes('read_file')"))
+        window.evaluate_js("document.querySelector('#chat details.log-group').open=false;delete window.__previousAnswer;true")
+        capture("local-lines")
         click("newChat")
         window.evaluate_js("""(()=>{const m=$('mode');m.value='严格确认';m.dispatchEvent(new Event('change',{bubbles:true}));return true})()""")
         window.evaluate_js(r"addAttachmentFiles([new File(['LINE_PRIVATE\nFIXTURE_TEXT\nLINE_PRIVATE'],'range.txt',{type:'text/plain'})]);true")
@@ -879,6 +1063,15 @@ def _run_selfcheck(window,bridge):
         _wait(window,"$('chat').querySelector('.result-table')?.innerText.includes('苏州')",6,"local preview")
         check("preview_preserves_cells",window.evaluate_js("Array.from(document.querySelectorAll('.result-table tbody tr')).length===3 && document.querySelector('.result-table tbody tr:last-child td:last-child').textContent==='158' && $('chat').querySelector('.result-raw pre').textContent.includes('C=158')"))
         check("workbook_preview_table_and_raw",window.evaluate_js("document.querySelector('.result-table th').scope==='col' && !document.querySelector('.result-raw').open && document.querySelector('.result-table-scroll').tabIndex===0"))
+        check("grouped_results_inert_code_and_moves",window.evaluate_js("""(()=>{
+          const block=document.createElement('section');
+          const files=['main.py','other.py','changed.js','folder/a.txt','folder/b.txt'].map((path,i)=>({path,sha256:'f'.repeat(64),size:17,kind:i<3?'text':'moved'}));
+          appendTurn(block,{id:'fixture'},{kind:'agent',value:'ok',files});
+          const g=block.querySelector('details');
+          if(!g||g.open||g.querySelector('.result-card'))return false;
+          g.open=true;g.ontoggle();g.ontoggle();
+          return [...g.querySelectorAll('.result-card')].map(c=>c.querySelectorAll('.result-actions button').length).join()==='2,2,2,1,1';
+        })()"""))
         capture("verified-workbook")
         _wait(window,"!$('fileSavedToast').hidden && $('fileSavedPath').textContent.includes('三日行程.xlsx')",5,"verified file feedback")
         opened=[]
@@ -948,6 +1141,10 @@ def _run_selfcheck(window,bridge):
         _wait(window,"currentProvider()?.selected_model==='fixture-b-two' && $('planComposer').hidden",5,"select account B model")
         check("subscription_catalog_switch",bridge._config["selected_provider"]=="plan-"+"b"*32)
         check("subscription_banner_removed_from_composer",window.evaluate_js("$('planComposer').hidden && !!$('planSettingsUsage')"))
+        check("subscription_defaults_to_codex",_get(window,"codexDefaultEnabled() && $('codexPick').getAttribute('aria-pressed')==='true'"))
+        window.evaluate_js("codexTextModel=codexModelKey();renderCodex();true")
+        check("explicit_text_preview_route",_get(window,"!codexDefaultEnabled()"))
+
 
         check("subscription_model_name_priority",window.evaluate_js("(()=>{const t=$('modelChipText'),b=$('modelChip');return t.textContent==='Two' && t.scrollWidth<=t.clientWidth+1 && b.title.startsWith('Two') && b.title.includes('Account BBBBBBBB') && !t.textContent.includes('@') && !b.title.includes('@') && !document.body.innerText.includes('long-account-visibility-regression')})()"))
         capture("plan-model-visible")
@@ -968,6 +1165,9 @@ def _run_selfcheck(window,bridge):
         window.evaluate_js("Array.from(document.querySelectorAll('#choice button')).find(b=>b.textContent.includes('GPT-6.3 Astra')).click();true")
         _wait(window,"currentProvider()?.selected_model==='gpt-6.3-astra' && !$('quickEffort').disabled",8,"supported subscription effort")
         check("plan_reasoning_effort_choices",window.evaluate_js("Array.from($('quickEffort').options).map(o=>o.value).join(',')==='low,medium,high,xhigh,max'"))
+        check("new_subscription_model_defaults_agent",_get(window,"codexDefaultEnabled()"))
+        window.evaluate_js("codexTextModel=codexModelKey();renderCodex();true")
+
         click("newChat")
         if(window.evaluate_js("$('effortInline').dataset.expanded==='true'")):click("quickEffortPick")
         _wait(window,"$('effortInline').dataset.expanded==='false' && $('effortSliderPanel').getBoundingClientRect().width<1",5,"collapsed effort")
@@ -986,7 +1186,7 @@ def _run_selfcheck(window,bridge):
 
         window.evaluate_js("(()=>{const s=$('effortSlider');s.value='3';s.dispatchEvent(new Event('input',{bubbles:true}));return true})()")
         check("effort_slider_maps_actual_model_level",window.evaluate_js("$('quickEffort').value==='xhigh' && $('effortSliderValue').textContent==='极高' && $('effortSlider').max==='4' && $('effortSliderPanel').style.getPropertyValue('--effort-progress')==='75%'"))
-        check("effort_ribbon_continuous_motion",window.evaluate_js("(() => { const x=$('effortPulse').querySelector('svg'),s=getComputedStyle(x);return $('effortTrack').getBoundingClientRect().height>=28 && s.animationName==='ryo-ink-flow' && s.animationIterationCount==='infinite' && s.animationPlayState==='running' && s.filter==='none' && !$('effortSliderPanel').hasAttribute('popover') })()"))
+        check("effort_ribbon_continuous_motion",window.evaluate_js("(() => { updateRenderPolicy(true,false); const x=$('effortPulse').querySelector('svg'),s=getComputedStyle(x);return $('effortTrack').getBoundingClientRect().height>=28 && s.animationName==='ryo-ink-flow' && s.animationIterationCount==='infinite' && s.animationPlayState==='running' && s.filter==='none' && !$('effortSliderPanel').hasAttribute('popover') })()"))
         check("plan_persistent_hidden_when_unsupported",window.evaluate_js("$('persistentRow').hidden && $('persistentToggle').disabled"))
         check("effort_inline_stays_visible",window.evaluate_js("(()=>{$('input').focus();return !$('effortInline').hidden && $('effortTrack').getClientRects().length>0 && !$('effortSliderPanel').hasAttribute('popover')})()"))
         window.evaluate_js("chooseEffortIndex(0);true")
@@ -1005,6 +1205,8 @@ def _run_selfcheck(window,bridge):
         capture("plan-reasoning-slider")
         window.evaluate_js("window.__waveBefore=getComputedStyle($('effortPulse').querySelectorAll('path')[1]).stroke;saveBrandAccent('#2446A8');true")
         _wait(window,"state.config.appearance.accent_color==='#2446A8' && document.documentElement.dataset.accent==='#2446A8'",6,"ink flow changes theme")
+        check("settings_sliders_continuous_theme_track",window.evaluate_js("(()=>{const x=$('materialSlider');return getComputedStyle(x).appearance==='none' && x.style.getPropertyValue('--range-progress').endsWith('%')})()"))
+        check("all_native_sliders_follow_theme",window.evaluate_js("Array.from(document.querySelectorAll('input[type=range]:not(#effortSlider)')).every(x=>getComputedStyle(x).accentColor===getComputedStyle($('prefFont')).accentColor && getComputedStyle(x).accentColor!=='auto')"))
         check("global_accent_reaches_ink_and_avatar",window.evaluate_js("(()=>{const p=$('effortPulse').querySelectorAll('path')[1],i=themedBrandIcon();return getComputedStyle(p).stroke!==window.__waveBefore && atob(i.split(',')[1]).includes('#2446A8')})()"))
         capture("themed-ink-wave-blue")
         window.evaluate_js("saveBrandAccent('#6B5BA8');true")
@@ -1031,6 +1233,14 @@ def _run_selfcheck(window,bridge):
             from test_plan_bridge import PID2
             plan.rows[PID2]=replace(plan.rows[PID2],access_token="offline-only-fixture")
             with loopback("chat") as (observed,started):
+                window.evaluate_js("codexTextModel=null;resetCodex(false);$('quickEffort').value='xhigh';true")
+                check("codex_default_route_without_confirmation",_get(window,"codexDefaultEnabled() && !$('codexDialog').open && !codexChoice"))
+                set_value("input","Default Codex route")
+                click("send")
+                _wait(window,"!state.running&&$('chat').innerText.includes('Result confirmed.')",28,"automatic Codex loopback turn")
+                metrics["default_codex_route"]=_get(window,"({outcome:state.lastOutcome,route:state.lastMetrics?.route,task:state.lastMetrics?.total_tokens})")
+                check("codex_default_no_text_fallback",len(observed)==1 and len(plan.calls)==2 and metrics["default_codex_route"]["route"].startswith("codex_"),metrics["default_codex_route"])
+            with loopback("chat") as (observed,started):
                 click("codexPick")
                 _wait(window,"$('codexDialog').open&&!$('codexEnable').disabled",18,"official runtime check")
                 check("codex_probe_offline_and_private",not observed and window.evaluate_js("!$('codexDialog').innerText.includes('@')&&$('codexFast').disabled"))
@@ -1043,7 +1253,7 @@ def _run_selfcheck(window,bridge):
                 _wait(window,"!state.running&&$('chat').innerText.includes('Result confirmed.')",20,"actual Codex loopback turn")
                 check("codex_uses_runtime_once",len(observed)==1 and not observed[0].get("tools") and len(plan.calls)==2)
                 stats=_get(window,"({cleared:!codexChoice,outcome:state.lastOutcome,chat:$('rsTokens').textContent,task:state.lastMetrics?.total_tokens,source:state.lastMetrics?.route})")
-                check("codex_ticket_consumed_and_usage",stats==dict(cleared=True,outcome="complete",chat="115",task=100,source="codex_chat"),stats)
+                check("codex_ticket_consumed_and_usage",stats["cleared"] and stats["outcome"]=="complete" and stats["task"]==100 and stats["source"]=="codex_chat" and int(stats["chat"])>=115,stats)
                 check("codex_no_credential_in_data",all(b"offline-only-fixture" not in f.read_bytes() for f in Path(bridge.data_dir).rglob("*") if f.is_file()))
                 metrics["official_cli"]="PASS · isolated CLI with loopback Responses"
         check("inline_js_clean",_get(window,"window.__PLUME_JS_ERRORS__||[]")==[])

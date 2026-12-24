@@ -64,3 +64,29 @@ def requires_file(text):
     if re.search(r"^(?:如何|怎么|能否|怎样|why |how |can you explain )|[？?]$",text.strip(),re.I):
         return False
     return bool(re.search(r"(?:\.docx|\.xlsx|\.csv|\bexcel\b|\bword\b|Word文档|Excel表格|电子表格|导出.{0,12}文件)",text,re.I))
+
+
+def delivered(text,root,receipts):
+    """Verify the requested output again before claiming file delivery.
+
+    Moving an existing file or writing a helper script isn't a generated report.
+    Only infer a specific format from output instructions, not a source named
+    before a conversion, e.g. '把原文.docx 导出为 Excel 表格'.
+    """
+    from pathlib import Path
+    from task_files import load_receipt
+    phrase=re.split(_CREATE,text.lower(),maxsplit=1)[-1]
+    formats=set(re.findall(r"\.(docx|xlsx|csv|md|txt)(?![a-z0-9])",phrase))
+    if not formats:
+        if re.search(r"(?<![a-z])excel(?![a-z])|电子表格",phrase):formats.add("xlsx")
+        if re.search(r"(?<![a-z])word(?![a-z])",phrase):formats.add("docx")
+    found=set()
+    for receipt in receipts:
+        if receipt.get("kind")=="moved":continue
+        ext=Path(receipt["path"]).suffix.lower().lstrip(".")
+        if ext not in (formats or {"docx","xlsx","csv","txt","md"}):continue
+        try:load_receipt(root,receipt,"folder")
+        except (OSError,ValueError):continue
+        found.add(ext)
+        if not formats or formats<=found:return True
+    return False

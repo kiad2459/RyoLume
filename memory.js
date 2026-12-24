@@ -9,9 +9,9 @@ function memoryOptions(){
  return {cid:state.conversation?.id,workspace:state.workspace,mode:state.mode,provider_id:currentProvider()?.id};
 }
 function contextId(){return JSON.stringify([memoryOptions(),currentProvider()?.base_url,currentProvider()?.selected_model])}
-function taskOptions(){
+function taskOptions(consume=true){
  const data=nextTask.scope===contextId()?{effort:nextTask.effort,use_mcp:nextTask.use_mcp}:{use_mcp:false};
- nextTask={};Object.assign(data,extensionTaskOptions());if(persistentSelection?.scope===persistentScope())data.persistent={...persistentSelection.limits};return data;
+ if(consume)nextTask={};Object.assign(data,extensionTaskOptions(consume));if(persistentSelection?.scope===persistentScope())data.persistent={...persistentSelection.limits};return data;
 }
 async function localRequest(op,fields={}){
  if(memoryScope!==contextId())throw Error(tr('范围已变化，请重新打开','Scope changed. Reopen panel.'));

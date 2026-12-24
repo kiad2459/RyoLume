@@ -217,7 +217,7 @@ class DesktopV02Tests(unittest.TestCase):
         p=self.bridge.save_preferences({"general":{"language":"en","startup":"resume_last","max_tool_calls":21,"personality":"custom","custom_style":"Explain concisely"},
             "appearance":{"theme":"dark","font_size":18,"density":"compact","sidebar_visible":False},"permissions":{"default_mode":"只读规划"}})
         self.assertTrue(p.get("ok"),p);cfg=p["config"]
-        self.assertEqual(cfg["appearance"],{"theme":"dark","font_size":18,"density":"compact","sidebar_visible":False,"accent_color":"#6B5BA8","background_mode":"default","backgrounds":{},"material":100,"background_shade":25,"glass_blur":50,"glass_refraction":70,"background_rendering":False,"background_fit":"cover","background_x":50,"background_y":50,"nickname":""})
+        self.assertEqual(cfg["appearance"],{"theme":"dark","font_size":18,"density":"compact","sidebar_visible":False,"accent_color":"#6B5BA8","signature_id":"","signature_startup":True,"signature_sidebar":True,"signature_animate":True,"signature_flow":True,"background_mode":"default","backgrounds":{},"material":50,"native_acrylic":True,"glass_scope":"layered","optical_profile":"auto","optical_target":0,"font_contrast":72,"background_shade":25,"glass_blur":50,"glass_refraction":70,"background_rendering":False,"background_fit":"cover","background_x":50,"background_y":50,"nickname":""})
         self.assertEqual(cfg["general"],{"language":"en","startup":"resume_last","max_tool_calls":21,"personality":"custom","custom_style":"Explain concisely"})
         self.assertEqual(cfg["permissions"]["default_mode"],"只读规划")
         fresh=Bridge(data_dir=self.data,credential_backend=self.backend).initial()["config"]
@@ -225,7 +225,7 @@ class DesktopV02Tests(unittest.TestCase):
         self.assertFalse(fresh["appearance"]["sidebar_visible"]);self.assertEqual(fresh["general"]["language"],"en")
         self.assertEqual(fresh["general"]["startup"],"resume_last");self.assertEqual(fresh["general"]["personality"],"custom");self.assertEqual(fresh["general"]["custom_style"],"Explain concisely")
         reset=self.bridge.reset_settings();self.assertTrue(reset.get("ok"),reset)
-        self.assertEqual(reset["config"]["appearance"],{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True,"accent_color":"#6B5BA8","background_mode":"default","backgrounds":{},"material":100,"background_shade":25,"glass_blur":50,"glass_refraction":70,"background_rendering":False,"background_fit":"cover","background_x":50,"background_y":50,"nickname":""})
+        self.assertEqual(reset["config"]["appearance"],{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True,"accent_color":"#6B5BA8","signature_id":"","signature_startup":True,"signature_sidebar":True,"signature_animate":True,"signature_flow":True,"background_mode":"default","backgrounds":{},"material":50,"native_acrylic":True,"glass_scope":"layered","optical_profile":"auto","optical_target":0,"font_contrast":72,"background_shade":25,"glass_blur":50,"glass_refraction":70,"background_rendering":False,"background_fit":"cover","background_x":50,"background_y":50,"nickname":""})
         self.assertEqual(reset["config"]["general"],{"language":"zh-CN","startup":"new_chat","max_tool_calls":12,"personality":"natural","custom_style":""})
         self.assertIsNone(self.backend.get("resetme"))
         self.assertNotIn("sk-reset-secret",(self.data/"settings.json").read_text(encoding="utf-8"))

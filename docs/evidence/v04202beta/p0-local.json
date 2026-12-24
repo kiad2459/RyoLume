@@ -1,0 +1,214 @@
+{
+  "latency": {
+    "medians": {
+      "before": {
+        "cold": {
+          "parse_ms": 3.28,
+          "context_ms": 0.05,
+          "request_arrival_ms": 129.19,
+          "api_ms": 281.7,
+          "ttft_ms": 211.51,
+          "first_visible_ms": 211.51,
+          "total_ms": 382.78,
+          "calls": 1,
+          "n": 3,
+          "cache_hits": 0
+        },
+        "warm": {
+          "parse_ms": 0.25,
+          "context_ms": 0.04,
+          "request_arrival_ms": 41.2,
+          "api_ms": 255.7,
+          "ttft_ms": 122.97,
+          "first_visible_ms": 122.97,
+          "total_ms": 294.03,
+          "calls": 1,
+          "n": 15,
+          "cache_hits": 15
+        }
+      },
+      "after": {
+        "cold": {
+          "parse_ms": 3.69,
+          "context_ms": 0.04,
+          "request_arrival_ms": 118.97,
+          "api_ms": 279.8,
+          "ttft_ms": 201.92,
+          "first_visible_ms": 201.92,
+          "total_ms": 374.25,
+          "calls": 1,
+          "n": 3,
+          "cache_hits": 0
+        },
+        "warm": {
+          "parse_ms": 0.27,
+          "context_ms": 0.03,
+          "request_arrival_ms": 27.32,
+          "api_ms": 256.4,
+          "ttft_ms": 109.89,
+          "first_visible_ms": 109.89,
+          "total_ms": 284.13,
+          "calls": 1,
+          "n": 15,
+          "cache_hits": 15
+        }
+      }
+    },
+    "fixture": "7ce459f0c1fc1a311938a6a84dd155962e45c82d2c57287ce30d3b144b6bc706",
+    "realtime": "NOT_RUN"
+  },
+  "history": {
+    "before": {
+      "version": "0.4.2.01beta",
+      "fixture": "a905b9e612fc23ca63be6961d4c56ac94c00af2ce5d0d8d248d3879a8b127d97",
+      "history_rows": 1803,
+      "samples": [
+        {
+          "start_ms": 73.22,
+          "total_ms": 122.81,
+          "writes": 4,
+          "reads": 5,
+          "chars": 4513,
+          "relevant": false
+        },
+        {
+          "start_ms": 65.77,
+          "total_ms": 110.06,
+          "writes": 4,
+          "reads": 5,
+          "chars": 4513,
+          "relevant": false
+        },
+        {
+          "start_ms": 64.27,
+          "total_ms": 147.39,
+          "writes": 4,
+          "reads": 5,
+          "chars": 4513,
+          "relevant": false
+        },
+        {
+          "start_ms": 67.94,
+          "total_ms": 113.07,
+          "writes": 4,
+          "reads": 5,
+          "chars": 4513,
+          "relevant": false
+        },
+        {
+          "start_ms": 63.82,
+          "total_ms": 111.48,
+          "writes": 4,
+          "reads": 5,
+          "chars": 4513,
+          "relevant": false
+        }
+      ],
+      "median": {
+        "start_ms": 65.77,
+        "total_ms": 113.07,
+        "writes": 4,
+        "reads": 5,
+        "chars": 4513
+      },
+      "recall": 0,
+      "live_api": "NOT_RUN"
+    },
+    "after": {
+      "version": "0.4.2.02beta",
+      "fixture": "a905b9e612fc23ca63be6961d4c56ac94c00af2ce5d0d8d248d3879a8b127d97",
+      "history_rows": 1803,
+      "samples": [
+        {
+          "start_ms": 47.32,
+          "total_ms": 72.0,
+          "writes": 2,
+          "reads": 2,
+          "chars": 4563,
+          "relevant": true
+        },
+        {
+          "start_ms": 35.1,
+          "total_ms": 60.33,
+          "writes": 2,
+          "reads": 2,
+          "chars": 4563,
+          "relevant": true
+        },
+        {
+          "start_ms": 27.81,
+          "total_ms": 52.49,
+          "writes": 2,
+          "reads": 2,
+          "chars": 4563,
+          "relevant": true
+        },
+        {
+          "start_ms": 31.92,
+          "total_ms": 68.33,
+          "writes": 2,
+          "reads": 2,
+          "chars": 4563,
+          "relevant": true
+        },
+        {
+          "start_ms": 30.12,
+          "total_ms": 59.42,
+          "writes": 2,
+          "reads": 2,
+          "chars": 4563,
+          "relevant": true
+        }
+      ],
+      "median": {
+        "start_ms": 31.92,
+        "total_ms": 60.33,
+        "writes": 2,
+        "reads": 2,
+        "chars": 4563
+      },
+      "recall": 5,
+      "live_api": "NOT_RUN"
+    }
+  },
+  "catalog": {
+    "before": {
+      "app_version": "0.4.2.01beta",
+      "runtime": "0.180.0-alpha.5",
+      "digest": "572ad2b9778a2ff7c793b82321290502dcc518dd933d9f24af27bf520535c024",
+      "model": "gpt-6.3-astra",
+      "catalog_calls": 6,
+      "probes": 6,
+      "cold_ms": 607.55,
+      "subsequent_ms": [
+        557.27,
+        574.03,
+        549.03,
+        565.49,
+        591.67
+      ],
+      "median_subsequent_ms": 565.49,
+      "subscription": "NOT_RUN",
+      "inference": 0
+    },
+    "after": {
+      "app_version": "0.4.2.02beta",
+      "runtime": "0.180.0-alpha.5",
+      "digest": "572ad2b9778a2ff7c793b82321290502dcc518dd933d9f24af27bf520535c024",
+      "model": "gpt-6.3-astra",
+      "catalog_calls": 6,
+      "probes": 1,
+      "cold_ms": 656.16,
+      "subsequent_ms": [
+        1.78,
+        1.62,
+        1.63,
+        1.53,
+        1.74
+      ],
+      "median_subsequent_ms": 1.63,
+      "subscription": "NOT_RUN",
+      "inference": 0
+    }
+  }
+}

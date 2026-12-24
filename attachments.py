@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64
 from collections import OrderedDict
 import hashlib
-from threading import RLock
+from threading import RLock, Event
 import time
 import binascii
 import io
@@ -32,32 +32,60 @@ class ParseCache:
         self.clock=clock
         self.lock=RLock()
         self.rows=OrderedDict()
+        self._pending={}
+        self._generation=0
 
     def extract(self,suffix,data,stopped=None):
-        ident=(suffix, hashlib.sha256(data).digest())
         check(stopped)
-        with self.lock:
-            now=self.clock()
-            for key,(until,_) in list(self.rows.items()):
-                if until<=now:del self.rows[key]
-            if ident in self.rows:
-                _,value=self.rows.pop(ident)
-                self.rows[ident]=(now+self.ttl,value)
-                return value,True
-        # Expensive parsers must never hold a lock needed by cancellation.
-        value=_extract(suffix,data,stopped)
-        check(stopped)
-        with self.lock:
-            self.rows[ident]=(self.clock()+self.ttl,value)
-            def used():
-                return sum(len(v["_png"]) if isinstance(v,dict) else len(v)*4 for _,v in self.rows.values())
-            while len(self.rows)>self.capacity or used()>32*1024*1024:
-                self.rows.popitem(last=False)
-        return value,False
+        ident=(suffix,hashlib.sha256(data).digest())
+        with self.lock:generation=self._generation
+        while True:
+            check(stopped)
+            with self.lock:
+                if generation!=self._generation:raise ValueError("解析已取消 / Parsing cancelled")
+                now=self.clock()
+                for key,(until,_) in list(self.rows.items()):
+                    if until<=now:del self.rows[key]
+                if ident in self.rows:
+                    _,value=self.rows.pop(ident)
+                    self.rows[ident]=(now+self.ttl,value)
+                    return (dict(value) if isinstance(value,dict) else value),True
+                pending=self._pending.get(ident)
+                if pending is None:
+                    pending=self._pending[ident]=Event()
+                    break
+            # A waiter may cancel without cancelling the independent owner.
+            pending.wait(.04)
+        try:
+            value=_extract(suffix,data,stopped)
+            check(stopped)
+            with self.lock:
+                if generation!=self._generation:raise ValueError("解析已取消 / Parsing cancelled")
+                self.rows[ident]=(self.clock()+self.ttl,value)
+                def used():
+                    return sum(len(v["_png"]) if isinstance(v,dict) else len(v)*4 for _,v in self.rows.values())
+                while self.rows and (len(self.rows)>self.capacity or used()>32*1024*1024):
+                    self.rows.popitem(last=False)
+            return (dict(value) if isinstance(value,dict) else value),False
+        finally:
+            with self.lock:
+                if self._pending.get(ident) is pending:self._pending.pop(ident)
+                pending.set()
 
     def clear(self):
         with self.lock:
+            self._generation+=1
             self.rows.clear()
+            for waiter in self._pending.values():waiter.set()
+            self._pending.clear()
+
+
+def category(suffix):
+    if suffix in PICTURES:return "image"
+    if suffix in (".xlsx",".csv",".tsv"):return "sheet"
+    if suffix in (".docx",".pdf"):return "document"
+    if suffix in (".txt",".md",".markdown",".rst",".log",".tex"):return "text"
+    return "code"
 
 
 def parse_attachment(name, encoded, *, cache=None, complete=False, stopped=None):
@@ -83,14 +111,14 @@ def parse_attachment(name, encoded, *, cache=None, complete=False, stopped=None)
         text,hit=cache.extract(suffix,data,stopped)
     check(stopped)
     if suffix in PICTURES:
-        return dict(id=uuid.uuid4().hex,name=name,size=len(data),text="",truncated=False,
+        return dict(id=uuid.uuid4().hex,name=name,size=len(data),category=category(suffix),text="",truncated=False,
                     unit="image",count=1,start=1,end=1,parse_ms=round((time.perf_counter()-began)*1000,3),
                     cache_hit=hit,**text)
     # Preserve the original preview API. Task submissions use complete=True and
     # either include the full selection or stop before the HTTP request.
     unit={".pdf":"page",".xlsx":"row"}.get(suffix,"line")
     count=text.count("\f" if unit=="page" else "\n")+1
-    return {"id":uuid.uuid4().hex,"name":name,"size":len(data),
+    return {"id":uuid.uuid4().hex,"name":name,"size":len(data),"category":category(suffix),
             "text":text if complete else text[:MAX_TEXT],"truncated":not complete and len(text)>MAX_TEXT,
             "unit":unit,"count":count,"start":1,"end":count,
             "parse_ms":round((time.perf_counter()-began)*1000,3),"cache_hit":hit}
@@ -101,8 +129,12 @@ def _extract(suffix,data,stopped=None):
     if suffix in PICTURES:return image_input(suffix,data,stopped)
     if suffix==".pdf":
         from pypdf import PdfReader
-        reader=PdfReader(io.BytesIO(data),strict=False)
-        if reader.is_encrypted: raise ValueError("Encrypted PDF is not supported")
+        from pypdf.errors import PdfReadError
+        if b"%PDF-" not in data[:1024]:raise ValueError("文件格式与 PDF 不符 / Invalid PDF")
+        try:reader=PdfReader(io.BytesIO(data),strict=False)
+        except (OSError,PdfReadError,RecursionError,TypeError,KeyError) as exc:
+            raise ValueError("无法读取此 PDF，请检查文件是否损坏 / Could not read this PDF") from exc
+        if reader.is_encrypted: raise ValueError("暂不支持加密 PDF / Encrypted PDF is not supported")
         if len(reader.pages)>MAX_PAGES:
             raise ValueError(f"PDF exceeds {MAX_PAGES} pages. Split the document before sending.")
         parts=[]; length=0
@@ -123,7 +155,7 @@ def _extract(suffix,data,stopped=None):
             try:text=data.decode(enc);break
             except UnicodeError:pass
         if text is None:raise ValueError("Text encoding not supported")
-    if not text.strip():raise ValueError("No extractable text; scanned documents need OCR")
+    if not text.strip():raise ValueError("未提取到可读文字，扫描件需先进行 OCR / No extractable text; scanned documents need OCR")
     text=text.replace("\x00","")
     if len(text)>MAX_EXTRACTED:raise ValueError("Extracted text exceeds 2,000,000 characters")
     return text.replace("\r\n","\n").replace("\r","\n")
@@ -133,12 +165,27 @@ def with_range(item,start,end):
     if item['unit']=='image':raise ValueError('Image ranges are unavailable')
     if type(start) is not int or type(end) is not int or not 1<=start<=end<=item["count"]:
         raise ValueError("请选择有效的页码或行号范围。")
-    return dict(item,id=uuid.uuid4().hex,start=start,end=end)
+    # Compute offsets once, without allocating a list of all lines for each
+    # preview, consent summary and request. The immutable text remains local.
+    text=item["text"]
+    sep="\f" if item["unit"]=="page" else "\n"
+    left,right=0,len(text)
+    if start!=1 or end!=item["count"]:
+        import re
+        for i,m in enumerate(re.finditer(sep,text),1):
+            if i==start-1:left=m.end()
+            if i==end:
+                right=m.start()
+                break
+    return dict(item,id=uuid.uuid4().hex,start=start,end=end,_span=(left,right))
 
 
 def selection(item):
     if item["start"]==1 and item["end"]==item["count"]:
         return item["text"]
+    if "_span" in item:
+        a,b=item["_span"]
+        return item["text"][a:b]
     sep="\f" if item["unit"]=="page" else "\n"
     return sep.join(item["text"].split(sep)[item["start"]-1:item["end"]])
 

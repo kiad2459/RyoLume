@@ -77,6 +77,59 @@ class FileTasksTests(unittest.TestCase):
         raw=(self.root/"data.csv").read_text("utf-8-sig")
         self.assertEqual(list(csv.reader(io.StringIO(raw)))[1],["'\t=1+1","-10"])
 
+    def test_text_receipts_are_inert_and_survive_local_history(self):
+        from task_files import load_receipt
+        from history_store import _clean_message
+        self.tools.act(dict(action="write_file",path="folder/main.py",content="print(42)"))
+        receipt,=_clean_message(dict(kind="agent",value="done",files=self.items))["files"]
+        self.assertEqual((receipt["kind"],receipt["path"]),("text","folder/main.py"))
+        self.assertEqual(load_receipt(self.root,receipt)[1],"print(42)")
+        for op in ("open","save"):
+            with self.assertRaises(ValueError):load_receipt(self.root,receipt,op)
+        self.tools.act(dict(action="write_file",path="folder/note.md",content="# Text"))
+        self.assertEqual(load_receipt(self.root,self.items[-1],"save")[2],b"# Text")
+        self.tools.private_value=lambda text:"sensitive-value" in text
+        self.tools.act(dict(action="write_file",path="unlisted.txt",content="sensitive-value"))
+        self.assertEqual(len(self.items),2)
+        (self.root/"folder/alias.py").hardlink_to(self.root/"folder/main.py")
+        with self.assertRaises((ValueError,OSError)):load_receipt(self.root,receipt,"folder")
+
+    def test_file_contract_needs_the_requested_format_still_present(self):
+        from task_intent import delivered
+        self.tools.act(dict(action="write_file",path="helper.py",content="print(1)"))
+        task="把原文.docx 导出为 Excel 表格"
+        self.assertFalse(delivered(task,self.root,self.items))
+        self.create("result.xlsx",rows=[["a"],["b"]])
+        self.assertTrue(delivered(task,self.root,self.items))
+        self.assertFalse(delivered("制作 Word 文档和 Excel 表格",self.root,self.items))
+        self.assertFalse(delivered(task,self.root,[dict(self.items[-1],kind="moved")]))
+        (self.root/"result.xlsx").write_bytes(b"changed")
+        self.assertFalse(delivered(task,self.root,self.items))
+
+    def test_a_generated_file_subsequently_moved_has_one_current_result(self):
+        from task_files import record_receipt,load_receipt
+        from task_intent import delivered
+        self.tools.receipt=lambda item:record_receipt(self.items,item)
+        self.create("result.xlsx",rows=[["a"],["b"]])
+        self.tools.act(dict(action="organize_files",moves=[dict(source="result.xlsx",destination="out/result.xlsx")]))
+        current,=self.items
+        self.assertEqual(current["path"],"out/result.xlsx")
+        self.assertTrue(delivered("导出为 Excel 表格",self.root,self.items))
+        self.assertIn("b",load_receipt(self.root,current)[1])
+
+    def test_move_receipts_are_only_for_location_after_commit(self):
+        from history_store import _clean_message
+        from task_files import load_receipt
+        self.tools.act(self.moves())
+        files=_clean_message(dict(kind="agent",value="done",files=self.items))["files"]
+        self.assertEqual(len(files),2)
+        for file in files:
+            self.assertNotIn("source",file)
+            self.assertEqual(file["kind"],"moved")
+            self.assertEqual(load_receipt(self.root,file,"folder")[0].parent,self.root/"notes")
+            for op in ("preview","save","open"):
+                with self.assertRaises(ValueError):load_receipt(self.root,file,op)
+
     def test_no_overwrite_or_late_open(self):
         from task_files import load_receipt
         self.create("note.txt",paragraphs=["clean"])
@@ -158,6 +211,7 @@ class FileTasksTests(unittest.TestCase):
             self.tools.act(job)
         self.assertEqual((self.root/"a.txt").read_text(),"a.txt")
         self.assertFalse(list(folder.iterdir()))
+        self.assertFalse(self.items)
 
     def test_verify_moves_one_scoped_review(self):
         result=self.tools.act(self.moves())

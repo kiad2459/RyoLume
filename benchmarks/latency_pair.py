@@ -61,9 +61,9 @@ with tempfile.TemporaryDirectory() as tmp:
     b=desktop_shell.Bridge(ws/"data",credential_backend=InMemoryCredentialStore())
     b.save_provider(dict(id="fixture",kind="deepseek",name="Fixture",models=[model],selected_model=model,credential_mode="none",
         base_url=f"http://127.0.0.1:{server.server_port}/v1",reasoning_effort="high",
-        model_metadata={model:dict(supported_parameters=["reasoning_effort","stream"])}))
+        model_metadata={model:dict(supported_parameters=["reasoning_effort","stream"],effort=dict(supported_levels=["low","high"],default_level="high"))}))
     # Inject the same capability declaration into the temporary fixture on both trees.
-    b._config["providers"][0].update(models=[model],model_metadata={model:dict(supported_parameters=["reasoning_effort","stream"])})
+    b._config["providers"][0].update(models=[model],model_metadata={model:dict(supported_parameters=["reasoning_effort","stream"],effort=dict(supported_levels=["low","high"],default_level="high"))})
     for i in range(6):
         cid="fixture"+str(i)
         row=dict(sample=i+1,context_ms=0,token_usage=None,ttft_ms=None)

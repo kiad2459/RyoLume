@@ -33,4 +33,24 @@ class HistoryStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.store.ensure("../escape",self.w1)
         with self.assertRaises(ValueError):self.store.load("a/b")
 
+    def test_summary_index_does_not_reopen_every_transcript(self):
+        from unittest.mock import patch
+        self.store.ensure("s",self.w1)
+        self.store.add_message("s","user","initial")
+        self.store.ensure("other",self.w2)
+        first=self.store.list_summaries(self.w1)
+        first[0]["usage"]["api_calls"]=1000
+        with patch.object(self.store,"load",wraps=self.store.load) as load:
+            second=self.store.list_summaries(self.w1)
+            self.assertEqual(second[0]["usage"]["api_calls"],0)
+            load.assert_not_called()
+            self.assertEqual(len(self.store.list_summaries(self.w1,"INITIAL")),1)
+            load.assert_called_once_with("s")
+        other=ConversationStore(self.root/"conversations")
+        other.rename("s","changed")
+        self.assertEqual(self.store.list_summaries(self.w1)[0]["title"],"changed")
+        other.delete("s")
+        self.assertEqual(self.store.list_summaries(self.w1),[])
+        self.assertNotIn("s",self.store._summaries)
+
 if __name__=="__main__":unittest.main(verbosity=2)

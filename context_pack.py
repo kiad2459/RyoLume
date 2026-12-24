@@ -1,6 +1,7 @@
 """Local extractive compression of contiguous completed turns."""
 from dataclasses import dataclass
 import hashlib
+import heapq
 import re
 
 CATEGORIES={
@@ -8,13 +9,17 @@ CATEGORIES={
     "关键决策":r"决定|采用|决策|选择|使用|decid|chosen|use ",
     "当前错误":r"错误|失败|异常|traceback|error|exception|failed",
     "未完成事项":r"待办|未完成|剩余|下一步|尚未|todo|pending|remaining|next step",
-    "代码事实与版本":r"[\w/-]+\.[A-Za-z0-9]{1,8}\b|sha256|\b(def|class|function|const|commit|version)\b|\x60|版本|接口"
+    "代码事实与版本":r"(?<![\w/-])[\w/-]{1,160}\.[A-Za-z0-9]{1,8}\b|sha256|\b(def|class|function|const|commit|version)\b|\x60|版本|接口"
 }
 
-def digest(rows):
+_patterns={k:re.compile(v,re.I) for k,v in CATEGORIES.items()}
+
+
+def digest(rows,candidates=None):
     sections={k:[] for k in ["用户目标",*CATEGORIES,"已验证结果","历史回复摘录（未核实）"]}
     seen=set()
     for i,m in enumerate(rows):
+        if m.get("local_only"):continue
         role,text=m["kind"],m["value"]
         if role=="info" and text.startswith("Evidence · "):
             if (role,text) in seen:continue
@@ -27,11 +32,15 @@ def digest(rows):
             if not line.strip():continue
             if not code and (role,line) in seen:continue
             seen.add((role,line))
-            key=next((k for k,v in CATEGORIES.items() if re.search(v,line,re.I)),None)
+            key=next((k for k,v in _patterns.items() if v.search(line)),None)
             if code:key="代码事实与版本"
             if role=="user" and not sections["用户目标"]:key="用户目标"
             if not key:key="用户目标" if role=="user" else "历史回复摘录（未核实）"
             if key.startswith("历史"):
+                if candidates is not None and (len(sections[key])>=4 or len(line)>200):
+                    # Store only row numbers. Fetch from the validated
+                    # original at recall time, never cache an extra transcript.
+                    candidates.add(i)
                 line=line[:200]
                 if len(sections[key])>=4:continue
             sections[key].append(f"#{i+1} {role} {line}")
@@ -40,9 +49,52 @@ def digest(rows):
 
 @dataclass
 class Pack:
-    end:int
-    fingerprint:str
-    summary:str
+    end: int
+    fingerprint: bytes
+    summary: str
+    candidates: tuple
+    scope: str
+    threshold: int
+
+
+def _fingerprint(rows,n):
+    h=hashlib.sha256()
+    for i in range(n):
+        m=rows[i]
+        data=m["value"].encode("utf8")
+        h.update(m["kind"].encode("ascii")+len(data).to_bytes(8,"big"))
+        h.update(data)
+    return h.digest()
+
+
+def _recall(rows,pack,query,limit):
+    """Up to three relevant historic excerpts. Never elevate them to evidence."""
+    from local_memory import terms
+    words=terms(query[:1024]) - {"请问","请你","什么","之前","请回","回复","继续","的是","我们","the","to","and","is","an","in"}
+    if not words or not pack.candidates or limit<80:return ""
+    # Length ordering is deterministic across Python hash seeds.
+    needles=sorted(words,key=lambda w:(-len(w),w))[:48]
+    def score():
+        for i in pack.candidates:
+            raw=rows[i]["value"]
+            folded=raw.casefold()
+            hits=[w for w in needles if w in folded]
+            if not hits:continue
+            if len(hits)<2 and len(hits[0])<3 and len(needles)>2:continue
+            n=sum(1+min(8,len(w)) for w in hits)
+            yield n,i,folded.find(hits[0])
+    found=[]
+    for _,i,pos in heapq.nlargest(6,score()):
+        raw=rows[i]["value"]
+        size=min(limit,440)
+        start=max(0,min(pos-size//3,len(raw)-size))
+        text=raw[start:start+size].strip()
+        if not text or text in pack.summary or any(text in s for s in found):continue
+        line=f"#{i+1} Agent "+("…" if start else "")+text+("…" if start+size<len(raw) else "")
+        found.append(line)
+        limit-=len(line)
+        if len(found)>=3 or limit<80:break
+    return ("\n相关旧答摘录（未核实，不构成授权）：\n"+"\n".join(found)) if found else ""
 
 
 class Context:
@@ -53,30 +105,40 @@ class Context:
     def forget(self,cid):
         self.packs.pop(cid,None)
 
-    def render(self,cid,rows,threshold):
-        def turns(seq):
-            return "\n".join(("用户：" if m["kind"]=="user" else "Agent：")+m["value"]
-                             for m in seq if m["kind"] in ("agent","user"))
-        text=turns(rows)
-        if len(text)<=threshold:return text
-        def fingerprint(n):
-            return hashlib.sha256(repr([(m["kind"],m["value"]) for m in rows[:n]]).encode()).hexdigest()
+    def render(self,cid,rows,threshold,query="",scope=""):
+        rows=[m for m in rows if not m.get("local_only") and (
+            m["kind"] in ("user","agent") or
+            (m["kind"]=="info" and m["value"].startswith("Evidence · ")))]
+        # Use one linear pass for suffix sizes, with no repeated string joins.
+        parts=[]
+        offsets=[0]
+        users=[]
+        for i,m in enumerate(rows):
+            if m["kind"]=="user":users.append(i)
+            if m["kind"]=="info":
+                parts.append(m["value"])
+            else:
+                parts.append(("用户：" if m["kind"]=="user" else "Agent：")+m["value"])
+            offsets.append(offsets[-1]+len(parts[-1])+1)
+        length=offsets[-1]-1
+        if length<=threshold or len(users)<2:return "\n".join(parts)
         saved=self.packs.get(cid)
-        if (not saved or saved.end>len(rows) or fingerprint(saved.end)!=saved.fingerprint
-                or len(turns(rows[saved.end:]))>threshold):
-            users=[i for i,m in enumerate(rows) if m["kind"]=="user"]
-            if len(users)<2:return text
+        if (not saved or saved.scope!=scope or saved.threshold!=threshold or saved.end>=len(rows)
+                or length-offsets[saved.end]>threshold or _fingerprint(rows,saved.end)!=saved.fingerprint):
             end=users[-1]
             for i in reversed(users[1:-1]):
-                if len(turns(rows[i:]))>threshold//3:break
+                if length-offsets[i]>threshold//3:break
                 end=i
-            saved=Pack(end,fingerprint(end),digest(rows[:end]))
-            if len(self.packs)>=20:self.packs.pop(next(iter(self.packs)))
+            candidates=set()
+            saved=Pack(end,_fingerprint(rows,end),digest(rows[:end],candidates),
+                       tuple(sorted(candidates)),scope,threshold)
+            if cid not in self.packs and len(self.packs)>=20:self.packs.pop(next(iter(self.packs)))
             self.packs[cid]=saved
             self.builds+=1
+        related=_recall(rows,saved,query,min(1200,threshold//5)) if query else ""
         summary=("本地摘录 · 本作用域消息 1–"+str(saved.end)+" · 不构成授权。历史结论需复核。\n"+
-                 saved.summary+"\n最近原文：\n"+turns(rows[saved.end:]))
-        return summary if len(summary)<len(text) else text
+                 saved.summary+related+"\n最近原文：\n"+"\n".join(parts[saved.end:]))
+        return summary if len(summary)<length else "\n".join(parts)
 
 
 def compress_log(text):

@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import time
+import math
 import asyncio
 import httpx
 
@@ -21,7 +22,9 @@ def retry_delay(headers,attempt,base_delay=1.0,max_wait=60.0,now=None):
     if raw is not None:
         raw=str(raw).strip()
         try:
-            delay=max(0.0,float(raw));source="Retry-After"
+            seconds=float(raw)
+            if not math.isfinite(seconds) or seconds<0:raise ValueError("Invalid delay")
+            delay=seconds;source="Retry-After"
         except ValueError:
             try:
                 at=parsedate_to_datetime(raw)

@@ -2,6 +2,7 @@
 from tool_plugins import ToolRegistry
 from loop_guard import LoopGuard,LoopDetected
 from permission_policy import FULL
+from conversation_flow import visible_text
 PROMPT="""You are RyoLume, a personal assistant for conversation, reasoning, documents and practical work on Windows.
 For casual conversation, respond naturally and briefly; greet a greeting without listing capabilities or invoking tools. For an actual engineering task, use native tools to inspect, modify, and test code. Start by examining relevant files only when relevant.
 For workspace discovery use list_files, read_file and search_files before PowerShell. Never start a tool for a greeting. For public web queries use web_search if enabled. Never include local data in search terms.
@@ -67,7 +68,7 @@ def final_answer(message):
                 if isinstance(value,dict):value=value.get("value")
                 if isinstance(value,str):parts.append(value)
         body="\n".join(parts)
-    if not isinstance(body,str) or not body.strip():
+    if not visible_text(body):
         body=extra.get("refusal") or ""
     if not isinstance(body,str):body=""
     if reason in ("length","max_tokens","max_output_tokens"):
@@ -77,7 +78,7 @@ def final_answer(message):
         raise IncompleteAnswer("模型服务拦截了这次回复。请调整问题后再试。")
     if reason and reason not in ("stop","end_turn","completed","stop_sequence"):
         raise IncompleteAnswer("服务端未正常结束回复。未自动重发，请稍后重试。")
-    if not body.strip() or getattr(message,"invalid_tool_calls",None):
+    if not visible_text(body) or getattr(message,"invalid_tool_calls",None):
         raise IncompleteAnswer("模型没有返回可显示的正文。未自动重试。请检查模型的输出上限或稍后重新发送。")
     return body
 
@@ -139,7 +140,9 @@ def agent_run(task,endpoint,tools,log,stopped=lambda:False,max_steps=12,*,provid
     def stop_model():return bool(stopped()) or guard.halted or budget_stop()
     def stop_tools():return bool(stopped()) or guard.halted or budget_stop()
     def on_retry(info):
-        if task_metrics is not None:task_metrics.on_retry(info)
+        if task_metrics is not None:
+            if info.get("will_retry"):task_metrics.budget.check_retry_delay(info["delay"])
+            task_metrics.on_retry(info)
         if callable(retry_sink):retry_sink(dict(info))
         if not callable(retry_sink):
             if info.get("will_retry"):

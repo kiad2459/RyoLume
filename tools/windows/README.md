@@ -10,3 +10,11 @@ The local build uses the pinned RyoLume v0.3.0-alpha.2 x64 portable ZIP as a run
 The CLI does not sign or publish. Review dependency metadata, bundled notices, user data exclusion and package hashes before distributing. Validate interactive installation, update and removal on independent test systems separately.
 
 The optional fetch command downloads the six pinned CPython 3.12 wheels over HTTPS. A pre-populated cache also works offline. Packaging verifies each wheel hash before copying into the isolated runtime. The additional Office notices in vendor/licenses supplement upstream wheels that omit license files. The app version and the Windows Installer ProductVersion have independent release sequences in release_version.py.
+
+## 0.4.2.02beta frozen build
+
+Stage reviewed files. Run the following from the repository root, then commit the manifest with the source.
+
+    python -B -c "from tools.windows.build_preview import source_files,source_manifest; source_manifest(source_files())"
+
+Record git rev-parse HEAD in commit.txt (UTF-8 or ASCII) in a fresh report directory before testing. The tree must stay clean. Generate units.txt, webview.json, e2e.json, field.json, protocol.json, comparison.json and codex.json there. Use the loopback Codex fixture, 5 paired repetitions and the pinned optical helper for the source window. See [the acceptance procedure](../../docs/V04202BETA-CANDIDATE.md). Recheck HEAD before staging. The build now rejects missing commit information, modified sources, regressed field results, wrong profile launchers and incomplete WebView checks. Only the separate admin-image extraction step runs the packaged window. Full install / upgrade validation is a separate test in a disposable Windows Installer namespace.

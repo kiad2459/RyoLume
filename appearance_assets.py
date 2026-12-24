@@ -20,8 +20,17 @@ def normalize_preferences(raw):
     if fit not in ("cover","contain","center"):fit="cover"
     nickname=raw.get("nickname","")
     nickname="".join(c for c in nickname if c.isprintable())[:40].strip() if isinstance(nickname,str) else ""
-    return dict(background_mode=mode,backgrounds=ids,material=percent("material",100),
-                background_shade=percent("background_shade",25),glass_blur=percent("glass_blur",50),glass_refraction=percent("glass_refraction",70),background_rendering=raw.get("background_rendering") is True,background_fit=fit,
+    material=percent("material",50)
+    blur=percent("glass_blur",50)
+    acrylic=raw.get("native_acrylic")
+    if type(acrylic) is not bool:
+        acrylic=bool(blur>=75 or material>=35 and blur>=35)
+    signature=raw.get("signature_id","")
+    if not isinstance(signature,str) or not ID.fullmatch(signature):signature=""
+    return dict(signature_id=signature,signature_startup=raw.get("signature_startup",True) is True,signature_sidebar=raw.get("signature_sidebar",True) is True,signature_animate=raw.get("signature_animate",True) is True,
+                signature_flow=raw.get("signature_flow",raw.get("signature_animate",True)) is True,
+                background_mode=mode,backgrounds=ids,material=material,native_acrylic=acrylic,glass_scope=raw.get("glass_scope") if raw.get("glass_scope") in ("layered","uniform") else "layered",optical_profile=raw.get("optical_profile") if raw.get("optical_profile") in ("auto","performance","quality") else "auto",optical_target=raw.get("optical_target") if type(raw.get("optical_target")) is int and raw["optical_target"] in (0,30,60,120) else 0,
+                font_contrast=percent("font_contrast",72),background_shade=percent("background_shade",25),glass_blur=percent("glass_blur",50),glass_refraction=percent("glass_refraction",70),background_rendering=raw.get("background_rendering") is True,background_fit=fit,
                 background_x=percent("background_x",50),background_y=percent("background_y",50),nickname=nickname)
 def _directory(data_dir):
     root=Path(data_dir).resolve();d=root/"appearance-images"

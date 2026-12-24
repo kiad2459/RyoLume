@@ -1,48 +1,59 @@
 // No CLI discovery, catalog queries or authorization on launch.
-let codexChoice=null,codexCandidate=null,codexSequence=0;
+let codexChoice=null,codexCandidate=null,codexSequence=0,codexTextModel=null,codexPrefs=null;
 function codexScope(){
  const p=currentProvider();
  return !terminal&&p?.kind==='chatgpt_plan'&&p.selected_model?
    [state.conversation?.id||'',state.workspace,p.id,p.selected_model,state.mode]:null;
 }
+function codexModelKey(){const p=currentProvider();return p?.kind==='chatgpt_plan'?JSON.stringify([p.id,p.selected_model]):null}
+function codexDefaultEnabled(){const key=codexModelKey();return !!key&&codexTextModel!==key}
 function renderCodex(){
- const scope=codexScope(),b=$('codexPick');
- if(codexChoice&&JSON.stringify(scope)!==codexChoice.scope){
-   codexChoice=null;quickKey=null;
- }
+ const scope=codexScope(),b=$('codexPick'),key=codexModelKey();
+ if(codexTextModel&&codexTextModel!==key)codexTextModel=null;
+ if(codexChoice&&JSON.stringify(scope)!==codexChoice.scope){codexChoice=null;quickKey=null;}
+ const active=!!scope&&codexDefaultEnabled();
  b.hidden=!scope;b.disabled=state.running||terminal;
- b.setAttribute('aria-pressed',String(!!codexChoice));
- b.title=codexChoice?
-    tr('本次使用 Codex，点击恢复文本预览','Codex for the next task. Click to return to text preview.')+
-     (codexChoice.fast?' · '+tr('快速','Fast'):''):
-    tr('用 Codex 处理下一条消息','Use Codex for the next message');
- b.setAttribute('aria-label',b.title);
- return !!codexChoice;
+ b.setAttribute('aria-pressed',String(active));
+ b.textContent=active?'Codex':tr('文本预览','Text preview');
+ b.title=active?tr('官方 Codex Agent · 设置','Official Codex Agent · settings'):tr('文本预览 · 切换到 Codex','Text preview · switch to Codex');
+ b.setAttribute('aria-label',b.title);return active;
 }
 function resetCodex(disconnect){
  codexChoice=null;codexCandidate=null;codexSequence++;
  if(disconnect)window.pywebview.api.codex_disconnect().catch(()=>{});
  quickKey=null;renderCodex();refreshQuickEffort();
 }
-function bindCodex(opts){
- if(!codexChoice)return true;
- if(!renderCodex()){
-   showToast(tr('范围已改变，请重新选择 Codex','Scope changed. Select Codex again.'),'error');
-   refreshQuickEffort();return false;
+async function bindCodex(opts){
+ if(!codexDefaultEnabled())return true;
+ const scope=codexScope();if(!scope)return false;
+ const scopeKey=JSON.stringify(scope),seq=++codexSequence;
+ let choice=codexChoice;
+ if(!choice||choice.scope!==scopeKey){
+   const r=await window.pywebview.api.codex_probe(...scope,true);
+   if(seq!==codexSequence||JSON.stringify(codexScope())!==scopeKey||state.task?.state==='stopping')return false;
+   if(!r.ok){showToast(r.error||tr('Codex 验证已取消','Codex verification cancelled'),'error',6500);return false;}
+   const c=r.capabilities,existing=$('quickEffort').value,key=codexModelKey();
+   const preferred=existing||(codexPrefs?.key===key?codexPrefs.effort:'')||c.default;
+   const effort=c.levels.includes(preferred)?preferred:c.default||'';
+   choice={ticket:r.ticket,caps:c,scope:scopeKey,effort,fast:!!(c.fast&&codexPrefs?.key===key&&codexPrefs.fast)};
+   codexChoice=choice;
+   if(preferred&&!c.levels.includes(preferred)){
+      refreshQuickEffort();showToast(tr('当前官方接口不支持所选思考档位，请重新选择后发送','The official runtime does not support that reasoning level. Choose again and send.'),'error',6500);return false;
+   }
  }
- opts.codex={ticket:codexChoice.ticket,fast:codexChoice.fast};
- opts.effort=$('quickEffort').value||'';
+ opts.codex={ticket:choice.ticket,fast:choice.fast};
+ const desired=$('quickEffort').value||choice.effort;
+ opts.effort=choice.caps.levels.includes(desired)?desired:choice.effort||'';
  return true;
 }
 async function openCodex(){
  if(state.running||terminal)return;
- if(codexChoice){resetCodex(true);return}
  if(!state.conversation)state.conversation=newDraft(state.workspace);
  const scope=codexScope();if(!scope)return;
  const p=currentProvider(),seq=++codexSequence;
  const label=(id,zh,en)=>$(id).textContent=tr(zh,en);
  codexCandidate=null;
- label('codexTitle','下一条消息使用 Codex','Use Codex for one task');
+ label('codexTitle','Codex Agent 设置','Codex Agent settings');
  label('codexDescription','本地检测不使用订阅额度。发送消息后，官方进程将使用当前 ChatGPT 订阅。工具沿用当前权限，工作区数据传输仍需授权。',
    'Checking locally uses no quota. Sending uses the selected ChatGPT plan. Tools follow current permissions. Workspace transfers still require authorization.');
  $('codexName').textContent=(p.model_metadata?.[p.selected_model]?.display_name||p.selected_model)+' · '+p.name;
@@ -58,8 +69,8 @@ async function openCodex(){
  label('codexQuota','本地目录不能证明账号额度或具体模型可用。失败不会切换为付费 API。','The catalog cannot confirm account access or quota. Failures never switch to a paid API.');
  label('codexUsage','管理用量','Manage usage');
  label('codexCancel','取消','Cancel');
- label('codexEnable','仅下一条','Next message');
- $('codexEnable').disabled=true;$('codexControls').hidden=true;
+ label('codexEnable','仅下一条','Use Codex');
+ $('codexText').textContent=tr('文本预览','Text preview');$('codexEnable').disabled=true;$('codexControls').hidden=true;
  $('codexFast').checked=false;$('codexControls').querySelector('details').open=false;
  $('codexDialog').showModal();$('codexCancel').focus();
  try{
@@ -93,12 +104,14 @@ async function openCodex(){
 $('codexPick').onclick=openCodex;
 $('codexUsage').onclick=()=>window.pywebview.api.open_plan_usage();
 $('codexCancel').onclick=()=>$('codexDialog').close();
+$('codexText').onclick=()=>{codexTextModel=codexModelKey();resetCodex(true);$('codexDialog').close();};
 $('codexDialog').onclose=()=>{
  if(!codexChoice)resetCodex(true);
 };
 $('codexEnable').onclick=()=>{
  if(!codexCandidate||state.running||codexCandidate.scope!==JSON.stringify(codexScope()))return;
- codexChoice={...codexCandidate,effort:$('codexEffort').value,fast:$('codexFast').checked};
+ codexTextModel=null;codexChoice={...codexCandidate,effort:$('codexEffort').value,fast:$('codexFast').checked};
+ codexPrefs={key:codexModelKey(),effort:codexChoice.effort,fast:codexChoice.fast};
  codexCandidate=null;
  $('codexDialog').close();refreshQuickEffort();$('input').focus();
 };

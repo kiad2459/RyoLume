@@ -20,6 +20,19 @@ class ReleaseUpdatesTests(unittest.TestCase):
         self.assertEqual(choose_release(r,"0.4.1",False)["status"],"current")
         r[0]["assets"][0]["digest"]=None
         self.assertIsNone(choose_release(r,"0.4.1")["asset"]["sha256"])
+    def test_legacy_seven_cannot_offer_an_alias_as_a_full_update(self):
+        from release_updates import choose_release,is_legacy_bridge
+        alias={"tag_name":"v0.4.2-beta.7","prerelease":True,"draft":False,
+               "body":"<!-- ryolume-legacy-bridge: v0.4.2.00beta -->","assets":[]}
+        real=dict(alias,tag_name="v0.4.2.00beta",body="Public beta")
+        self.assertTrue(is_legacy_bridge(alias))
+        self.assertEqual(choose_release([alias],"0.4.1",True,True)["status"],"current")
+        self.assertEqual(choose_release([alias,real],"0.4.1",True,True)["version"],"0.4.2.00beta")
+        self.assertEqual(choose_release([alias,real],"0.4.2.02beta",True,True)["status"],"current")
+        self.assertFalse(is_legacy_bridge(dict(alias,body="Release")))
+        self.assertFalse(is_legacy_bridge(dict(alias,tag_name="v0.4.2-beta.8")))
+        self.assertFalse(is_legacy_bridge(dict(alias,prerelease=False)))
+
     def test_legacy_migration_alias_does_not_repeat_update(self):
         real=fixture_channels()[1]
         old_tag=real["tag_name"]

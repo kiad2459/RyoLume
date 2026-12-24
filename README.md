@@ -3,7 +3,13 @@
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
-> Beta v0.4.2.00beta · Windows x64 · MIT. Experimental pre-release; the existing v0.4.1 baseline remains unchanged.
+> **0.4.2.02beta · Windows x64 · Local candidate · MIT**. The public 0.4.1 baseline remains available separately.
+
+### This candidate
+
+Use explicit workspace paths for local line lookups, directory listings and SHA-256. Inspect generated files in the result card. With an image-capable endpoint, selecting a supported video creates three local stills for review. The app does not send the video or audio. Stop cancels unfinished imports. Read the [candidate notes](docs/V04202BETA-CANDIDATE.md) and [change log](CHANGELOG.md) before testing.
+
+The Beta MSI and ZIP use the separate RyoLumeBeta profile. Older packaged versions could share RyoLume with the stable build. On first launch, exit the older app before choosing whether to copy local settings, workspace references, chats, memory and active appearance. Credentials, transfer grants and plugins are excluded. Cancel exits without migration. Keep the original profile for rollback. A candidate checksum confirms file identity only. This build is unsigned.
 
 ## Beta highlights
 
@@ -95,7 +101,9 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 ## 中文简介
 
-**0.4.1.01beta 测试版**是独立的公开预发布候选，新增 ChatGPT 订阅文字预览、多模型快捷切换、官方推理档位适配、双更新渠道、版本公告、Beta 启动和侧栏标识，以及文件交付、记忆去重与可选多角色协作。订阅工具执行引擎、真实模型性能、通用桌面自动化和跨平台尚未验收。详见[测试版说明](docs/V04101BETA-CANDIDATE.md)。
+**0.4.2.02beta 是 Windows x64 本地候选版。** 在工作区里输入「显示工作区「notes.txt」第 2 到 3 行」可以直接查阅。文档、脚本与批量整理结果支持核验后定位。视频在本机取三帧，确认接收方后再发送。设置中的个性化签名可关闭下划线流光。见[候选说明](docs/V04202BETA-CANDIDATE.md)与[变更记录](CHANGELOG.md)。
+
+MSI 与便携版共用独立的 %LOCALAPPDATA%\RyoLumeBeta。旧打包版可能与正式版共用 RyoLume。首次使用时，请先退出旧版，再选择复制旧资料、独立开始或取消。保留原目录以便回退。新包未签名，不会替换正式版。
 
 **RyoLume** 是一个面向 Windows 的个人智能助手（Personal AI Agent），以 Python、LangChain 和 WebView2 构建。它不绑定某一家模型供应商，而是让用户以自己选择的 API 或兼容本地端点驱动助手，在可控权限下完成对话、文件分析、代码修改和实际工具执行。它希望成为一个能够被理解、修改和扩展的个人 Agent 基础，而不只是一个聊天界面。
 

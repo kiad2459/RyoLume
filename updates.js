@@ -1,4 +1,5 @@
-// Update checks never use the model API and never auto-install.
+// Updates install only after an explicit user click and verified download.
+Object.assign(I18N_EN,{'安装并重启':'Install and restart'});
 Object.assign(I18N_EN,{'软件更新':'Software update','检查更新':'Check for updates','发布页':'Release page','下载更新':'Download update','打开安装包位置':'Open installer folder','打开所在文件夹 ↗':'Open containing folder ↗','发现软件更新':'Software update available','下载进度':'Download progress','校验通过':'Verified'});
 let updateState=null,updateBusy=false,downloadBusy=false,downloadedVersion=null,downloadCancelPending=false,downloadError=null,downloadEpoch=0;
 const notifiedUpdateVersions=new Set();let updateNudgeTimer=null,nudgeChoices=[];
@@ -17,7 +18,8 @@ $('updateNudgeOpen').onclick=()=>{hideUpdateNudge();$('updateBtn').click()};
 $('updateNudge').onmouseenter=()=>clearTimeout(updateNudgeTimer);
 $('updateNudge').onmouseleave=()=>{clearTimeout(updateNudgeTimer);updateNudgeTimer=setTimeout(hideUpdateNudge,12000)};
 function renderReleaseNotice(){
-  const info=state.boot?.release_notice;
+  const info=state.boot?.release_notice_manual||state.boot?.release_notice;
+  const b=$('announcementQuick');b.title=tr('版本公告','Release notes');b.setAttribute('aria-label',b.title);
   const english=document.documentElement.lang.startsWith('en');
   $('releaseNoticeTitle').textContent=tr('版本更新公告','What’s new');
   $('releaseNoticeVersion').textContent=info?"RyoLume "+info.version:"";
@@ -26,12 +28,13 @@ function renderReleaseNotice(){
   const rows=info?((info.notes||{})[english?"en":"zh-CN"]||[tr('你正在使用新版本，可在发布页查看具体更新信息。','You are using a new version. See the release page for details.')]):[];
   const list=clear($('releaseNoticeNotes'));for(const row of rows)list.append(mk('li',null,row));
 }
-function showReleaseNotice(){
-  const info=state.boot?.release_notice,d=$('releaseNoticeDialog');
+function showReleaseNotice(manual=false){
+  const info=manual?state.boot?.release_notice_manual:state.boot?.release_notice,d=$('releaseNoticeDialog');
   renderReleaseNotice();
-  if(!state.ready||!info||info.version!==state.boot.app_version||state.config?.dismissed_release_notice===info.version||d.open)return false;
+  if(!state.ready||!info||info.version!==state.boot.app_version||(!manual&&state.config?.dismissed_release_notice===info.version)||d.open)return false;
   d.showModal();return true;
 }
+$('announcementQuick').onclick=()=>showReleaseNotice(true);
 $('releaseNoticeClose').onclick=()=>$('releaseNoticeDialog').close();
 $('releaseNoticeDismiss').onclick=async()=>{
   const b=$('releaseNoticeDismiss');if(b.disabled)return;b.disabled=true;
@@ -94,6 +97,8 @@ function renderUpdate(){
   $('updateCancel').hidden=!downloadBusy;
   $('updateCancel').textContent=tr('取消下载','Cancel download');
   $('updateFolder').hidden=!available||downloadedVersion!==s.version;
+  $('updateInstall').hidden=!available||downloadedVersion!==s.version||!s.auto_restart_available;
+  $('updateInstall').disabled=downloadBusy||updateBusy||state.running;
   $('updateCheck').disabled=updateBusy||downloadBusy;
   $('updateHint').textContent=available?(s.asset?(s.asset.sha256?tr('校验成功后保存 MSI；请退出旧版再手动安装。','The verified MSI will be saved. Exit the old app before installing.') :tr('此安装包暂无 SHA-256 校验信息，请从官方发布页获取。','No SHA-256 digest is available; use the official release page.')):tr('源码已发布，安装包尚未就绪。','The release exists, but its installer is not available.')):'';
 }
@@ -138,3 +143,13 @@ $('updateDownload').onclick=async()=>{
 };
 new MutationObserver(()=>{renderUpdate();renderReleaseNotice();renderUpdateNudge();}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 window.addEventListener('pywebviewready',()=>{setTimeout(()=>checkUpdates(false),2500);setInterval(()=>checkUpdates(false),1800000);});
+
+$('updateInstall').onclick=async()=>{
+ if(updateBusy||downloadBusy||state.running||!updateState?.auto_restart_available||downloadedVersion!==updateState.version)return;
+ updateBusy=true;renderUpdate();
+ try{
+   const r=await window.pywebview.api.install_update_and_restart(updateState.version);
+   if(!r.ok){downloadError=r.error||tr('安装失败','Installation failed');showToast(downloadError,'error',7000);}
+ }catch(e){showToast(String(e),'error')}
+ finally{updateBusy=false;renderUpdate();}
+};

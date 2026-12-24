@@ -90,6 +90,27 @@ class Access:
             raise RuntimeUnavailable("Codex 推理档不可用 / Unsupported Codex reasoning option.")
 
 
+@dataclass(frozen=True)
+class CatalogSnapshot:
+    """Short-lived local declarations. No account, quota, grant or ticket."""
+    scope: tuple
+    digest: str
+    capabilities: dict
+    expires: float
+
+    @classmethod
+    def remember(cls,access):
+        from copy import deepcopy
+        return cls(access.scope,access.digest,deepcopy(access.capabilities),
+                   min(access.expires,time.monotonic()+180))
+
+    def issue(self,scope):
+        from copy import deepcopy
+        if not self.scope==scope or time.monotonic()>=self.expires:return None
+        return Access(scope,secrets.token_hex(16),time.monotonic()+900,
+                      self.digest,deepcopy(self.capabilities))
+
+
 def probe(scope, model, account, stopped):
     with server(stopped) as rpc:
         caps=catalog(rpc,model,account)
@@ -309,6 +330,14 @@ def execute(session, access, prompt, effort, fast, t, log, stopped, *, metrics, 
     with server(stopped,session) as rpc:
         if rpc.digest!=access.digest or access.capabilities["model"]!=model:
             raise RuntimeUnavailable("Codex 版本或模型已更改 / Runtime or model changed.")
+        # Authenticated launch still checks the pinned executable, the current
+        # exact model, any requested controls and read-only tool isolation.
+        caps=catalog(rpc,model,dict(plan_priority=access.capabilities["fast"],
+                                    plan_efforts=list(access.capabilities["levels"])))
+        if ((effort and effort not in caps["levels"]) or (fast and not caps["fast"])
+                or time.monotonic()>=access.expires):
+            raise RuntimeUnavailable("Codex 能力已变化，请重新检测 / Refresh Codex capabilities.")
+        if stopped():raise AgentCancelled("Cancelled")
         tid=_start_thread(rpc,model,specs,response_style or "Respond naturally.")
         params=dict(threadId=tid,input=[dict(type="text",text=prompt,text_elements=[])],
                     serviceTierForTurn="priority" if fast else "default")

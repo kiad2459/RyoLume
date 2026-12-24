@@ -12,6 +12,7 @@ import base64
 import json
 import os
 import platform
+from urllib.parse import urlsplit
 import queue
 import re
 import secrets as _secrets
@@ -23,11 +24,11 @@ import uuid
 import webview
 from mcp_hub import Hub
 from context_pack import Context
-from conversation_flow import route, StreamRedactor
+from conversation_flow import route, StreamRedactor, visible_text
 from local_memory import Memory
 from local_work import inspect_files,archive
 from credential_store import WindowsCredentialStore, InMemoryCredentialStore
-from config_store import (APP_VERSION, PROVIDER_KINDS, PROVIDER_TEMPLATES,
+from config_store import (APP_VERSION, PROVIDER_KINDS, PROVIDER_TEMPLATES, PROVIDER_KEY_PAGES, provider_key_page,
                           ConfigError, ConfigStore, normalize_config,
                           normalize_provider)
 from core import Endpoint, Tools, ScopedFileCache
@@ -63,11 +64,38 @@ def _provider_by_id(config,pid):
     return next((p for p in config.get("providers",[]) if p.get("id")==pid),None)
 
 class Bridge:
-    def __init__(self,data_dir=None,credential_backend=None,credential_manager=None):
+    def __init__(self,data_dir=None,credential_backend=None,credential_manager=None,seed_bundle=True):
         self.data_dir=Path(data_dir).expanduser().resolve() if data_dir else default_data_dir()
         self.data_dir.mkdir(parents=True,exist_ok=True)
         self._config_store=ConfigStore(self.data_dir/"settings.json")
+        fresh=not self._config_store.path.exists()
         self._config=self._config_store.load()
+        # Bundled private theme applies only to a genuinely fresh profile. Existing
+        # profiles retain everything and may explicitly apply the supplied preset.
+        if fresh and seed_bundle:
+            from signature_assets import bundled_theme,import_theme
+            preset=bundled_theme(ROOT)
+            if preset:
+                theme=import_theme(self.data_dir,preset)
+                self._config["appearance"].update(accent_color=theme["accent_color"],signature_id=theme["id"],signature_startup=True,signature_sidebar=True,signature_animate=True)
+                if APP_VERSION.casefold().endswith("beta"):self._config["update_channel"]="beta"
+                self._config=self._config_store.save(self._config)
+        # Explicit local launcher request: apply a private theme exactly once,
+        # after the profile instance gate has been acquired.
+        once=os.environ.get("RYOLUME_PERSONAL_THEME_ONCE")
+        if seed_bundle and once and not self._config_store.load_warning:
+            try:
+                from signature_assets import import_theme,validate_theme
+                import hashlib
+                src=Path(once);raw=src.read_bytes()
+                if len(raw)>128*1024:raise ValueError("Theme file too large")
+                digest=hashlib.sha256(raw).hexdigest();marker=self.data_dir/"personal-theme-applied.txt"
+                if not marker.exists() or marker.read_text("utf8").strip()!=digest:
+                    theme=import_theme(self.data_dir,validate_theme(json.loads(raw)))
+                    self._config["appearance"].update(accent_color=theme["accent_color"],signature_id=theme["id"],signature_startup=True,signature_sidebar=True,signature_animate=True)
+                    self._config=self._config_store.save(self._config)
+                    marker.write_text(digest,encoding="utf8")
+            except (OSError,ValueError,TypeError):pass
         self._history=ConversationStore(self.data_dir/"conversations")
         self._audit=AuditLog(self.data_dir/"audit")
         self._metrics_store=TaskMetricsStore(self.data_dir/"tasks")
@@ -100,6 +128,7 @@ class Bridge:
         self._plan=PlanAccounts(Vault(self.data_dir/"chatgpt-plan.enc"),lambda:httpx.Client(timeout=15,follow_redirects=False))
         self._probe=None
         self._codex_access=None
+        self._codex_catalog=None
         self._runtime_alive=None
         self._codex_probe_stop=threading.Event()
 
@@ -182,9 +211,9 @@ class Bridge:
         cfg=deepcopy(self._config)
         return {
             "app_version":APP_VERSION,"config":cfg,
-            "release_notice":self.release_notice(),
+            "release_notice":self.release_notice(),"release_notice_manual":self.release_notice(include_dismissed=True),
             "credential_status":self._credential_statuses(),
-            "provider_kinds":PROVIDER_KINDS,"provider_templates":deepcopy(PROVIDER_TEMPLATES),
+            "provider_kinds":PROVIDER_KINDS,"provider_templates":deepcopy(PROVIDER_TEMPLATES),"provider_key_pages":{k:"https://"+urlsplit(v).netloc for k,v in PROVIDER_KEY_PAGES.items()},
             "permission_modes":list(MODES),
             "workspace":cfg.get("last_workspace",""),"personal_workspace":str(self.data_dir/"personal-workspace"),
             "data_dir":str(self.data_dir),
@@ -208,6 +237,7 @@ class Bridge:
                 clean["providers"]!=self._config["providers"] or
                 clean["workspaces"]!=self._config["workspaces"]):
             self._codex_access=None
+            self._codex_catalog=None
         self._config=clean
         return clean
 
@@ -231,7 +261,7 @@ class Bridge:
                     if "font_size" in appearance:cfg["appearance"]["font_size"]=appearance["font_size"]
                     if "density" in appearance:cfg["appearance"]["density"]=appearance["density"]
                     if "sidebar_visible" in appearance:cfg["appearance"]["sidebar_visible"]=appearance["sidebar_visible"]
-                    for k in ("background_mode","backgrounds","material","background_shade","glass_blur","glass_refraction","background_rendering","background_fit","background_x","background_y","nickname"):
+                    for k in ("signature_id","signature_startup","signature_sidebar","signature_animate","signature_flow","background_mode","backgrounds","material","native_acrylic","glass_scope","optical_profile","optical_target","background_shade","font_contrast","glass_blur","glass_refraction","background_rendering","background_fit","background_x","background_y","nickname"):
                         if k in appearance:cfg["appearance"][k]=appearance[k]
                 permissions=payload.get("permissions")
                 if isinstance(permissions,dict) and "default_mode" in permissions:
@@ -244,6 +274,100 @@ class Bridge:
                 saved=self._save_config(cfg)
             return {"ok":True,"config":deepcopy(saved)}
         except Exception as exc:return {"error":str(exc)}
+
+    def import_personal_signature(self,b64,kind="svg"):
+        try:
+            from signature_assets import import_signature,import_raster_signature
+            if kind not in ("svg","raster"):raise ValueError("Invalid signature type")
+            return (import_signature if kind=="svg" else import_raster_signature)(self.data_dir,b64)
+        except Exception:return {"error":"Use a simple SVG (128 KiB) or high-contrast PNG/JPG/WebP (4 MiB)."}
+    def personal_theme_available(self):
+        from signature_assets import bundled_theme
+        preset=bundled_theme(ROOT)
+        return {"available":bool(preset),"name":preset["name"] if preset else ""}
+    def import_personal_theme(self,b64=None):
+        from signature_assets import bundled_theme,import_theme
+        import base64
+        try:
+            if b64 is None:
+                preset=bundled_theme(ROOT)
+                if not preset:return {"error":"No bundled theme available."}
+            else:
+                if not isinstance(b64,str) or len(b64)>180000:return {"error":"Theme file too large."}
+                preset=json.loads(base64.b64decode(b64,validate=True))
+            return import_theme(self.data_dir,preset)
+        except Exception:return {"error":"Invalid RyoLume theme file."}
+    def personal_signature(self):
+        from signature_assets import read_signature
+        ident=self._config.get("appearance",{}).get("signature_id")
+        return read_signature(self.data_dir,ident)
+    def optical_status(self):
+        from optical_runtime import verified_helper
+        session=getattr(self,"_optical_session",None)
+        if session:return {"available":True,**session.status()}
+        supported=sys.platform=="win32" and sys.getwindowsversion().build>=19041
+        available=supported and verified_helper(ROOT) is not None
+        detail="" if available else ("requires_windows_2004" if not supported else "helper_missing")
+        return {"available":available,"state":"idle","detail":detail}
+
+    def optical_start(self,material,refraction,blur,background,target=0,profile="auto"):
+        from optical_runtime import OpticalSession,verified_helper
+        from native_glass import set_native_backdrop
+        try:
+            if sys.platform!="win32" or sys.getwindowsversion().build<19041:return {"error":"Live desktop refraction requires Windows 10 2004 or newer."}
+            if any(type(x) not in (int,float) or not 0<=x<=100 for x in (material,refraction,blur)) or not 0<=material<100 or refraction<=0 or type(background) is not bool:
+                return {"error":"Choose desktop glass with refraction enabled."}
+            exe=verified_helper(ROOT)
+            if not exe:return {"error":"Verified native optical helper is unavailable."}
+            old=getattr(self,"_optical_session",None)
+            if old and old.status()["state"] in ("selecting","starting","active"):return old.status()
+            hwnd=self._window.native.Handle.ToInt64()
+            def before():
+                if getattr(self,"_native_glass_active",False):
+                    set_native_backdrop(hwnd,False);self._native_glass_active=False
+            session=OpticalSession(exe,hwnd,target=target,profile=profile,before_exclude=before,diagnostics_path=self.data_dir/"optical-diagnostics.jsonl")
+            self._optical_session=session
+            import atexit
+            atexit.register(session.stop)
+            session.settings(refraction/100,blur/100,background)
+            return session.start()
+        except Exception as exc:return {"error":str(exc)[:250]}
+
+    def optical_stop(self):
+        session=getattr(self,"_optical_session",None)
+        return session.stop() if session else {"state":"idle"}
+
+    def optical_settings(self,refraction,blur,background,surfaces=None,aspect=1):
+        session=getattr(self,"_optical_session",None)
+        if session:
+            try:session.settings(refraction/100,blur/100,background,surfaces,aspect)
+            except (TypeError,ValueError):return {"error":"Invalid optical settings"}
+        return {"ok":True}
+
+    def native_glass_preview(self, background_mode, material, blur, acrylic=None, sequence=0):
+        """Apply the optional system backdrop to this window only; never capture the screen."""
+        try:
+            from native_glass import backdrop_mode,set_native_backdrop
+            mode=backdrop_mode(background_mode,material,blur,acrylic)
+            if type(sequence) is not int or not 0<=sequence<=2**31-1:raise ValueError("Invalid sequence")
+            if sys.platform!="win32":return {"mode":"unsupported"}
+            with self._lock:
+                if sequence<getattr(self,"_native_glass_seq",-1):return {"mode":"stale"}
+                self._native_glass_seq=sequence
+                hwnd=self._window.native.Handle.ToInt64()
+                active=getattr(self,"_native_glass_active",False)
+                optical=getattr(self,"_optical_session",None)
+                if optical and optical.status()["state"]=="active":mode="optical"
+                wanted=mode=="acrylic"
+                if wanted!=active:
+                    ok=set_native_backdrop(hwnd,wanted)
+                    if not ok:
+                        self._native_glass_active=False
+                        return {"mode":"clear" if mode!="opaque" else "opaque","fallback":True}
+                    self._native_glass_active=wanted
+                return {"mode":mode}
+        except (AttributeError,ValueError,OSError,TypeError):
+            return {"mode":"clear","fallback":True}
 
     def voice_begin(self,language):
         if self._running:return {"error":"Task in progress"}
@@ -362,9 +486,9 @@ class Bridge:
             pass
         return (session_id,ws,pid,model,PermissionPolicy(mode).mode,self._grant_epoch)
 
-    def codex_probe(self,session_id,workspace,pid,model,mode):
+    def codex_probe(self,session_id,workspace,pid,model,mode,allow_cached=False):
         """User-initiated, credential-free local compatibility check."""
-        from codex_runtime import probe,RuntimeUnavailable
+        from codex_runtime import CatalogSnapshot,probe,RuntimeUnavailable
         with self._lock:
             if self._running or self._connecting:return {"error":"Task in progress"}
             self._codex_access=None
@@ -375,13 +499,17 @@ class Bridge:
                 scope=self._codex_scope(session_id,workspace,pid,model,mode)
                 p=_provider_by_id(self._config,pid)
                 meta=deepcopy(p["model_metadata"].get(model,{}))
-            access=probe(scope,model,meta,self._codex_probe_stop.is_set)
+                access=(self._codex_catalog.issue(scope) if self._codex_catalog and allow_cached is True else None)
+                cached=access is not None
+                if not cached:self._codex_catalog=None
+            if not cached:access=probe(scope,model,meta,self._codex_probe_stop.is_set)
             with self._lock:
                 if (self._codex_probe_stop.is_set() or
                         self._codex_scope(session_id,workspace,pid,model,mode)!=scope):
                     return {"error":"已取消或范围已变更 / Cancelled or scope changed."}
                 self._codex_access=access
-                return {"ok":True,"ticket":access.ticket,"capabilities":deepcopy(access.capabilities)}
+                if not cached:self._codex_catalog=CatalogSnapshot.remember(access)
+                return {"ok":True,"ticket":access.ticket,"capabilities":deepcopy(access.capabilities),"cached":cached}
         except RuntimeUnavailable as exc:return {"error":str(exc)}
         except AgentCancelled:return {"cancelled":True}
         except Exception:return {"error":"无法核验 Codex 运行时或范围 / Codex verification failed."}
@@ -392,6 +520,7 @@ class Bridge:
         with self._lock:
             self._codex_probe_stop.set()
             self._codex_access=None
+            self._codex_catalog=None
             if self._running and getattr(self,"_running_codex",False):self.stop()
         return {"ok":True}
 
@@ -400,6 +529,8 @@ class Bridge:
             if self._running or self._connecting:return {"error":"Task in progress"}
             self._connecting=True
         try:
+            self._codex_catalog=None
+            self._codex_access=None
             first=not self._plan.vault.registrations()
             selected=self._plan.login(pid)
             result=self._plan_catalog(selected)
@@ -443,10 +574,17 @@ class Bridge:
                 if cfg["selected_provider"]==provider_id:cfg["selected_provider"]=""
                 self._consent.revoke_endpoint(_plan_destination(provider_id))
                 self._codex_access=None
+                self._codex_catalog=None
                 self._save_config(cfg)
             return {"ok":True,"warning":warning,"config":deepcopy(self._config),"credential_status":self._credential_statuses()}
         finally:
             with self._lock:self._connecting=False
+
+    def open_provider_key_page(self,kind,base_url):
+        import webbrowser
+        url=provider_key_page(kind,base_url)
+        if not url:return {"ok":False}
+        return {"ok":bool(webbrowser.open(url))}
 
     def open_plan_usage(self):
         import webbrowser
@@ -725,7 +863,7 @@ class Bridge:
                 if (item is None or not workspace.is_absolute() or
                         _norm_path(workspace) not in {_norm_path(p) for p in self._config["workspaces"]}):
                     return {"error":"文件或工作区不可用 / File or workspace unavailable"}
-            src,text,data=load_receipt(workspace,item)
+            src,text,data=load_receipt(workspace,item,operation)
             if operation=="preview":
                 response={"ok":True,"text":text[:24000],"clipped":len(text)>24000,"sha256":item["sha256"]}
                 if src.suffix.lower()==".xlsx":
@@ -775,6 +913,7 @@ class Bridge:
     def list_grants(self):return {"grants":self._consent.list_grants()}
     def _invalidate_permissions(self):
         self._codex_access=None
+        self._codex_catalog=None
         self._codex_probe_stop.set()
         self._grant_epoch+=1
         # A denial may already be crossing the WebView bridge. Acknowledge that
@@ -828,9 +967,9 @@ class Bridge:
             return {"ok":bool(item.write(text))}
         except Exception:return {"error":"Clipboard unavailable"}
 
-    def release_notice(self):
+    def release_notice(self,include_dismissed=False):
         from version_info import RELEASE_NOTICE, RELEASE_NOTICE_VERSION
-        if self._config.get("dismissed_release_notice")==APP_VERSION:return None
+        if not include_dismissed and self._config.get("dismissed_release_notice")==APP_VERSION:return None
         rows=RELEASE_NOTICE if RELEASE_NOTICE_VERSION==APP_VERSION else {}
         return {"version":APP_VERSION,"notes":deepcopy(rows)}
 
@@ -852,7 +991,34 @@ class Bridge:
         except (OSError,ValueError) as exc:return {"error":str(exc)[:250]}
 
     def check_updates(self,force=False):
-        return self._updates.check(force is True,self._config.get("update_channel","stable"))
+        from update_install import can_install
+        result=self._updates.check(force is True,self._config.get("update_channel","stable"))
+        result["auto_restart_available"]=can_install(ROOT,APP_VERSION)
+        return result
+
+    def install_update_and_restart(self,version):
+        from update_install import prepare
+        if not isinstance(version,str):return {"ok":False,"error":"Invalid version"}
+        with self._lock:
+            if self._running or self._connecting or getattr(self,"_installing_update",False):return {"ok":False,"error":"Wait for the current task to finish before installing."}
+            self._installing_update=True
+        job=None
+        try:
+            candidate=self._updates.verified_installer(version,self._config.get("update_channel","stable"))
+            if not candidate:raise RuntimeError("Only the selected, verified installer can be installed.")
+            path,asset=candidate
+            job=prepare(ROOT,APP_VERSION,version,path,asset,path.parent)
+            self.optical_stop()
+            self.voice_cancel()
+            job.go()
+            result=self.exit_window()
+            if not result.get("ok"):raise RuntimeError(result.get("error") or "Could not exit safely")
+            return {"ok":True}
+        except Exception as exc:
+            if job:job.cancel()
+            with self._lock:self._installing_update=False
+            return {"ok":False,"error":str(exc)[:250]}
+
     def download_update(self,version):
         if not isinstance(version,str):return {"ok":False,"error":"Invalid release"}
         try:return self._updates.download(version,self._config.get("update_channel","stable"))
@@ -979,6 +1145,7 @@ class Bridge:
         return {"ok":True}
     def stop(self):
         self._stop.set()
+        self._codex_probe_stop.set()
         with self._lock:
             if self._approval:
                 _,ev,*_=self._approval;ev.set();self._approval=None
@@ -1041,7 +1208,7 @@ class Bridge:
     @staticmethod
     def _public_attachment(item):
         from attachments import selection
-        public=("id","name","size","truncated","unit","count","start","end","parse_ms","cache_hit","width","height")
+        public=("id","name","category","size","truncated","unit","count","start","end","parse_ms","cache_hit","width","height")
         return {"attachment":{k:item[k] for k in public if k in item},
                 "chars":len(selection(item)),"cache_hit":item["cache_hit"]}
 
@@ -1062,12 +1229,18 @@ class Bridge:
             if record and record[0]==session_id:self._attachments.pop(attachment_id,None)
         return {"ok":True}
 
+    def can_answer_locally(self,task,settings):
+        # Pure classification only. start_task revalidates the selected workspace.
+        from task_routes import classify
+        plan=classify(task,settings)
+        return bool(plan and plan.local)
+
     def start_task(self,task,settings,session_id,manual=False):
         if not isinstance(task,str) or not task.strip() or len(task)>30000:return {"error":"请输入有效的任务"}
         if not isinstance(settings,dict) or not isinstance(session_id,str) or not _ID_RE.fullmatch(session_id):return {"error":"无效参数"}
         try:
             with self._lock:
-                if self._running or self._connecting:return {"error":"已有任务正在执行"}
+                if self._running or self._connecting or getattr(self,"_installing_update",False):return {"error":"已有任务正在执行"}
                 assembling=time.perf_counter()
                 from attachments import selected_prompt, selected_images, selection, MAX_FILES
                 ids=settings.get("attachment_ids",[])
@@ -1080,13 +1253,21 @@ class Bridge:
                 workspace=Path(str(settings.get("workspace",""))).expanduser().resolve(strict=True)
                 if not workspace.is_dir():raise ValueError("请选择有效工作区")
                 policy=PermissionPolicy(settings.get("mode",self._config["permissions"]["default_mode"]))
-                new_provider_flow=settings.get("provider_id") is not None
+                from task_routes import classify
+                read_plan=classify(task,settings,manual=manual)
+                if read_plan and _norm_path(str(workspace)) not in {_norm_path(w) for w in self._config["workspaces"]}:
+                    if read_plan.local:return {"error":"请先添加并选择工作区。 / Select an authorized workspace first."}
+                    read_plan=None
+                local=bool(read_plan and read_plan.local)
+                if settings.get("local_only") and not local:
+                    return {"error":"本地处理范围已变化，未发送。 / Local scope changed. Nothing sent."}
+                new_provider_flow=settings.get("provider_id") is not None and not local
                 endpoint=None;provider=None;key="";model_name=""
                 runtime=None
                 codex=settings.get("codex")
                 if codex is not None and (manual or not new_provider_flow):
                     return {"error":"Codex requires the selected ChatGPT account."}
-                if not manual:
+                if not manual and not local:
                     if new_provider_flow:
                         pid=str(settings.get("provider_id",""));rec=_provider_by_id(self._config,pid)
                         if rec is None:raise ValueError("当前供应商不存在，请重新选择")
@@ -1102,13 +1283,11 @@ class Bridge:
                                              codex,settings.get("effort",""))
                         if provider["kind"]=="chatgpt_plan":
                             if model not in provider["models"]:return {"error":"Refresh the authorized ChatGPT model list."}
-                            plan_session=self._plan.session(pid[5:])
-                            key=plan_session.access_token
                         else:key=self.creds.get(pid,provider["credential_mode"]) if provider["credential_mode"]!="none" else ""
                         from urllib.parse import urlsplit
                         try:is_local=urlsplit(provider["base_url"]).hostname in {"localhost","127.0.0.1","::1"}
                         except ValueError:is_local=False
-                        if not is_local and not key:raise ValueError("请先为当前供应商配置 API Key")
+                        if provider["kind"]!="chatgpt_plan" and not is_local and not key:raise ValueError("请先为当前供应商配置 API Key")
                         endpoint=Endpoint(provider["base_url"],model,key,True,kind=provider["kind"],provider_id=pid,model_metadata=provider.get("model_metadata",{}).get(model,{}),request_timeout=provider["request_timeout"])
                         model_name=model
                         effort=settings.get("effort")
@@ -1135,26 +1314,28 @@ class Bridge:
                 try:conv=self._history.load(session_id)
                 except FileNotFoundError:conv=self._history.ensure(session_id,_norm_path(str(workspace)))
                 if _norm_path(conv["workspace"])!=_norm_path(str(workspace)):return {"error":"此对话属于另一个工作区，请新建对话"}
-                prior_start=conv.get("context_from_index",0)
                 prior=list(conv["messages"]);start_index=len(prior);old_scope=conv.get("context_scope")
-                scope_key=None if manual else {"mode":policy.mode,"model":model_name,"workspace":_norm_path(str(workspace)),"provider_id":provider.get("id","") if new_provider_flow else "legacy","base_url":endpoint.base}
+                scope_key=None if manual or local else {"mode":policy.mode,"model":model_name,"workspace":_norm_path(str(workspace)),"provider_id":provider.get("id","") if new_provider_flow else "legacy","base_url":endpoint.base}
                 context_prior=[]
-                if not manual and old_scope==scope_key:
+                if scope_key and old_scope==scope_key:
                     try:start=int(conv.get("context_from_index",0))
                     except (TypeError,ValueError):start=0
                     start_index=min(max(start,0),len(prior))
                     context_prior=[m for m in prior[start_index:] if not m.get("local_only")]
                 scope=self._scope(workspace,pid,endpoint.base,model_name,policy.mode) if new_provider_flow and not manual else ""
                 prefs=self._memory.config(scope)
-                prev=self._context.render(session_id,context_prior,prefs["threshold"])
+                caps=self._capabilities(provider,model_name) if provider else {}
+                capacity=caps.get("context_length")
+                threshold=min(prefs["threshold"],max(1000,capacity//2)) if capacity else prefs["threshold"]
+                prev=self._context.render(session_id,context_prior,threshold,query=task,scope=scope) if context_prior else ""
                 prompt=("同一会话此前已完成的对话（仅供上下文参考，范围仅限当前供应商与工作区）：\n"+prev+"\n\n当前任务："+task) if prev else task
-                memories=self._memory.retrieve(scope,session_id,task) if prefs["enabled"] else []
+                memories=self._memory.retrieve(scope,session_id,task) if scope and prefs["enabled"] else []
                 chosen_skill,chosen_plugins=self._extensions.selected(settings.get("skill_id",""),settings.get("plugin_ids",[]) if isinstance(settings.get("plugin_ids"),list) else [])
                 from conversation_flow import team_requested
                 team=not manual and team_requested(task)
                 if team and attached:
                     return {"error":"协作模式暂仅支持文字任务；附件请使用普通任务。 / Team mode is text-only in this preview."}
-                path=route(task,manual=manual,attached=bool(attached),tools_selected=bool(chosen_plugins or settings.get("use_mcp") is True))
+                path="local" if local else route(task,manual=manual,attached=bool(attached),tools_selected=bool(chosen_plugins or settings.get("use_mcp") is True))
                 if runtime:
                     if team or chosen_plugins or chosen_skill or settings.get("use_mcp") is True or settings.get("persistent") is not None:
                         return {"error":"隔离的 Codex 本次仅可使用内置工具，不支持扩展、协作或持续模式。 / Isolated Codex supports built-in tools only."}
@@ -1166,8 +1347,6 @@ class Bridge:
                     path="document" if attached else "chat"
                 from persistent_mode import persistent_limits
                 persistent=persistent_limits(settings.get("persistent"),path,provider.get("kind","") if provider else "")
-                caps=self._capabilities(provider,model_name) if provider else {}
-                capacity=caps.get("context_length")
                 image_note,images=selected_images(attached,caps.get("vision",{}),direct)
                 reserve=0
                 if attached and capacity:
@@ -1175,21 +1354,22 @@ class Bridge:
                              +len((chosen_skill or {}).get("body","").encode("utf8"))+2048)
                 attachment_context=selected_prompt(attached,capacity,reserve)+image_note
                 context_ms=round((time.perf_counter()-assembling)*1000,2)
-                self._history.update_context(session_id,None,len(prior))
                 display_task=task+("\n\n📎 "+", ".join(a["name"]+(" ["+str(a["start"])+"–"+str(a["end"])+"]" if (a["start"],a["end"])!=(1,a["count"]) else "") for a in attached) if attached else "")
-                conv=self._history.add_message(session_id,"user",display_task,local_only=bool(attached))
+                self._task_seq+=1;task_id="t-"+str(self._task_seq)+"-"+_secrets.token_hex(3)
+                conv=self._history.begin_turn(conv,task_id,display_task,scope_key,
+                    can_draft=bool(scope_key and new_provider_flow and not
+                        (attached or chosen_skill or chosen_plugins or settings.get("use_mcp") or runtime or persistent or team)))
                 for i in ids:self._attachments.pop(i,None)
                 remember=settings.get("remember") is True
                 self._running_codex=runtime is not None
                 if runtime:self._codex_access=None
                 self._running=True;self._stop.clear();self._approval=None;self._revoked_request=None
                 epoch=self._grant_epoch
-                self._task_seq+=1;task_id="t-"+str(self._task_seq)+"-"+_secrets.token_hex(3)
                 budget_cfg=persistent or self._config.get("budgets",{})
                 budget=TaskBudget(max_model_requests=budget_cfg.get("max_model_requests",12),max_total_tokens=budget_cfg.get("max_total_tokens",50000),max_seconds=budget_cfg.get("max_seconds",300),pricing=prefs,
                     warn=lambda text:self._emit("info",text,conversation=session_id,task_id=task_id))
                 self._active_budget=budget
-                metrics=TaskMetrics(task_id,session_id,_norm_path(str(workspace)),provider.get("id","legacy") if provider else "",model_name,provider.get("kind","") if provider else "","manual" if manual else "agent",budget)
+                metrics=TaskMetrics(task_id,session_id,_norm_path(str(workspace)),provider.get("id","legacy") if provider else "",model_name,provider.get("kind","") if provider else "","manual" if manual else ("local" if local else "agent"),budget)
                 self._running_task_id=task_id;self._running_conversation=session_id;self._current_key=key if not manual else ""
                 self._emit("state","preparing",label="正在准备",conversation=session_id,task_id=task_id)
                 self._emit("user",display_task,conversation=session_id,task_id=task_id,title=conv.get("title","新对话"))
@@ -1204,23 +1384,27 @@ class Bridge:
         except Exception as exc:return {"error":self._clean(str(exc),locals().get("key",""))}
 
         def worker():
+            nonlocal path,key
             final_state="complete";result_text=None
             read_cache=ScopedFileCache()
             sent_memory=False
+            grounded=False
+            remote_workspace_decision=None
             actual_prompt=prompt
             commands=set()
             evidence=[]
             files=[]
             def verified(value):
                 evidence.append(value)
-                self._history.add_message(session_id,"info","Evidence · "+value,local_only=manual or sent_memory or bool(attached))
+                self._history.add_message(session_id,"info","Evidence · "+value,local_only=manual or local or grounded or sent_memory or bool(attached))
             def phase(name,label):
                 if self._running_task_id==task_id and not self._stop.is_set():
                     self._emit("state",name,label=label,conversation=session_id,task_id=task_id)
             def log_cb(value):
                 if str(value).startswith("工具 "):phase("running_tool","正在执行")
+                elif local or grounded:return  # already in the answer, or scoped input only
                 text=self._clean(str(value),key if not manual else "")
-                self._commit("tool",text,session_id,store_kind="tool",task_id=task_id,local_only=bool(attached))
+                self._commit("tool",text,session_id,store_kind="tool",task_id=task_id,local_only=local or grounded or bool(attached))
             def retry_cb(info):
                 if info.get("will_retry"):
                     text="429 限流 · 第 "+str(info.get("attempt",0))+" 次 · 等待 "+format(float(info.get("delay",0)),".2f")+" 秒（"+str(info.get("source",""))+"）后重试当前模型请求"
@@ -1231,6 +1415,19 @@ class Bridge:
                 return self._running_task_id!=task_id or self._stop.is_set() or epoch!=self._grant_epoch or budget.should_stop()
             try:
                 permitted=True
+                if provider and provider["kind"]=="chatgpt_plan":
+                    # Refresh may involve network I/O. Do not hold the UI lock,
+                    # and re-check cancellation before consuming the result.
+                    phase("preparing_account","正在核对订阅")
+                    if execution_stopped():raise AgentCancelled("Cancelled")
+                    try:
+                        plan_session=self._plan.session(pid[5:])
+                        if not plan_session or not plan_session.access_token:raise ValueError("Missing session")
+                    except Exception:
+                        raise IncompleteAnswer("无法核验订阅，请检查网络或重新登录。 / Check your connection or sign in again.") from None
+                    if execution_stopped():raise AgentCancelled("Cancelled")
+                    key=plan_session.access_token
+                    self._current_key=key
                 if endpoint and not endpoint.local and not new_provider_flow and not self._consent.remote_allowed(endpoint.base,root,remember):
                     detail="远程 API："+endpoint.base+"\n任务、所读代码和工具结果可能发送给该服务。\n工作区："+root+"\n"+("为此远程 API 与工作区保存授权，重启后仍有效；可在设置撤销。" if remember else "仅授权本次任务。")
                     if not self._ask("远程数据传输授权",detail):final_state="cancelled";result_text="任务未获远程数据传输授权，已取消。";permitted=False
@@ -1254,6 +1451,10 @@ class Bridge:
                 def access(action):
                     nonlocal refused
                     if refused or not current():return False
+                    if local:
+                        # This operation only uses the selected workspace. Do not
+                        # request or grant full account access to answer locally.
+                        return action.get("action")==read_plan.operation and action.get("path") in read_plan.paths
                     if policy.mode==FULL:
                         if self._consent.full_allowed(full_endpoint,root):return True
                         detail=("执行权限：全机访问\n当前 Windows 账户权限；不自动提升管理员权限。\n工作区："+root+"\n目的端："+full_endpoint+"\n一次确认：当前工作区允许普通文本读写，白名单只读命令免重复确认；工作区普通数据可能发送至以上 API。工作区之外的资料传输和修改、其他命令仍单独确认。允许通过 Bing 查询你明确指定的公开搜索词，其他查询词需要确认。\n仅本进程有效，可在设置撤销。")
@@ -1293,12 +1494,14 @@ class Bridge:
                         self._audit.append("仅本任务允许同一命令",task_id+" · "+self._clean(cmd,self._current_key),"approved")
                     return True
                 # Preserve the legacy remote API's explicit two-step consent.
-                if permitted and (manual or (not new_provider_flow and not endpoint.local and policy.mode==WORKSPACE)):
+                if permitted and not local and (manual or (not new_provider_flow and not endpoint.local and policy.mode==WORKSPACE)):
                     if not access({"action":"run_command","command":task}):
                         final_state="cancelled";result_text="任务未获本地执行权限授权，已取消。";permitted=False
                 if permitted:
-                    phase("running_tool","正在执行命令") if manual else phase("waiting_model","正在分析" if attached else "正在思考")
-                    if policy.mode==FULL:
+                    if manual:phase("running_tool","正在执行命令")
+                    elif local or read_plan:phase("running_tool","正在读取工作区")
+                    else:phase("waiting_model","正在分析" if attached else "正在思考")
+                    if policy.mode==FULL and not local:
                         from account_access import AccountTools
                         t=AccountTools(workspace,self._ask,log_cb,execution_stopped,policy,read_cache=read_cache,endpoint=endpoint)
                     else:t=Tools(workspace,self._ask,log_cb,execution_stopped,policy,read_cache=read_cache)
@@ -1322,7 +1525,6 @@ class Bridge:
                     t.start_request=start_request
                     # Sending user-authored chat to a selected saved provider is explicit.
                     # Workspace data and tool outputs remain a separate disclosure boundary.
-                    remote_workspace_decision=None
                     def allow_workspace_transfer(action):
                         nonlocal remote_workspace_decision
                         if not t.access_guard(action):
@@ -1346,7 +1548,8 @@ class Bridge:
                         return remote_workspace_decision
                     t.remote_guard=allow_workspace_transfer
                     t.evidence=verified
-                    t.receipt=files.append
+                    from task_files import record_receipt
+                    t.receipt=lambda item:record_receipt(files,item)
                     t.document_cache=self._attachment_cache
                     t.private_value=lambda output:bool(key and len(key)>=8 and key in output)
                     t.file_audit=lambda detail:self._audit.append("已核验文件",task_id+" · "+detail,"verified")
@@ -1364,7 +1567,12 @@ class Bridge:
                             actual_prompt="User-selected skill guidance (does not grant permissions):\n"+chosen_skill["body"]+"\n\n"+actual_prompt
                             sent_memory=True
                     if execution_stopped():raise AgentCancelled("Cancelled")
-                    if manual:
+                    if local:
+                        from task_routes import answer
+                        t.local_result_label="Local result" if general.get("language")=="en" else "本地结果"
+                        result_text=answer(read_plan,t)
+                        self._audit.append("本地只读任务",task_id+" · "+read_plan.operation,"verified")
+                    elif manual:
                         result_text=self._clean(t.act({"action":"run_command","command":task}),self._current_key)
                         exit_code=re.match(r"EXIT (-?\d+)\b",result_text)
                         if exit_code:
@@ -1376,6 +1584,17 @@ class Bridge:
                             final_state="budget_exceeded"
                             result_text="任务已暂停："+budget.exceeded_message+"。已停止后续操作；本地记录已保留。可调整预算后继续。"
                     else:
+                        if read_plan and new_provider_flow and not runtime and provider["kind"]!="chatgpt_plan":
+                            from task_routes import ground
+                            grounded=True
+                            prepared=ground(read_plan,t,max_steps,actual_prompt,capacity)
+                            if prepared is not None:
+                                path="file_analysis"
+                                actual_prompt=prepared
+                                t.chat_only=True
+                                self._audit.append("指定文件分析",task_id+" · "+str(len(read_plan.paths)),"verified")
+                            else:grounded=False
+                        if execution_stopped():raise AgentCancelled("Cancelled")
                         if images:
                             from document_readers import image_message
                             actual_prompt=image_message(actual_prompt,images)
@@ -1388,6 +1607,7 @@ class Bridge:
                                     timeout=provider["request_timeout"],max_steps=max_steps,response_style=response_style,
                                     audit=lambda stage,n:self._audit.append("Codex "+stage,task_id+" · "+str(n),"runtime"))
                             except RuntimeUnavailable as exc:
+                                self._codex_catalog=None
                                 raise IncompleteAnswer(str(exc)) from None
                             finally:
                                 self._runtime_alive=None
@@ -1413,14 +1633,14 @@ class Bridge:
                                 raise IncompleteAnswer(str(exc)) from None
                         else:
                             result_text=agent_run(actual_prompt,endpoint,t,log_cb,execution_stopped,max_steps=max_steps,provider=provider,retry_sink=retry_cb,task_metrics=metrics,extra_plugins=[] if t.chat_only else (self._hub.plugins(policy,endpoint.base) if settings.get("use_mcp",True) else [])+chosen_plugins,response_style=response_style)
-                        if not self._stop.is_set() and (not isinstance(result_text,str) or not result_text.strip()):
+                        if not self._stop.is_set() and not visible_text(result_text):
                             raise IncompleteAnswer("本次没有收到回答，请稍后重新发送。")
                         result_text=self._clean(str(result_text),key)
-                        from task_intent import requires_file
+                        from task_intent import requires_file,delivered
                         if getattr(t,"file_denied",False):
                             final_state="cancelled"
                             result_text="已拒绝本次文件操作。"
-                        elif requires_file(task) and not files:
+                        elif requires_file(task) and not delivered(task,t.root,files):
                             final_state="paused"
                             if result_text.rstrip().endswith(("?","？")):
                                 result_text+="\n\n尚未生成文件。"
@@ -1430,6 +1650,11 @@ class Bridge:
                     elif self._stop.is_set():final_state="cancelled";result_text="任务已停止。"
                     elif refused:final_state="cancelled";result_text="用户拒绝授权，任务已取消。"
                     elif budget.should_stop():raise BudgetExceeded(budget.exceeded_code,budget.exceeded_message)
+            except PermissionError as exc:
+                if execution_stopped() or refused or getattr(locals().get("t"),"transfer_denied",False):
+                    final_state="cancelled";result_text="任务已停止或授权被拒绝，未继续发送。"
+                else:
+                    final_state="failed";result_text=self._friendly_error(exc,key)
             except BudgetExceeded as exc:
                 final_state="budget_exceeded"
                 result_text="任务已暂停："+str(exc)+"。已停止后续模型调用与工具操作；本地记录已保留。可调整预算后继续。"
@@ -1455,15 +1680,19 @@ class Bridge:
                     result_text=(str(result_text or "")+"\n"+budget.exceeded_message+" · 已保存本地进度")
                 if result_text is not None:
                     try:
-                        self._commit("reply",result_text,session_id,store_kind="agent",task_id=task_id,status=final_state,local_only=manual or sent_memory or bool(attached),files=files)
-                        if not manual and metrics.api_calls>0:
-                            updated=self._history.merge_usage(session_id,metrics.conversation_usage())
-                            self._emit("usage",updated["usage"],conversation=session_id,task_id=task_id)
-                        if not manual and final_state=="complete" and scope_key:
-                            self._history.update_context(session_id,scope_key,start_index)
-                        else:
-                            self._history.retain_previous_context(session_id,len(prior),old_scope,prior_start)
-                    except Exception:pass
+                        delta=metrics.conversation_usage() if not manual and metrics.api_calls>0 else None
+                        private=bool(manual or local or grounded or sent_memory or attached or
+                                     (remote_workspace_decision and not remember))
+                        updated=self._history.finish_turn(session_id,task_id,result_text,final_state,
+                                    scope_key,start_index,private=private,files=files,usage=delta)
+                    except Exception:
+                        # Preserve the visible result. A failed save must not
+                        # silently advertise a durable, completed conversation.
+                        final_state="failed"
+                        result_text+="\n\n本次回复未能保存到本地，请复制需要保留的内容。"
+                        delta=None
+                    self._emit("reply",result_text,conversation=session_id,task_id=task_id,status=final_state,files=files)
+                    if delta is not None:self._emit("usage",updated["usage"],conversation=session_id,task_id=task_id)
                 try:
                     metrics.finish(final_state,result_text or "")
                     record=metrics.to_record()
@@ -1507,7 +1736,16 @@ def html_content(appearance=None,data_dir=None):
     if not isinstance(accent,str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}",accent):accent="#6B5BA8"
     theme=appearance.get("theme","system")
     if theme not in ("light","dark","system"):theme="system"
-    source=source.replace("__INITIAL_ACCENT__",accent.upper()).replace("__INITIAL_THEME__",theme)
+    source=source.replace("__INITIAL_ACCENT__",accent.upper()).replace("__INITIAL_THEME__",theme).replace("__INITIAL_RESOLVED_THEME__","dark" if theme=="dark" else "light")
+    source=source.replace("__NATIVE_DESKTOP_BACKDROP__", "true" if sys.platform=="win32" else "false")
+    from appearance_assets import normalize_preferences as _startup_prefs
+    startup=_startup_prefs(appearance)
+    t0=startup["material"]/100
+    clear=t0==0 and not startup["native_acrylic"] and startup["glass_blur"]==0 and startup["glass_refraction"]==0
+    source=source.replace("__STARTUP_GLASS__","true" if t0<1 else "false").replace("__STARTUP_CLEAR__","true" if clear else "false").replace("__STARTUP_MOTION__","true" if startup["signature_animate"] else "false")
+    css=f"html{{--startup-alpha:{t0};--startup-reflect:{.32*(1-t0):.3f};--startup-reflect-tail:{.12*(1-t0):.3f};--startup-blur:{24*startup['glass_blur']/100:.2f}px}}"
+    source=source.replace("</head>","<style>"+css+"</style></head>",1)
+
     if data_dir:
         from appearance_assets import normalize_preferences,read_image
         prefs=normalize_preferences(appearance)
@@ -1516,18 +1754,40 @@ def html_content(appearance=None,data_dir=None):
         if image:
             from appearance_assets import startup_ink_color
             t=prefs["material"]/100;dark=theme=="dark";ink=startup_ink_color(image,accent,dark,t,prefs["background_shade"])
-            shade=prefs["background_shade"]/100;blur=18*(1-abs(t*2-1))*prefs["glass_blur"]/50
+            shade=prefs["background_shade"]/100;blur=24*prefs["glass_blur"]/100
             chrome=f"""#startupVeil{{background-image:linear-gradient(rgba(0,0,0,{shade}),rgba(0,0,0,{shade})),url({image});background-size:cover;background-position:center;color:{ink}}}
             .startup-card{{position:relative;isolation:isolate;padding:22px 30px;border-radius:28px;color:{ink}}}
-            .startup-card::before{{content:'';position:absolute;inset:0;border-radius:inherit;z-index:-1;background:color-mix(in srgb,var(--paper) {100*t}%,transparent);backdrop-filter:blur({blur:.2f}px);mask-image:linear-gradient(to right,transparent,#000 5px,#000 calc(100% - 5px),transparent),linear-gradient(to bottom,transparent,#000 5px,#000 calc(100% - 5px),transparent);mask-composite:intersect;box-shadow:inset 0 0 10px rgba(255,255,255,{.22*(1-t):.3f})}}
             #startupInk,#startupVeil .startup-meta,#startupVeil .startup-loading,#startupVeil .beta-badge{{color:{ink};border-color:{ink}}}"""
             source=source.replace("</head>","<style>"+chrome+"</style></head>",1)
+        elif sys.platform=="win32":
+            t=prefs["material"]/100
+            # Draw startup controls without an opaque veil; no background is sampled.
+            chrome=f"""html:has(#startupVeil:not(.startup-done)),html:has(#startupVeil:not(.startup-done)) body{{background:transparent!important}} #startupVeil{{background:color-mix(in srgb,var(--paper) {t*100:.1f}%,transparent)}} .startup-card{{text-shadow:0 0 3px var(--paper),0 0 8px var(--paper)}} #startupInk{{filter:drop-shadow(0 0 2px var(--paper))}}"""
+            source=source.replace("</head>","<style>"+chrome+"</style></head>",1)
+
+    if data_dir and startup["signature_id"] and startup["signature_startup"]:
+        from signature_assets import read_signature
+        from html import escape
+        signature=read_signature(data_dir,startup["signature_id"])
+        if signature:
+            box=" ".join(map(str,signature["viewbox"]))
+            paths="".join('<path d="'+escape(d,quote=True)+'"/>' for d in signature["paths"])
+            vector=f'<svg id="startupInk" data-personal="true" viewBox="{box}" role="img" aria-label="RyoLume personal signature"><g id="startupLetters" fill="none" stroke="currentColor" stroke-width="{signature["stroke"]}" stroke-linecap="round" stroke-linejoin="round">{paths}</g><g id="startupPen" style="display:none"></g></svg>'
+            source=re.sub(r'<svg id="startupInk"[^>]*>.*?</svg>',lambda _:vector,source,count=1,flags=re.S)
+            source=source.replace('class="startup-meta">','class="startup-meta"><span class="personal-brand-label">RyoLume</span>',1)
+    source=source.replace("/*SIGNATURE_TRACK*/",(ROOT/"signature_flow.js").read_text(encoding="utf8"))
+    source=source.replace("__SIGNATURE_FLOW__","true" if startup["signature_flow"] else "false")
+    if not startup["signature_animate"]:
+        source=source.replace('window.__PLUME_INK_READY__=new Promise(resolve=>{','window.__PLUME_INK_READY__=new Promise(resolve=>{if(true){resolve();return;} ',1)
 
     logo=base64.b64encode((BRAND/"plume.svg").read_bytes()).decode("ascii")
     mark=base64.b64encode((BRAND/"mark.svg").read_bytes()).decode("ascii")
     inline_mark=(BRAND/"mark.svg").read_text(encoding="utf-8").replace('fill="#6B5BA8"','fill="currentColor"')
     inline_mark=re.sub(r' id="feather"', "",inline_mark)
-    wordmark=(BRAND/"wordmark.svg").read_text(encoding="utf8").replace('stroke="#6B5BA8"','stroke="currentColor"')
+    wordmark=(BRAND/"wordmark-startrack.svg").read_text(encoding="utf8").replace("#6B5BA8","currentColor")
+    orbit=re.search(r'<g class="brand-orbit".*?</g>',wordmark,flags=re.S)
+    if not orbit:raise ValueError("Missing brand orbit")
+    source=source.replace("__RYOLUME_ORBIT__",orbit.group(0).replace("ryo-orbit-gradient-main","ryo-orbit-gradient-main-startup").replace("ryo-orbit-gradient-sub","ryo-orbit-gradient-sub-startup"))
     # Bundle immutable local scripts, never load a CDN on the native bridge.
     libraries=[]
     for asset in ("markdown-it.min.js","katex.min.js"):
@@ -1537,22 +1797,29 @@ def html_content(appearance=None,data_dir=None):
     source=source.replace("<!--LOCAL_LIBRARIES-->", "\n".join(libraries))
     beta=APP_VERSION.casefold().endswith("beta")
     source=source.replace("__RYOLUME_BETA_BADGE__",'<span class="beta-badge">Beta</span>' if beta else "").replace("__RYOLUME_BETA_ARIA__"," Beta" if beta else "")
-    return source.replace("__RYOLUME_WORDMARK__",wordmark).replace("__PLUME_INLINE_MARK__",inline_mark).replace("__PLUME_MARK__",mark).replace("__PLUME_ICON__",logo).replace("/*DESKTOP_JS*/","\n".join((ROOT/f).read_text(encoding="utf8") for f in ("desktop.js","memory.js","extensions.js","conversation.js","updates.js","codex.js","appearance.js","voice.js"))).replace("/*DESKTOP_CSS*/","\n".join((ROOT/f).read_text(encoding="utf8") for f in ("desktop.css","memory.css","appearance.css")))
+    return source.replace("__RYOLUME_WORDMARK__",wordmark).replace("__PLUME_INLINE_MARK__",inline_mark).replace("__PLUME_MARK__",mark).replace("__PLUME_ICON__",logo).replace("/*DESKTOP_JS*/","\n".join((ROOT/f).read_text(encoding="utf8") for f in ("desktop.js","memory.js","extensions.js","conversation.js","updates.js","codex.js","appearance.js","media.js","voice.js"))).replace("/*DESKTOP_CSS*/","\n".join((ROOT/f).read_text(encoding="utf8") for f in ("desktop.css","memory.css","appearance.css")))
 
 
 def main(self_check=False):
-    cleanup=None;gate=None
+    cleanup=None;gate=None;setup=None
     if sys.platform=="win32" and not self_check:
         from tray_runtime import InstanceGate
         profile=Path(os.environ["LOCALAPPDATA"])/"PlumeMemoryPreview" if "--memory-profile" in sys.argv else default_data_dir()
         gate=InstanceGate(str(profile.resolve()))
         if not gate.primary:
             gate.close();return
+        if (os.environ.get("RYOLUME_PACKAGED_BETA")=="1" and APP_VERSION.casefold().endswith("beta")
+                and not {"--memory-profile","--plan-preview"}.intersection(sys.argv)
+                and profile==Path(os.environ["LOCALAPPDATA"])/"RyoLumeBeta"):
+            from beta_profile import windows_profile_setup
+            setup=windows_profile_setup()
+            if setup=="cancel":
+                gate.close();return
     if self_check:
         import tempfile
         from credential_store import InMemoryCredentialStore
         cleanup=tempfile.TemporaryDirectory(prefix="plume-ui-check-")
-        bridge=Bridge(data_dir=cleanup.name,credential_backend=InMemoryCredentialStore())
+        bridge=Bridge(data_dir=cleanup.name,credential_backend=InMemoryCredentialStore(),seed_bundle=False)
         import io
         bridge._updates=UpdateService(APP_VERSION,bridge.data_dir/"updates",fetcher=fixture_channels,
                                       opener=lambda url:io.BytesIO(b"test"))
@@ -1568,8 +1835,9 @@ def main(self_check=False):
             bridge=Bridge(data_dir=preview,credential_backend=WindowsCredentialStore("Plume/memory-preview/"))
         else:
             bridge=Bridge()
+            if setup=="fresh":bridge._config["update_channel"]="beta"
         bridge.ensure_personal_workspace()
-    window=webview.create_window("RyoLume",html=html_content(bridge._config.get("appearance",{}),bridge.data_dir),js_api=bridge,width=1120,height=760,min_size=(700,520),background_color="#FAF8F5",hidden=self_check,text_select=True,frameless=True,easy_drag=False)
+    window=webview.create_window("RyoLume",html=html_content(bridge._config.get("appearance",{}),bridge.data_dir),js_api=bridge,width=1120,height=760,min_size=(700,520),background_color="#1C1B25" if bridge._config.get("appearance",{}).get("theme")=="dark" else "#FAF8F5",hidden=self_check,text_select=True,frameless=True,easy_drag=False,transparent=sys.platform=="win32")
     bridge._window=window
     # Center the final native bounds, after DPI autoscaling but before the first paint.
     if sys.platform=="win32":
@@ -1579,6 +1847,32 @@ def main(self_check=False):
             from platform_adapter import fit_startup_bounds
             form=window.native
             form.StartPosition=FormStartPosition.Manual
+            if not self_check:
+                # WebView2 navigation can expose the native fallback brush before
+                # the initial HTML/style frame has been painted. Reveal after load.
+                from System import Action
+                form.Opacity=0.0
+                import threading
+                def reveal(*_):
+                    timer.cancel()
+                    try:
+                        if not form.IsDisposed:form.BeginInvoke(Action(lambda:setattr(form,"Opacity",1.0)))
+                    except Exception:pass
+                # Never leave an invisible window if the renderer cannot initialize.
+                timer=threading.Timer(10,reveal);timer.daemon=True
+                window.events.loaded+=reveal
+                timer.start()
+            # Request native Win11 rounded corners; unsupported systems retain their regular frame.
+            try:
+                import ctypes
+                from ctypes import wintypes
+                dwm=ctypes.windll.dwmapi
+                dwm.DwmSetWindowAttribute.argtypes=[wintypes.HWND,wintypes.DWORD,ctypes.c_void_p,wintypes.DWORD]
+                corner=ctypes.c_int(2)
+                dwm.DwmSetWindowAttribute(form.Handle.ToInt64(),33,ctypes.byref(corner),ctypes.sizeof(corner))
+            except (AttributeError,OSError,TypeError):
+                pass
+
             def center_on_load(*_):
                 area=Screen.FromControl(form).WorkingArea
                 x,y,width,height=fit_startup_bounds((area.Left,area.Top,area.Width,area.Height),

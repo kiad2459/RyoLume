@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 15 424 165"  role="img" aria-label="RyoLume"><g fill="none" stroke="#6B5BA8" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 113 L39 43 Q45 31 62 34 Q87 37 82 57 Q76 75 41 76 L76 113"/><path d="M93 78 Q82 104 95 110 Q108 116 125 81 L111 125 Q105 141 91 136"/><path d="M135 98 Q139 77 153 79 Q170 82 163 102 Q154 117 141 110 Q132 105 135 98"/><path d="M183 36 Q174 83 168 111 Q194 98 211 110"/><path d="M222 80 Q209 110 225 113 Q243 114 253 81 L246 105 Q245 116 260 108"/><path d="M270 81 L262 111 Q276 79 290 82 Q301 83 294 107 Q309 80 323 84 Q333 87 326 107 Q327 115 340 107"/><path d="M350 97 Q373 94 374 84 Q375 74 363 79 Q348 83 346 99 Q344 117 366 112 Q379 109 388 102"/></g><g class="brand-orbit" fill="none" stroke="#6B5BA8" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+<linearGradient id="ryo-orbit-gradient-main" x1="0%" y1="0%" x2="100%" y2="0%" class="orbit-gradient orbit-gradient-main">
+<stop class="orbit-tone" offset="0%" stop-color="#6B5BA8" style="--orbit-phase:-0.000s"/>
+<stop class="orbit-tone" offset="10%" stop-color="#6B5BA8" style="--orbit-phase:-0.420s"/>
+<stop class="orbit-tone" offset="20%" stop-color="#6B5BA8" style="--orbit-phase:-0.840s"/>
+<stop class="orbit-tone" offset="30%" stop-color="#6B5BA8" style="--orbit-phase:-1.260s"/>
+<stop class="orbit-tone" offset="40%" stop-color="#6B5BA8" style="--orbit-phase:-1.680s"/>
+<stop class="orbit-tone" offset="50%" stop-color="#6B5BA8" style="--orbit-phase:-2.100s"/>
+<stop class="orbit-tone" offset="60%" stop-color="#6B5BA8" style="--orbit-phase:-2.520s"/>
+<stop class="orbit-tone" offset="70%" stop-color="#6B5BA8" style="--orbit-phase:-2.940s"/>
+<stop class="orbit-tone" offset="80%" stop-color="#6B5BA8" style="--orbit-phase:-3.360s"/>
+<stop class="orbit-tone" offset="90%" stop-color="#6B5BA8" style="--orbit-phase:-3.780s"/>
+<stop class="orbit-tone" offset="100%" stop-color="#6B5BA8" style="--orbit-phase:-4.200s"/>
+</linearGradient>
+<linearGradient id="ryo-orbit-gradient-sub" x1="0%" y1="0%" x2="100%" y2="0%" class="orbit-gradient orbit-gradient-sub">
+<stop class="orbit-tone" offset="0%" stop-color="#6B5BA8" style="--orbit-phase:-0.000s"/>
+<stop class="orbit-tone" offset="10%" stop-color="#6B5BA8" style="--orbit-phase:-0.560s"/>
+<stop class="orbit-tone" offset="20%" stop-color="#6B5BA8" style="--orbit-phase:-1.120s"/>
+<stop class="orbit-tone" offset="30%" stop-color="#6B5BA8" style="--orbit-phase:-1.680s"/>
+<stop class="orbit-tone" offset="40%" stop-color="#6B5BA8" style="--orbit-phase:-2.240s"/>
+<stop class="orbit-tone" offset="50%" stop-color="#6B5BA8" style="--orbit-phase:-2.800s"/>
+<stop class="orbit-tone" offset="60%" stop-color="#6B5BA8" style="--orbit-phase:-3.360s"/>
+<stop class="orbit-tone" offset="70%" stop-color="#6B5BA8" style="--orbit-phase:-3.920s"/>
+<stop class="orbit-tone" offset="80%" stop-color="#6B5BA8" style="--orbit-phase:-4.480s"/>
+<stop class="orbit-tone" offset="90%" stop-color="#6B5BA8" style="--orbit-phase:-5.040s"/>
+<stop class="orbit-tone" offset="100%" stop-color="#6B5BA8" style="--orbit-phase:-5.600s"/>
+</linearGradient>
+</defs>
+<path class="orbit-base orbit-main" stroke-width="4.1" d="M388 102 C409 112 380 131 327 143 C224 166 107 153 25 161"/>
+<path class="orbit-base orbit-sub" stroke-width="2.1" opacity=".8" d="M177 171 C250 174 334 160 377 140"/>
+<path class="orbit-flow orbit-flow-main" stroke-width="4.8" stroke="url(#ryo-orbit-gradient-main)" opacity="0" d="M388 102 C409 112 380 131 327 143 C224 166 107 153 25 161"/>
+<path class="orbit-flow orbit-flow-sub" stroke-width="2.6" stroke="url(#ryo-orbit-gradient-sub)" opacity="0" d="M177 171 C250 174 334 160 377 140"/>
+<path class="orbit-star orbit-star-main" stroke-width="3.2" d="M396 36 Q396 47 407 50 Q396 52 396 64 Q394 52 384 50 Q394 47 396 36"/>
+<path class="orbit-star orbit-star-mini" stroke-width="2.1" d="M415 67 Q415 73 421 74 Q415 76 415 82 Q414 76 408 74 Q414 73 415 67"/>
+<circle class="orbit-spark" cx="380" cy="27" r="2.6" fill="#6B5BA8" stroke="none"/>
+<circle class="orbit-spark" cx="392" cy="23" r="1.5" fill="#6B5BA8" stroke="none"/>
+</g></svg>
