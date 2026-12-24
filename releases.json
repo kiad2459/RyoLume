@@ -1,5 +1,41 @@
 [
   {
+    "tag_name": "v0.4.2",
+    "draft": false,
+    "prerelease": false,
+    "body": "RyoLume 0.4.2 正式版 · Windows x64\n\n- 基于已经通过实机验收的 0.4.2.04 Beta，进一步修复深浅色模式下真实桌面透明材质、磨砂及实色边框和可读性。\n- 提供受控 Agent 文件、文档、网页与本地窗口能力，完善任务记录和恢复。\n- 真实验证：328 项单元测试、283 项源与安装包界面检查、9 种实际桌面像素状态、10 项受控执行场景、60 组本地回归；正式版与测试版独立安装，旧正式版资料迁移及旧版降级保护验证通过。\n- 普通 Windows x64 MSI 与便携 ZIP；没有私人定制素材、用户账号或聊天数据。安装包未取得可信发布者签名，SHA-256 校验仅用于验证完整性。\n- Beta 渠道仍独立维护，不自动回退用户当前 Beta。",
+    "assets": [
+      {
+        "name": "RyoLume-v0.4.2-Windows-x64-portable.zip",
+        "state": "uploaded",
+        "size": 107320461,
+        "digest": "sha256:86823c6f7b3c7429335d12d1283d629e2ada51a384f96b42ab32919ad3ed2314",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2/RyoLume-v0.4.2-Windows-x64-portable.zip"
+      },
+      {
+        "name": "RyoLume-v0.4.2-Windows-x64-portable.zip.sha256",
+        "state": "uploaded",
+        "size": 107,
+        "digest": "sha256:2fbe35cbb1408069992eb59478f5df5d8aab71a2833bf513ffb3ac8b49cfa578",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2/RyoLume-v0.4.2-Windows-x64-portable.zip.sha256"
+      },
+      {
+        "name": "RyoLume-v0.4.2-Windows-x64.msi",
+        "state": "uploaded",
+        "size": 92591566,
+        "digest": "sha256:e6af9f9da3fa2a178a15f25c9854d333f6ceb772ba66b9011d57519bd909620e",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2/RyoLume-v0.4.2-Windows-x64.msi"
+      },
+      {
+        "name": "RyoLume-v0.4.2-Windows-x64.msi.sha256",
+        "state": "uploaded",
+        "size": 98,
+        "digest": "sha256:0faf24b1fd3a714c541e58b17ecba6f9c923016abea470d3a9a4eadc41cd0f0b",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2/RyoLume-v0.4.2-Windows-x64.msi.sha256"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.4.2.05beta",
     "draft": false,
     "prerelease": true,
