@@ -1,5 +1,55 @@
 [
   {
+    "tag_name": "v0.4.2.06beta",
+    "draft": false,
+    "prerelease": true,
+    "body": "LumeGlide 0.4.2.06 Beta｜Windows x64\n\n品牌更名公告：RyoLume 正式更名为 LumeGlide。Lume 源自 Plume（羽毛、羽笔），Glide 代表轻盈顺滑；项目原 GitHub 链接继续有效。本次 Beta 保持原工作区、历史、偏好、个性签名及更新通道兼容。\n\n- 全新签名手写：最后 e 连续向左下绕行、向右上收笔；星形压印完成后流光开启。自定义签名保留独立曲线。\n- 修复深色与浅色透明材质、设置和显示；原生不支持时使用可读的实色回退，思考强度箭头与小控件布局优化。\n- 隐藏输入栏文本预览标签；仍可在模型菜单管理 Codex 路由。关闭程序支持询问、托盘或完全退出，并保护进行中的任务。\n- 提升本地精确文件操作、任务恢复、可选预热、语音输入交互；媒体及模型能力按实际支持情况显示。\n- 同一渠道安装版与便携版采用校验与安全替换逻辑；首次安装提供现代安装引导 EXE，保留传统 MSI 和便携 ZIP。旧版可能需要一次手动迁移。\n- 验收：363 项单元测试、308 项源码及包内真实窗口检查、9 组源与包内各自像素验证、10 个受控任务及 60/60 成对回归；隔离 MSI 与便携升级、首次安装引导取消与完成。未用真实个人模型 API 或用户麦克风。\n- Windows 安装文件目前尚未获得可信代码签名。SHA-256 用于文件完整性核对，并非发布者签名。\n\n公开版本不含任何私人主题、签名、账号、对话或本地配置。正式版与之前历史链接不变。\n",
+    "assets": [
+      {
+        "name": "LumeGlide-v0.4.2.06beta-Windows-x64-Setup.exe",
+        "state": "uploaded",
+        "size": 92819456,
+        "digest": "sha256:2dfa509ee2fc03f9d1233250392258b4a7b98faef34eab4bb070ddbc20dadc87",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2.06beta/LumeGlide-v0.4.2.06beta-Windows-x64-Setup.exe"
+      },
+      {
+        "name": "LumeGlide-v0.4.2.06beta-Windows-x64-Setup.exe.sha256",
+        "state": "uploaded",
+        "size": 113,
+        "digest": "sha256:40e7f1e5bb6f196796c0c86d69f2bccac3f1b771adc81e7f5901e9157f351f48",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2.06beta/LumeGlide-v0.4.2.06beta-Windows-x64-Setup.exe.sha256"
+      },
+      {
+        "name": "RyoLume-v0.4.2.06beta-Windows-x64-portable.zip",
+        "state": "uploaded",
+        "size": 107462144,
+        "digest": "sha256:15e703d764bfc9c53ee2ab2191d6777136ab10851bdc848c487bf354050522e0",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2.06beta/RyoLume-v0.4.2.06beta-Windows-x64-portable.zip"
+      },
+      {
+        "name": "RyoLume-v0.4.2.06beta-Windows-x64-portable.zip.sha256",
+        "state": "uploaded",
+        "size": 114,
+        "digest": "sha256:fe19f3d5eeef6f6a4f859748dea8c30072315ac87c66df733fb0785efb179739",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2.06beta/RyoLume-v0.4.2.06beta-Windows-x64-portable.zip.sha256"
+      },
+      {
+        "name": "RyoLume-v0.4.2.06beta-Windows-x64.msi",
+        "state": "uploaded",
+        "size": 92720309,
+        "digest": "sha256:53061e01ae882e0523b29d3bc1977f34e94b2b38cbb5a1bb73afe4a7a1dc3af7",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2.06beta/RyoLume-v0.4.2.06beta-Windows-x64.msi"
+      },
+      {
+        "name": "RyoLume-v0.4.2.06beta-Windows-x64.msi.sha256",
+        "state": "uploaded",
+        "size": 105,
+        "digest": "sha256:615de2399a51f3c2148fb369e3fb0f806bfb011a0b144d4783aa457e48913aa3",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2.06beta/RyoLume-v0.4.2.06beta-Windows-x64.msi.sha256"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.4.2",
     "draft": false,
     "prerelease": false,
