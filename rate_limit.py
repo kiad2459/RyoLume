@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import time
+import math
 import asyncio
 import httpx
 
@@ -21,7 +22,9 @@ def retry_delay(headers,attempt,base_delay=1.0,max_wait=60.0,now=None):
     if raw is not None:
         raw=str(raw).strip()
         try:
-            delay=max(0.0,float(raw));source="Retry-After"
+            seconds=float(raw)
+            if not math.isfinite(seconds) or seconds<0:raise ValueError("Invalid delay")
+            delay=seconds;source="Retry-After"
         except ValueError:
             try:
                 at=parsedate_to_datetime(raw)
@@ -100,7 +103,7 @@ class RetryTransport(httpx.BaseTransport):
     def handle_request(self,request):
         if self.stream_sink:
             from chat_stream import prepare
-            request=prepare(request)
+            request=prepare(request,getattr(self,'stream_usage',True))
         for attempt in range(self.max_retries+1):
             if self.stopped():raise AgentCancelled("任务已停止")
             if self.before_attempt:self.before_attempt(request)
@@ -125,8 +128,9 @@ class RetryTransport(httpx.BaseTransport):
     def close(self):
         self.inner.close()
 
-def make_client(local,timeout,max_retries,base_delay,stopped,on_retry=None,trust_env=None,before_attempt=None,after_response=None,after_error=None,stream_sink=None,max_wait=60):
+def make_client(local,timeout,max_retries,base_delay,stopped,on_retry=None,trust_env=None,before_attempt=None,after_response=None,after_error=None,stream_sink=None,max_wait=60,stream_usage=True):
     inner=ModelTransport(not local if trust_env is None else trust_env,stopped,stream_sink)
     transport=RetryTransport(inner=inner,max_retries=max_retries,max_wait=max_wait,base_delay=base_delay,stopped=stopped,on_retry=on_retry,
                              before_attempt=before_attempt,after_response=after_response,after_error=after_error,stream_sink=stream_sink)
+    transport.stream_usage=stream_usage
     return httpx.Client(transport=transport,follow_redirects=False,timeout=timeout)

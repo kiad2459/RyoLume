@@ -29,3 +29,7 @@ backup*/
 *.lnk
 
 .ui-deps/
+
+# Native optical development artifacts (source only in Git)
+/native/glass/bin/
+/native/glass/obj/

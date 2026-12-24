@@ -3,7 +3,46 @@
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
-> v0.4.1 · Windows developer preview · MIT License.
+> **0.4.2.02beta · Windows x64 · Local candidate · MIT**. The public 0.4.1 baseline remains available separately.
+
+### This candidate
+
+Use explicit workspace paths for local line lookups, directory listings and SHA-256. Inspect generated files in the result card. With an image-capable endpoint, selecting a supported video creates three local stills for review. The app does not send the video or audio. Stop cancels unfinished imports. Read the [candidate notes](docs/V04202BETA-CANDIDATE.md) and [change log](CHANGELOG.md) before testing.
+
+The Beta MSI and ZIP use the separate RyoLumeBeta profile. Older packaged versions could share RyoLume with the stable build. On first launch, exit the older app before choosing whether to copy local settings, workspace references, chats, memory and active appearance. Credentials, transfer grants and plugins are excluded. Cancel exits without migration. Keep the original profile for rollback. A candidate checksum confirms file identity only. This build is unsigned.
+
+## Beta highlights
+
+- Personalized global accent presets and color picker, including startup ink and live theme elements.
+- Right-expanding reasoning slider with strong level-dependent speed and color, SVG-aligned favorites, and a Tools menu for the manual terminal.
+- Concurrent public update sources, fresh metadata and highest-version channel selection.
+
+- Original continuous ink-wave vector flow, actual playback speed changes across supported effort settings.
+- Model selector shows only the model name; provider sections and favorites remain in the menu.
+
+- Inline and rounded vector reasoning slider with continuous drag and discrete model-supported selection.
+- Provider-grouped model picker with a separate local favorites section.
+- Unsupported accelerated consumption modes remain unavailable until supported by the actual provider integration.
+
+- Redesigned themed text-edit menu with icons and keyboard shortcuts.
+- Wider animated iris reasoning ribbon, responsive to the selected supported effort and respecting reduced motion.
+- ChatGPT plan text preview visibly explains why native Codex Persistent is unavailable; no unsupported ability is simulated.
+
+
+- Discrete animated reasoning controls follow supported model capabilities; opt-in Persistent tasks have explicit request, token, time and tool budgets.
+- Duplicate completed model payloads and repeated non-code context are suppressed; no live cost reduction claim.
+- Native-feeling right-click editing, clickable saved-file feedback and smooth sidebar transitions.
+- Dual update notices, rendered Markdown release notes, an anonymous public metadata fallback, and a legacy migration bridge.
+
+- Real DOCX/XLSX/CSV/TXT/Markdown generation with verified local file receipts; Excel previews render as tables.
+- Scoped worksheet and image attachments, cancellation, verified provider capability gates.
+- Opt-in text collaboration with `/team your task`: read-only planner and reviewer, one tool-capable executor, one shared budget. Normal tasks retain the single-agent path.
+- Memory deduplication, exact file-move manifests, cancellation and recovery tests, original portable Skill and plugin examples.
+- Experimental Sign in with ChatGPT: account-specific model catalog, quick switch, text Responses and supported reasoning controls. Not a Codex tool-execution engine.
+- Separate Beta install/profile and credentials, distinct startup/sidebar badges, two update choices and a per-version release announcement.
+- Offline verification includes unit, WebView2, end-to-end and protocol checks; public search uses fixtures and general computer/browser automation remains unimplemented. No live-model performance claim.
+
+[Beta release notes](docs/V04103BETA-CANDIDATE.md). [Previous Beta release](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1.02beta) · [Previous public baseline](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1).
 
 RyoLume is a Windows-first personal agent built with Python, LangChain and WebView2. It brings model providers, local development tools, conversation history and user-controlled permissions into one application.
 
@@ -24,13 +63,13 @@ Greetings, everyday questions and document-only tasks use one Chat Completions c
 
 With any permission preset, check the endpoint, model and selected attachment ranges above the composer. Sending by button or Enter authorizes that selection once. Changing the recipient or selection invalidates the decision. Tool results, MCP and personal memory have their own scopes.
 
-- The update icon next to Settings checks the official public GitHub Releases feed after startup and periodically while open. Available versions are highlighted, including public prereleases; opening the update panel shows release notes and installer availability.
+- The update icon next to Settings checks the official public GitHub Releases feed after startup and periodically while open. Stable and beta availability are displayed independently from one release-list request. The user chooses the download channel, with stable selected by default; nothing is auto-installed or downgraded.
 - Explicit downloads of the official x64 MSI are verified against GitHub's published SHA-256 digest before being saved. No LLM, user credentials or chat data are used for update checks. The current installer is unsigned and never silently executed: exit the app and run the downloaded MSI yourself.
 - Missing installers or digests and offline checks are shown accurately. See [update and upgrade guide](docs/V041-RELEASE.md).
 
 ## Windows packages and permission controls
 
-Developer preview. The optional unsigned Windows x64 MSI and portable ZIP require WebView2. Check the adjacent SHA-256 file. Close older versions in the tray first. Preview and earlier installed versions use the same per-user profile. [0.4.1 downloads](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1) · [update and upgrade guide](docs/V041-RELEASE.md).
+Developer preview. The optional unsigned Windows x64 MSI and portable ZIP require WebView2. Check the adjacent SHA-256 file. Close older versions in the tray first. The Beta installer, profile and credential namespaces are separate from the existing version; there is no automatic migration. [0.4.1 downloads](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1) · [update and upgrade guide](docs/V041-RELEASE.md).
 
 All task approvals appear in the composer. Use Trusted execution for everyday workspace checks. Full computer access is an opt-in for the current Windows account. It enables supported paths outside the workspace and a public Bing search tool. Review the destination and scope before approving. Read-only commands use a restricted grammar and native file operations. A task grant covers only the exact eligible command. See [approval boundaries and testing](docs/ALPHA-3.md).
 
@@ -62,6 +101,10 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 ## 中文简介
 
+**0.4.2.02beta 是 Windows x64 本地候选版。** 在工作区里输入「显示工作区「notes.txt」第 2 到 3 行」可以直接查阅。文档、脚本与批量整理结果支持核验后定位。视频在本机取三帧，确认接收方后再发送。设置中的个性化签名可关闭下划线流光。见[候选说明](docs/V04202BETA-CANDIDATE.md)与[变更记录](CHANGELOG.md)。
+
+MSI 与便携版共用独立的 %LOCALAPPDATA%\RyoLumeBeta。旧打包版可能与正式版共用 RyoLume。首次使用时，请先退出旧版，再选择复制旧资料、独立开始或取消。保留原目录以便回退。新包未签名，不会替换正式版。
+
 **RyoLume** 是一个面向 Windows 的个人智能助手（Personal AI Agent），以 Python、LangChain 和 WebView2 构建。它不绑定某一家模型供应商，而是让用户以自己选择的 API 或兼容本地端点驱动助手，在可控权限下完成对话、文件分析、代码修改和实际工具执行。它希望成为一个能够被理解、修改和扩展的个人 Agent 基础，而不只是一个聊天界面。
 
 > 沿着前人的道路走来，也为后来者留下一条路。
@@ -74,6 +117,14 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 - **更长期的个人协作**：历史对话可归档与恢复，个人偏好和本地记忆可由用户管理，按需检索而不是每次上传全部记忆。
 - **控制 API 消耗**：记录模型返回的 Token、缓存命中率与上下文占用等信息，配合上下文整理、预算、重复操作防护和限流重试。尚未完成真实模型的同质量成本对照，不宣称已领先其他 Agent。
 - **开放扩展**：支持 MCP、标准文本型 SKILL.md 导入和声明式 RyoLume 插件。第三方脚本或任意本机代码不会仅凭导入自动执行。
+
+**0.4.2.00beta 大更新候选**：全局与分区壁纸、自定义启动图、本地背景配色推荐、连续透明度 / 磨砂 / 实色材质及局部 SVG 位移玻璃效果；自定义称呼与侧栏字标动效；Windows 本地语音转写与可选本地朗读；附件分类及视频静态帧。保留官方隔离 Codex 运行时实验，原生 Persistent 和 Ultra 不受该运行方式支持，界面不显示无效档位。完整视频音频、真实订阅、不同设备语音质量均未宣称已验收。[新版说明](docs/V04200BETA-CANDIDATE.md)。
+
+### 稳定版与测试版
+
+所有新功能和大型改动都先进入 Beta；完成基础回归后可发布 GitHub Pre-release。实际用户体验、真实模型与安装验证通过且维护者确认后，才升级为正式 Release。Beta 原则上领先正式版两到三个实质迭代。软件更新页并列显示正式版和测试版，用户主动选择，默认正式版，不静默安装或降级。
+
+[Beta 预发布](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1.01beta) 与 [原有 v0.4.1 预览版](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1) 相互独立。
 
 ### 当前版本能做什么？
 
@@ -100,7 +151,7 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 ### 安装与初次使用
 
-这是 0.4.1 开发者预览版。[GitHub Releases 下载](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1) 提供 Windows x64 未签名 MSI 和便携 ZIP。核对 SHA-256 后再使用。便携版需完整解压，再运行 Start RyoLume.cmd。两个包均内置 Python，需 WebView2。安装与回退见[0.4.1 版本说明](docs/V041-RELEASE.md)。
+原有 0.4.1 开发者预览版：[GitHub Releases 下载](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1) 提供 Windows x64 未签名 MSI 和便携 ZIP。核对 SHA-256 后再使用。便携版需完整解压，再运行 Start RyoLume.cmd。两个包均内置 Python，需 WebView2。安装与回退见[0.4.1 版本说明](docs/V041-RELEASE.md)。
 
 从源码启动请按以下步骤操作。
 

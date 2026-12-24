@@ -9,9 +9,9 @@ function memoryOptions(){
  return {cid:state.conversation?.id,workspace:state.workspace,mode:state.mode,provider_id:currentProvider()?.id};
 }
 function contextId(){return JSON.stringify([memoryOptions(),currentProvider()?.base_url,currentProvider()?.selected_model])}
-function taskOptions(){
+function taskOptions(consume=true){
  const data=nextTask.scope===contextId()?{effort:nextTask.effort,use_mcp:nextTask.use_mcp}:{use_mcp:false};
- nextTask={};Object.assign(data,extensionTaskOptions());return data;
+ if(consume)nextTask={};Object.assign(data,extensionTaskOptions(consume));if(persistentSelection?.scope===persistentScope())data.persistent={...persistentSelection.limits};return data;
 }
 async function localRequest(op,fields={}){
  if(memoryScope!==contextId())throw Error(tr('范围已变化，请重新打开','Scope changed. Reopen panel.'));
@@ -136,11 +136,11 @@ async function libraryPage(tab){
  }
  }catch(e){localError(e)}
 }
-library.onclose=()=>library.replaceChildren();
+library.onclose=()=>{if(!library.open)library.replaceChildren()};
 
 
-let showArchived=false,quickCaps=[],quickKey='',quickSeq=0;
-const effortTitles={none:['关闭思考','Thinking off'],minimal:['极低','Minimal'],low:['低','Low'],medium:['中','Medium'],high:['高','High'],xhigh:['超高','Extra high'],max:['最高','Max'],ultra:['极高','Ultra']};
+let showArchived=false,quickCaps=[],quickKey=null,quickSeq=0,quickPersistent=false;
+const effortTitles={none:['关闭思考','Thinking off'],minimal:['极低','Minimal'],low:['低','Low'],medium:['中','Medium'],high:['高','High'],xhigh:['极高','Extra high'],max:['最高','Max'],ultra:['Ultra','Ultra']};
 function setEffortOptions(el,caps,preferred){
   const old=preferred||el.value;el.replaceChildren();
   for(const v of caps.values||[]){const title=effortTitles[v]||[v,v];const o=mk('option',null,tr(title[0],title[1]));o.value=v;el.append(o);}
@@ -148,18 +148,157 @@ function setEffortOptions(el,caps,preferred){
   syncSelects();
 }
 async function refreshQuickEffort(){
-  const p=currentProvider(), key=p?p.id+'|'+p.selected_model:'', el=$('quickEffort');
-  if(key===quickKey&&quickCaps.length)return;
-  const serial=++quickSeq;quickKey=key;quickCaps=[];el.disabled=true;$('quickEffortPick').classList.add('unavailable');
+  const p=currentProvider(), el=$('quickEffort');
+  if(renderCodex()&&codexChoice){
+    quickSeq++;quickKey=null;quickPersistent=false;
+    quickCaps=codexChoice.caps.levels;
+    const active=el.dataset.codexTicket===codexChoice.ticket;
+    el.dataset.codexTicket=codexChoice.ticket;
+    setEffortOptions(el,{values:quickCaps,default:codexChoice.effort},active?el.value:codexChoice.effort);
+    el.disabled=state.running||terminal||!quickCaps.length;
+    $('quickEffortPick').classList.toggle('unavailable',!quickCaps.length);
+    renderPersistent();return;
+  }
+  delete el.dataset.codexTicket;
+  const key=JSON.stringify([p?.id,p?.kind,p?.base_url,p?.selected_model,p?.reasoning_effort,p?.model_metadata?.[p?.selected_model],document.documentElement.lang]);
+  if(key===quickKey)return;
+  const serial=++quickSeq;quickKey=key;quickCaps=[];quickPersistent=false;el.disabled=true;$('quickEffortPick').classList.add('unavailable');renderEffortSlider();
   el.replaceChildren();const blank=mk('option',null,tr('推理强度 · 不可调','Effort · unavailable'));blank.value='';el.append(blank);
   if(!p||!p.selected_model){syncSelects();return}
   try{
     const r=await window.pywebview.api.provider_capabilities(p.id,p.selected_model);
     if(serial!==quickSeq)return;
-    const caps=r.capabilities?.reasoning;if(!caps?.adjustable){syncSelects();return}
-    $('quickEffortPick').classList.remove('unavailable');quickCaps=caps.values;setEffortOptions(el,caps,p.reasoning_effort);el.disabled=state.running||terminal;
-  }catch(e){el.disabled=true;syncSelects()}
+    quickPersistent=p.kind!=='chatgpt_plan'&&r.capabilities?.tool_calling?.declared===true;
+    const caps=r.capabilities?.reasoning;if(!caps?.adjustable){syncSelects();renderPersistent();return}
+    $('quickEffortPick').classList.remove('unavailable');quickCaps=caps.values;setEffortOptions(el,caps,p.reasoning_effort);el.disabled=state.running||terminal;renderPersistent();
+  }catch(e){if(serial===quickSeq){quickKey=null;el.disabled=true;syncSelects()}}
 }
+let persistentSelection=null,persistentGrant=null;
+function persistentScope(){const p=currentProvider();return quickPersistent&&p?.selected_model&&p.kind!=="chatgpt_plan"?JSON.stringify([p.id,p.selected_model,state.workspace]):null}
+function renderPersistent(){
+  const scope=persistentScope(),row=$('persistentRow'),b=$('persistentToggle');
+  const p=currentProvider(),plan=p?.kind==="chatgpt_plan";
+  row.hidden=!p||terminal||!scope;
+  if(persistentSelection?.scope!==scope)persistentSelection=null;
+  if(persistentGrant?.scope!==scope)persistentGrant=null;
+  b.disabled=state.running||terminal||!scope;
+  b.setAttribute('aria-pressed',String(!!persistentSelection));
+  const why=plan?(codexChoice?tr('当前隔离线程不支持 Goal，未验证原生 Persistent','Isolated threads reject Goal. Native Persistent is unavailable.'):tr('文本预览不支持持续执行。可点 Codex 检测运行时。','No Persistent mode in text preview. Select Codex to check the runtime.')):'';
+  const budget=persistentSelection?tr('本次长任务上限','Long-task caps')+' · '+persistentSelection.limits.max_model_requests+' / '+persistentSelection.limits.max_total_tokens.toLocaleString()+' Token / '+persistentSelection.limits.max_seconds+' s':'';
+  b.title=why||budget||tr('持续模式 · 有限任务预算','Persistent mode · bounded task budget');
+  $('persistentSummary').textContent=budget||why;
+  renderEffortSlider();
+}
+function enablePersistent(){
+  const scope=persistentScope();
+  if(!scope||state.running||terminal)return;
+  if(persistentSelection)return;
+  if(persistentGrant?.scope===scope){persistentSelection=persistentGrant;if(quickCaps.length)$('quickEffort').value=quickCaps.at(-1);renderPersistent();return}
+  const b=state.config?.budgets||{};
+  $('persistentRequests').value=Math.max(30,b.max_model_requests||12);
+  $('persistentTokens').value=Math.max(120000,b.max_total_tokens||50000);
+  $('persistentSeconds').value=Math.max(900,b.max_seconds||300);
+  $('persistentTools').value=Math.max(24,state.config?.general?.max_tool_calls||12);
+  if(!$('persistentDialog').open)$('persistentDialog').showModal();
+}
+$('persistentToggle').onclick=()=>{if(persistentSelection){persistentSelection=null;renderPersistent()}else enablePersistent()};
+$('persistentCancel').onclick=()=>{$('persistentDialog').close();renderPersistent()};
+$('persistentConfirm').onclick=()=>{
+  const scope=persistentScope();if(!scope||state.running)return;
+  const fields=[['max_model_requests','persistentRequests'],['max_total_tokens','persistentTokens'],['max_seconds','persistentSeconds'],['max_tool_calls','persistentTools']];
+  const limits={};
+  for(const [key,id] of fields){const el=$(id),v=el.valueAsNumber;if(!el.checkValidity()||!Number.isInteger(v)){el.reportValidity();el.focus();return}limits[key]=v;}
+  persistentGrant=persistentSelection={scope,limits};
+  if(quickCaps.length)$('quickEffort').value=quickCaps.at(-1);
+  $('persistentDialog').close();renderPersistent();
+};
+Object.assign(I18N_EN,{'持续任务预算':'Persistent task budget','仅长任务使用独立预算。普通对话仍走一次请求；权限、取消和重复执行保护不变。':'Long tasks use a separate budget. Plain chat remains one request; permissions, cancellation and loop protection stay in place.','模型请求上限':'Maximum model requests','累计观测 Token 上限':'Observed token cap','运行时间上限（秒）':'Time limit (seconds)','工具步数上限':'Maximum tool steps','启用':'Enable','持续模式':'Persistent mode'});
+let effortExpanded=false,effortDragging=false,effortFlowFrame=0,effortFlowAnimation=null,effortFlowRate=0;
+function syncEffortFlowRate(strength){
+  const rate=.32+3.28*strength;
+  const panel=$('effortSliderPanel');
+  panel.dataset.flowRate=rate.toFixed(3);
+  if(effortFlowFrame)return;
+  effortFlowFrame=requestAnimationFrame(()=>{
+    effortFlowFrame=0;
+    const desired=Number(panel.dataset.flowRate);
+    const svg=$('effortPulse').querySelector('svg');
+    const wave=svg.getAnimations().find(a=>a.animationName==='ryo-ink-flow');
+    if(!wave)return;
+    if(wave!==effortFlowAnimation||Math.abs(desired-effortFlowRate)>.001){
+      // updatePlaybackRate preserves current timeline phase; avoid CSS duration restarts.
+      if(typeof wave.updatePlaybackRate==='function')wave.updatePlaybackRate(desired);
+      else wave.playbackRate=desired;
+      effortFlowAnimation=wave;effortFlowRate=desired;
+    }
+  });
+}
+function renderEffortSlider(){
+  const range=$('effortSlider'),values=quickCaps,select=$('quickEffort'),panel=$('effortSliderPanel');
+  const inline=$('effortInline'),button=$('quickEffortPick');
+  inline.hidden=!values.length||terminal;
+  if(inline.hidden)effortExpanded=false;
+  inline.dataset.expanded=String(effortExpanded);
+  panel.inert=!effortExpanded;panel.setAttribute('aria-hidden',String(!effortExpanded));
+  button.setAttribute('aria-expanded',String(effortExpanded));
+  const hasPersistent=!!persistentScope()&&values.length>0;
+  const active=hasPersistent&&!!persistentSelection;
+  const index=active?values.length:Math.max(0,values.indexOf(select.value)),last=Math.max(0,values.length-1+(hasPersistent?1:0));
+  if(range.max!==String(last))range.max=String(last);
+  if(!effortDragging&&range.value!==String(index))range.value=String(index);
+  range.disabled=last===0||select.disabled;
+  const title=active?['持续','Persistent']:effortTitles[values[index]]||[values[index]||'—',values[index]||'—'],label=tr(title[0],title[1]);
+  $('effortSliderValue').textContent=label;range.setAttribute('aria-valuetext',label);
+  const strength=last?index/last:0;
+  panel.style.setProperty('--effort-progress',String(strength*100)+'%');
+  panel.style.setProperty('--effort-intensity',String(strength));
+  inline.style.setProperty('--effort-tone',String(strength));
+  const pickLabel=button.querySelector('.pick-label');if(pickLabel&&active)pickLabel.textContent=label;
+  syncEffortFlowRate(strength);if(typeof updateReasoningGlassTone==='function')updateReasoningGlassTone(strength);
+  panel.classList.toggle('effort-inactive',range.disabled);
+  button.title=tr('推理强度 · '+label+'（滑动调整）','Reasoning effort · '+label+' (slide to change)');
+}
+function chooseEffortIndex(index){
+  if($('quickEffort').disabled||!Number.isInteger(index)||!quickCaps[index])return;
+  if(persistentSelection){persistentSelection=null;renderPersistent();}
+  if($('quickEffort').value!==quickCaps[index]){
+    $('quickEffort').value=quickCaps[index];$('quickEffort').dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  renderEffortSlider();
+}
+const effortRange=$('effortSlider');
+effortRange.addEventListener('pointerdown',()=>{if(effortRange.disabled)return;effortDragging=true;effortRange.step='any';});
+effortRange.addEventListener('input',e=>{
+  const i=Math.max(0,Math.min(Number(e.target.max),Math.round(Number(e.target.value))));
+  if(i===quickCaps.length&&persistentScope()){
+    if(!effortDragging)enablePersistent();
+    return;
+  }
+  if(quickCaps[i]&&($('quickEffort').value!==quickCaps[i]||persistentSelection))chooseEffortIndex(i);
+});
+function settleEffort(commit=false){
+  if(!effortDragging)return;
+  const enter=commit&&persistentScope()&&Math.round(Number(effortRange.value))===quickCaps.length;
+  effortDragging=false;effortRange.step='1';renderEffortSlider();
+  if(enter)enablePersistent();
+}
+window.addEventListener('pointerup',()=>{if(effortDragging)requestAnimationFrame(()=>settleEffort(true))},true);
+window.addEventListener('pointercancel',()=>settleEffort(false),true);
+window.addEventListener('blur',()=>settleEffort(false));
+effortRange.addEventListener('change',()=>settleEffort(true));
+effortRange.addEventListener('keydown',e=>{
+  if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Home','End'].includes(e.key)||effortRange.disabled)return;
+  e.preventDefault();settleEffort(false);
+  const max=Number(effortRange.max),i=persistentSelection?quickCaps.length:quickCaps.indexOf($('quickEffort').value);
+  const next=e.key==='Home'?0:e.key==='End'?max:Math.max(0,Math.min(max,i+(['ArrowRight','ArrowUp'].includes(e.key)?1:-1)));
+  if(next===quickCaps.length&&persistentScope())enablePersistent();else chooseEffortIndex(next);
+});
+$('quickEffortPick').removeAttribute('aria-haspopup');
+$('quickEffortPick').setAttribute('aria-controls','effortSliderPanel');
+$('quickEffortPick').querySelector('.glyph')?.remove();
+const effortArrow=glyph('right');effortArrow.classList.add('effort-chevron');$('quickEffortPick').append(effortArrow);
+$('quickEffortPick').onclick=()=>{if($('quickEffort').disabled)return;effortExpanded=!effortExpanded;renderEffortSlider();if(effortExpanded)setTimeout(()=>{if(effortExpanded&&!$('effortSlider').disabled)$('effortSlider').focus({preventScroll:true})},260);else $('quickEffortPick').focus({preventScroll:true})};
+window.__effortInlineReady=true;document.addEventListener('visibilitychange',()=>document.documentElement.classList.toggle('effort-window-hidden',document.hidden));
 $('archiveToggle').onclick=async()=>{if(state.running)return;showArchived=!showArchived;$('archiveToggle').textContent=showArchived?tr('返回会话','Active chats'):tr('已归档','Archived');await refreshConversations()};
 function historyActions(anchor,row){
  if(state.running)return;

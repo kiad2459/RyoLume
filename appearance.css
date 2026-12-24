@@ -1,0 +1,398 @@
+/* User-controlled wallpaper, isolated from foreground. */
+:root{--material-alpha:1;--material-blur:0px;--material-highlight:0;--wall-position:50% 50%;--wall-size:cover;--wall-global:none;--wall-sidebar:none;--wall-main:none;--wall-startup:none;--wall-shade:.25}
+html[data-wallpaper="global"] #shell{background-image:linear-gradient(rgba(0,0,0,var(--wall-shade)),rgba(0,0,0,var(--wall-shade))),var(--wall-global);background-size:var(--wall-size);background-position:var(--wall-position);background-repeat:no-repeat}
+html[data-wallpaper="split"] #sidebar{background-image:linear-gradient(rgba(0,0,0,var(--wall-shade)),rgba(0,0,0,var(--wall-shade))),var(--wall-sidebar);background-size:var(--wall-size);background-position:var(--wall-position);background-repeat:no-repeat}
+html[data-wallpaper="split"] #shell>main{background-image:linear-gradient(rgba(0,0,0,var(--wall-shade)),rgba(0,0,0,var(--wall-shade))),var(--wall-main);background-size:var(--wall-size);background-position:var(--wall-position);background-repeat:no-repeat}
+html[data-wallpaper="global"] #sidebar{background-color:color-mix(in srgb,var(--sidebar) calc(var(--material-alpha)*100%),transparent);backdrop-filter:blur(var(--material-blur))}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer,html[data-wallpaper]:not([data-wallpaper="default"]) .message .bubble:not(.user .bubble),.glass-preview-panel{background:color-mix(in srgb,var(--card) calc(var(--material-alpha)*100%),transparent);backdrop-filter:blur(var(--material-blur));border:1px solid color-mix(in srgb,var(--border),white calc(var(--material-highlight)*60%));box-shadow:inset 0 1px 2px rgba(255,255,255,var(--material-highlight)),0 6px 22px #0001;position:relative;}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .brand,html[data-wallpaper]:not([data-wallpaper="default"]) .welcome,html[data-wallpaper]:not([data-wallpaper="default"]) .chat-topbar .title-wrap,html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .history,html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .side-label,html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .history-head,html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .sidebar-foot{background:color-mix(in srgb,var(--paper) 88%,transparent);border-radius:9px;padding:4px 8px}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer textarea,html[data-wallpaper]:not([data-wallpaper="default"]) .message.agent .bubble{background-color:color-mix(in srgb,var(--card) max(74%,calc(var(--material-alpha)*100%)),transparent)}
+#personalAppearance{display:grid;gap:10px}.appearance-slots{display:grid;gap:6px}.appearance-slot{display:flex;align-items:center;gap:7px;justify-content:space-between}.appearance-slot span{flex:1}.appearance-palette{display:flex;gap:8px;flex-wrap:wrap}.appearance-palette button{width:34px;height:34px;border:1px solid var(--border);border-radius:50%}.material-range{display:flex;flex-direction:column;gap:4px;min-width:180px}.material-range small{color:var(--muted);font-size:11px;white-space:nowrap}.glass-preview{height:138px;background:linear-gradient(135deg,var(--brand-seed),#bfd7e4 40%,#e8bba7);background-size:cover;background-position:center;border-radius:14px;display:grid;place-items:center;overflow:hidden;position:relative}.glass-preview-panel{display:grid;gap:7px;padding:16px 25px;border-radius:20px;isolation:isolate;color:var(--ink);font-size:14px;max-width:90%}.glass-preview-panel strong,.glass-preview-panel span{position:relative;z-index:1;background:color-mix(in srgb,var(--paper) 86%,transparent);border-radius:4px;padding:3px 6px}.glass-refraction-edge{pointer-events:none;position:absolute;inset:0;border-radius:inherit;z-index:0;opacity:var(--material-highlight);background-image:inherit;filter:url(#ryoGlassRefraction);mask-image:linear-gradient(#000 0 3%,transparent 12% 88%,#000 97%);}.attachment-categories{position:absolute;left:10px;bottom:44px;z-index:75;min-width:160px;background:var(--card);border:1px solid var(--border);border-radius:13px;padding:6px;box-shadow:var(--shadow)}.attachment-categories button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:8px}.attachment-categories button:hover{background:var(--accent-soft)}.composer-tools{position:relative}
+@media(prefers-reduced-motion:reduce){.brand path{animation:none!important}}
+
+#composer>.glass-refraction-edge{z-index:0;inset:0;clip-path:inset(0 round 19px);background-repeat:no-repeat}
+#composer>.attachment-status,#composer>.attachment-list,#composer>.composer-tools,#composer>textarea,#composer>section,#composer>.range-strip{position:relative;z-index:1}
+#voiceInput{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--muted);flex:none}
+#voiceInput[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
+#voiceInput svg,.speak-answer svg{width:18px;height:18px}
+#voiceStatus{font-size:12px;color:var(--muted);align-self:center}
+.speak-answer{color:var(--muted);background:transparent;flex:none;align-self:flex-end;padding:4px;border-radius:7px}
+.speak-answer:hover,#voiceInput:hover{background:var(--accent-soft);color:var(--accent)}
+
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .brand,
+html[data-wallpaper]:not([data-wallpaper="default"]) .welcome,
+html[data-wallpaper]:not([data-wallpaper="default"]) .chat-topbar .title-wrap,
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .history,
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .side-label,
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .history-head,
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .sidebar-foot{background:transparent;padding:initial;border-radius:0;color:var(--wall-ink,#fff);text-shadow:0 1px 6px var(--wall-shadow,#0009)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .brand{padding:2px 0 10px}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .brand svg{color:var(--wall-logo,#ded5ff)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .brand .beta-badge{color:var(--wall-logo,#ded5ff);border-color:currentColor;background:transparent}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .history-item,
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .history .empty-line,
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .text-button,
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar #versionFoot,
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .history-head,
+html[data-wallpaper]:not([data-wallpaper="default"]) .chat-topbar .eyebrow,
+html[data-wallpaper]:not([data-wallpaper="default"]) .runtime-status,
+html[data-wallpaper]:not([data-wallpaper="default"]) .runtime-status .rs-label,
+html[data-wallpaper]:not([data-wallpaper="default"]) .runtime-status .rs-details,
+html[data-wallpaper]:not([data-wallpaper="default"]) .welcome h1{color:var(--wall-ink,#fff);text-shadow:0 1px 6px var(--wall-shadow,#0009)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .history-item:hover{background:color-mix(in srgb,var(--paper) 20%,transparent)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer textarea{background:transparent;color:var(--glass-ink,var(--ink));text-shadow:0 1px 4px var(--glass-shadow,transparent)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer textarea::placeholder{color:var(--glass-muted,var(--muted))}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer .composer-tools :is(.chip,.model-chip,#mode,#voiceInput,#persistentToggle,#codexPick){color:var(--glass-ink,var(--ink));border-color:color-mix(in srgb,var(--glass-ink) 30%,transparent)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer .composer-tools :is(.chip,.model-chip,#voiceInput,#quickEffortPick,#persistentToggle,#codexPick):hover{background:color-mix(in srgb,var(--paper) 26%,transparent)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer .composer-tools #modelChipText{color:var(--glass-ink,var(--ink))}
+html[data-wallpaper="split"] #sidebar{background-color:var(--sidebar);background-image:linear-gradient(color-mix(in srgb,var(--sidebar) calc(var(--material-alpha)*100%),transparent),color-mix(in srgb,var(--sidebar) calc(var(--material-alpha)*100%),transparent)),linear-gradient(rgba(0,0,0,var(--wall-shade)),rgba(0,0,0,var(--wall-shade))),var(--wall-sidebar)}
+
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .history-empty,
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .history-item small,
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .history-item .history-time{color:var(--wall-ink,#fff);opacity:.85;text-shadow:0 1px 5px var(--wall-shadow,#0009)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer #modePick,html[data-wallpaper]:not([data-wallpaper="default"]) #composer #modePick>.pick-label,
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer .composer-tools #quickEffortPick>.pick-label,
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer #modePick>.glyph{color:var(--glass-ink,var(--ink))}
+html[data-wallpaper]:not([data-wallpaper="default"]) .runtime-status .rs-item:not(.task-state) span:last-child,html[data-wallpaper]:not([data-wallpaper="default"]) .runtime-status .glyph{color:var(--wall-ink,#fff)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .search-wrap,html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .workspace-side{background:color-mix(in srgb,var(--sidebar) calc(var(--material-alpha)*100%),transparent);border-color:color-mix(in srgb,var(--wall-ink) 38%,transparent);backdrop-filter:blur(var(--material-blur));color:var(--glass-ink,var(--ink));}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .search-wrap input,html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .workspace-side #sidebarWorkspace{background:transparent;color:var(--glass-ink,var(--ink))}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .search-wrap input::placeholder{color:var(--glass-muted,var(--muted))}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .search-wrap .search-icon,html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .workspace-side .glyph{color:var(--glass-ink,var(--ink))}
+.material-range input{width:100%;accent-color:var(--accent);cursor:ew-resize}
+
+html[data-wallpaper]:not([data-wallpaper="default"]) .runtime-status .status-pill{text-shadow:none}
+
+/* Vector glass surface: feathered backdrop mask belongs to surface only, never text.
+ * The default UI is intact. Warning/status semantics retain their original colors. */
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer{
+ background:transparent;backdrop-filter:none;border-color:transparent;isolation:isolate;
+ box-shadow:0 7px var(--glass-shadow-radius,20px) rgba(0,0,0,var(--glass-shadow-strength,.10));
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer::before{
+ content:"";position:absolute;inset:-1px;border-radius:inherit;z-index:0;pointer-events:none;
+ background:linear-gradient(145deg,rgba(255,255,255,var(--glass-inner-light,.16)),transparent 30%,transparent 75%,rgba(255,255,255,calc(var(--glass-inner-light,.16)*.45))),
+ color-mix(in srgb,var(--card) calc(var(--material-alpha)*100%),transparent);
+ backdrop-filter:blur(var(--material-blur));
+ mask-image:linear-gradient(to right,transparent,#000 var(--glass-edge-feather,6px),#000 calc(100% - var(--glass-edge-feather,6px)),transparent),
+ linear-gradient(to bottom,transparent,#000 var(--glass-edge-feather,6px),#000 calc(100% - var(--glass-edge-feather,6px)),transparent);
+ mask-composite:intersect;
+ box-shadow:inset 0 0 9px rgba(255,255,255,var(--glass-inner-light,.16)),inset 0 -2px 6px rgba(0,0,0,.06);
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer:focus-within{
+ border-color:transparent;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 40%,transparent),0 6px 22px #0001;
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer>.glass-refraction-edge{
+ mask-image:linear-gradient(to bottom,transparent 0,#000 2.5%,transparent 13%,transparent 87%,#000 97.5%,transparent 100%);
+ opacity:calc(var(--material-highlight)*.72);filter:url(#ryoGlassRefraction) blur(.65px);
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar{
+ border-right-color:transparent;box-shadow:inset -4px 0 8px rgba(255,255,255,calc(var(--glass-inner-light,.16)*.65));
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar :is(.workspace-side,.search-wrap){
+ border-color:color-mix(in srgb,var(--glass-ink) 10%,transparent);border-radius:12px;
+ box-shadow:inset 0 1px 3px rgba(255,255,255,var(--glass-inner-light,.16)),0 3px 10px #0001
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) :is(#newChat,#send:not(:disabled),#codexPick[aria-pressed=true]){
+ background:linear-gradient(150deg,rgba(255,255,255,var(--glass-tint-highlight,.24)) 0%,transparent 38%,rgba(0,0,0,calc(var(--glass-tint-highlight,.24)*.22)) 100%),color-mix(in srgb,var(--primary) calc(var(--glass-tint-strength,.72)*100%),transparent);
+ color:var(--on-primary);backdrop-filter:blur(var(--material-blur));
+ box-shadow:inset 0 1px 5px rgba(255,255,255,var(--glass-tint-highlight,.24)),0 4px 15px rgba(0,0,0,var(--glass-shadow-strength,.10));
+ border:1px solid transparent;text-shadow:0 1px 3px rgba(0,0,0,calc(var(--glass-tint-highlight,.24)*.5));
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) :is(#newChat,#send:not(:disabled),#codexPick[aria-pressed=true]):hover{
+ background:linear-gradient(150deg,rgba(255,255,255,var(--glass-tint-highlight,.24)),transparent 60%),color-mix(in srgb,var(--primary-hover) calc(var(--glass-tint-strength,.72)*100%),transparent);
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .history-item.active{
+ background:color-mix(in srgb,var(--accent) 24%,transparent);box-shadow:inset 0 1px 4px rgba(255,255,255,var(--glass-inner-light,.16));
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) .message.user .bubble{
+ background:linear-gradient(145deg,rgba(255,255,255,var(--glass-tint-highlight,.24)),transparent 60%),color-mix(in srgb,var(--user-bubble) calc(var(--glass-tint-strength,.72)*100%),transparent);backdrop-filter:blur(var(--material-blur));color:var(--user-ink);
+ box-shadow:inset 0 1px 3px rgba(255,255,255,var(--glass-tint-highlight,.24)),0 4px 13px rgba(0,0,0,var(--glass-shadow-strength,.10));
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer #modePick>.full-warning{color:#ECAF39}
+html[data-wallpaper]:not([data-wallpaper="default"])[data-solid-material="true"] #composer{border-color:var(--border)}
+html[data-wallpaper]:not([data-wallpaper="default"])[data-solid-material="true"] #composer::before{mask-image:none;box-shadow:none}
+html[data-wallpaper]:not([data-wallpaper="default"])[data-solid-material="true"] #sidebar{border-right-color:var(--border);box-shadow:none}
+
+/* Footer grouping should be whitespace, not a conspicuous horizontal line on glass. */
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar .sidebar-foot{
+ border-top-color:transparent;box-shadow:none;
+}
+html[data-wallpaper]:not([data-wallpaper="default"])[data-solid-material="true"] #sidebar .sidebar-foot{
+ border-top-color:var(--border);
+}
+
+/* One continuous canvas across titlebar, sidebar and conversation. */
+html[data-wallpaper="global"] body{background-image:linear-gradient(rgba(0,0,0,var(--wall-shade)),rgba(0,0,0,var(--wall-shade))),var(--wall-global);background-size:var(--wall-size);background-position:var(--wall-position);background-repeat:no-repeat}
+html[data-wallpaper="global"] #shell{background:transparent}
+html[data-wallpaper]:not([data-wallpaper="default"]) #titlebar{background:color-mix(in srgb,var(--paper) calc(var(--material-alpha)*100%),transparent);backdrop-filter:blur(var(--material-blur));border-bottom-color:transparent;box-shadow:inset 0 -3px 8px rgba(255,255,255,calc(var(--glass-inner-light,.16)*.60));color:var(--glass-ink,var(--ink))}
+html[data-wallpaper="split"] #titlebar{background-image:linear-gradient(color-mix(in srgb,var(--paper) calc(var(--material-alpha)*100%),transparent),color-mix(in srgb,var(--paper) calc(var(--material-alpha)*100%),transparent)),linear-gradient(rgba(0,0,0,var(--wall-shade)),rgba(0,0,0,var(--wall-shade))),var(--wall-main);background-size:var(--wall-size);background-position:var(--wall-position)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #titlebar :is(.menu-trigger,.titlebar-brand,.titlebar-slash,.titlebar-caption,#themeQuick,#announcementQuick,#sidebarToggle,#winMin,#winMax,#winClose,#workspaceBtn){color:var(--glass-ink,var(--ink))}
+html[data-wallpaper]:not([data-wallpaper="default"]) #titlebar #winClose:hover{color:#fff;background:#C42B35}
+html[data-wallpaper]:not([data-wallpaper="default"])[data-solid-material="true"] #titlebar{border-bottom-color:var(--border);box-shadow:none}
+
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer .composer-tools #quickEffortPick{
+ background:linear-gradient(145deg,rgba(255,255,255,calc(var(--glass-tint-highlight,.24)*.45)),transparent 55%),color-mix(in srgb,var(--effort-glass-bg,var(--card)) 92%,transparent);color:var(--effort-glass-ink,var(--glass-ink));border:none;border-radius:999px;
+ box-shadow:inset 0 1px 4px rgba(255,255,255,var(--glass-inner-light,.16));text-shadow:none;
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer .composer-tools #quickEffortPick>.pick-label,html[data-wallpaper]:not([data-wallpaper="default"]) #composer .composer-tools #quickEffortPick>.effort-chevron{
+ color:var(--effort-glass-ink,var(--glass-ink));text-shadow:none;
+}
+html[data-render-paused="true"] #effortPulse svg{animation-play-state:paused!important}
+
+/* The layout wrapper must not cover the continuous canvas. */
+html[data-wallpaper="global"] #app{background:transparent}
+
+/* Native transparent host: no wallpaper image is needed. Material applies to the
+   foreground surfaces, not to the window/foreground as a whole. */
+html[data-wallpaper="desktop"],html[data-wallpaper="desktop"] body{
+ background:transparent!important;
+}
+html[data-wallpaper="desktop"] #app{
+ background:color-mix(in srgb,var(--paper) calc(var(--material-alpha)*100%),transparent);
+}
+html[data-wallpaper="desktop"] #shell,html[data-wallpaper="desktop"] #shell>main{background:transparent}
+html[data-wallpaper="desktop"] #sidebar,html[data-wallpaper="glass-default"] #sidebar{
+ background:color-mix(in srgb,var(--sidebar) calc(var(--material-alpha)*100%),transparent);backdrop-filter:blur(var(--material-blur))
+}
+/* A legibility halo affects text only; no sampling or retention of the desktop. */
+html[data-wallpaper="desktop"] :is(.chat-topbar,.welcome,.side-label,.history-head,.history-item,.runtime-status,.sidebar-foot){
+ text-shadow:0 0 2px var(--paper),0 0 5px var(--paper),0 0 8px var(--paper);
+}
+html[data-wallpaper="desktop"] #sidebar .brand svg{filter:drop-shadow(0 0 2px var(--paper))}
+html[data-wallpaper="desktop"] #composer textarea{text-shadow:0 0 3px var(--paper),0 0 6px var(--paper)}
+html[data-wallpaper="desktop"] .message.agent .bubble{
+ color:var(--glass-ink,var(--ink));text-shadow:0 0 3px var(--paper);
+}
+
+#titlebar #opticalStop:not([hidden]){display:grid;place-items:center;border-radius:999px;color:var(--danger);font-weight:bold;border:1px solid color-mix(in srgb,var(--danger) 40%,transparent);margin:5px 4px;min-width:28px;height:28px}
+
+/* Settings is part of the same glass surface, not a separate opaque overlay.
+   Hide the conversation visually behind the settings page to prevent ghost text. */
+#app:has(#settingsView:not([hidden])) #shell{visibility:hidden;pointer-events:none}
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView{background:transparent}
+html[data-wallpaper]:not([data-wallpaper="default"]) :is(.settingsNav,.settingsBody){
+ --ink:var(--glass-ink,#252431);--muted:var(--glass-muted,#555766);
+ --settings-border:color-mix(in srgb,var(--glass-ink,#252431) 19%,transparent);
+ color:var(--ink);text-shadow:0 0 4px var(--paper),0 0 8px var(--paper)
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) .settingsNav{
+ background:color-mix(in srgb,var(--sidebar) calc(var(--material-alpha)*100%),transparent);
+ border-right-color:var(--settings-border);backdrop-filter:blur(var(--material-blur))
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) .settingsBody{background:transparent}
+html[data-wallpaper="split"] .settingsNav{background-image:linear-gradient(color-mix(in srgb,var(--sidebar) calc(var(--material-alpha)*100%),transparent),color-mix(in srgb,var(--sidebar) calc(var(--material-alpha)*100%),transparent)),linear-gradient(rgba(0,0,0,var(--wall-shade)),rgba(0,0,0,var(--wall-shade))),var(--wall-sidebar);background-size:var(--wall-size);background-position:var(--wall-position)}
+html[data-wallpaper="split"] .settingsBody{background-image:linear-gradient(rgba(0,0,0,var(--wall-shade)),rgba(0,0,0,var(--wall-shade))),var(--wall-main);background-size:var(--wall-size);background-position:var(--wall-position)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView :is(.card,.provider-card,.mode-card,.mini-btn,.settingRow select,.settingRow input[type=number],.field input,.field select,.field textarea){
+ background-color:color-mix(in srgb,var(--card) calc(var(--material-alpha)*100%),transparent);
+ border-color:var(--settings-border);color:var(--ink);
+ box-shadow:inset 0 1px 4px rgba(255,255,255,var(--glass-inner-light,.16)),0 3px 10px rgba(0,0,0,calc(var(--glass-shadow-strength,.1)*.6))
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView :is(.settings-tab.active,.provider-card.active){background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--glass-ink)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView .settings-nav-foot{border-top-color:transparent}
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView :is(input,textarea,select):focus-visible{outline:2px solid var(--accent)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView select option{background:var(--paper);color:var(--glass-ink,#252431)}
+
+/* Soft directional highlights and edge reflection on glass, not white hard borders. */
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView :is(.card,.provider-card,.mode-card){
+ background-image:linear-gradient(145deg,rgba(255,255,255,var(--glass-specular,0)) 0%,transparent 31%,transparent 74%,rgba(255,255,255,var(--glass-specular-tail,0)) 100%);
+ box-shadow:inset 0 1px 5px rgba(255,255,255,var(--glass-specular,0)),inset 0 -1px 3px rgba(0,0,0,calc(var(--glass-specular,0)*.22)),0 6px 18px rgba(0,0,0,calc(var(--glass-shadow-strength,.1)*.65))
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) .settingsNav{
+ background-image:linear-gradient(160deg,rgba(255,255,255,calc(var(--glass-specular,0)*.48)),transparent 32%,transparent 82%,rgba(255,255,255,calc(var(--glass-specular,0)*.22)));
+}
+html[data-wallpaper="split"] .settingsNav{background-image:linear-gradient(color-mix(in srgb,var(--sidebar) calc(var(--material-alpha)*100%),transparent),color-mix(in srgb,var(--sidebar) calc(var(--material-alpha)*100%),transparent)),linear-gradient(rgba(0,0,0,var(--wall-shade)),rgba(0,0,0,var(--wall-shade))),var(--wall-sidebar)}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer::before{
+ background:linear-gradient(145deg,rgba(255,255,255,var(--glass-specular,0)),transparent 25%,transparent 75%,rgba(255,255,255,var(--glass-specular-tail,0))),color-mix(in srgb,var(--card) calc(var(--material-alpha)*100%),transparent);
+}
+html[data-wallpaper="desktop"] #titlebar{box-shadow:inset 0 -1px 4px rgba(255,255,255,var(--glass-specular,0))}
+html[data-wallpaper="desktop"][data-pure-clear="true"] :is(#settingsView,.settingsNav,.settingsBody,#composer,#composer::before,#sidebar,#titlebar,.card,.provider-card,.mode-card){
+ background-image:none;box-shadow:none!important;backdrop-filter:none!important;
+}
+
+/* Tinted glass controls: retain their semantic accent and contrast while adding a curved lens edge. */
+html[data-wallpaper]:not([data-wallpaper="default"]) :is(#newChat,#send:not(:disabled),#codexPick[aria-pressed=true],#settingsView .primary){
+ background-color:color-mix(in srgb,var(--primary) calc(var(--glass-tint-strength,.85)*100%),transparent);
+ background-image:linear-gradient(155deg,rgba(255,255,255,var(--glass-specular,0)) 0%,transparent 34%,transparent 66%,rgba(255,255,255,var(--glass-specular-tail,0)) 100%);
+ border:1px solid color-mix(in srgb,var(--primary) 74%,white 26%);
+ color:var(--on-primary);
+ box-shadow:inset 0 1px 5px rgba(255,255,255,var(--glass-specular,0)),inset 0 -3px 6px rgba(0,0,0,var(--glass-specular-tail,0)),0 3px 14px rgba(0,0,0,var(--glass-shadow-strength,.10));
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) :is(#newChat,#send:not(:disabled),#settingsView .primary):hover{
+ background-color:color-mix(in srgb,var(--primary-hover) calc(var(--glass-tint-strength,.85)*100%),transparent);
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) .message.user .bubble{
+ background-color:color-mix(in srgb,var(--user-bubble) calc(var(--glass-tint-strength,.85)*100%),transparent);
+ background-image:linear-gradient(145deg,rgba(255,255,255,var(--glass-specular,0)),transparent 32%,transparent 68%,rgba(255,255,255,var(--glass-specular-tail,0)));
+ box-shadow:inset 0 1px 4px rgba(255,255,255,var(--glass-specular,0)),inset 0 -2px 5px rgba(0,0,0,var(--glass-specular-tail,0)),0 4px 13px rgba(0,0,0,var(--glass-shadow-strength,.10));
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) :is(.settings-tab.active,.history-item.active,.beta-badge){
+ background-image:linear-gradient(145deg,rgba(255,255,255,var(--glass-specular-tail,0)),transparent 45%,rgba(255,255,255,var(--glass-specular-tail,0)));
+ box-shadow:inset 0 1px 3px rgba(255,255,255,var(--glass-specular,0));
+}
+
+/* Frameless signature: material belongs to the full startup veil, not an inner card. */
+html[data-startup-glass="true"] #startupVeil .startup-card{background:none;border:0;box-shadow:none;backdrop-filter:none;padding:24px 34px}
+html[data-startup-glass="true"] #startupInk{filter:drop-shadow(0 1px 1px rgba(255,255,255,.55)) drop-shadow(0 2px 5px rgba(0,0,0,.12))}
+html[data-startup-clear="true"] #startupInk{filter:drop-shadow(0 0 2px var(--paper))}
+html input[type="range"],html input[type="checkbox"],html input[type="radio"]{accent-color:var(--accent)}
+#sidebar .brand .personal-signature{width:min(100%,180px);height:auto;max-height:65px;overflow:visible;shape-rendering:geometricPrecision;color:var(--wall-logo,var(--accent))}
+#startupVeil .personal-brand-label{font-size:12px;letter-spacing:.06em;color:var(--accent)}
+#sidebar .brand svg[hidden]{display:none!important}
+
+/* Continuous native-input geometry; no gap or rectangular mouse focus frame. */
+#settingsView input[type="range"]{
+ appearance:none;-webkit-appearance:none;height:24px;width:130px;max-width:100%;margin:0;cursor:ew-resize;
+ background:transparent;outline:none;border:0;padding:0;accent-color:var(--accent);
+}
+#settingsView .material-range input[type="range"]{width:100%}
+#settingsView input[type="range"]::-webkit-slider-runnable-track{
+ height:8px;border-radius:999px;border:0;
+ background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--range-progress,50%),color-mix(in srgb,var(--accent) 16%,var(--paper)) var(--range-progress,50%),color-mix(in srgb,var(--accent) 16%,var(--paper)) 100%);
+}
+#settingsView input[type="range"]::-webkit-slider-thumb{
+ appearance:none;-webkit-appearance:none;width:18px;height:18px;border:0;border-radius:50%;margin-top:-5px;
+ background:var(--accent);box-shadow:0 1px 3px color-mix(in srgb,var(--accent) 30%,transparent);
+}
+#settingsView input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--paper),0 0 0 5px var(--accent)}
+#settingsView input[type="range"]:active::-webkit-slider-thumb{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 24%,transparent)}
+
+/* Glass settings: one continuous canvas, no wide centered gutter. */
+html[data-wallpaper]:not([data-wallpaper="default"]) .settingsShell{gap:0;background:color-mix(in srgb,var(--paper) calc(var(--material-alpha)*60%),transparent)}
+html[data-wallpaper]:not([data-wallpaper="default"]) .settingsBody{padding-inline:12px 16px;scrollbar-gutter:auto}
+html[data-wallpaper]:not([data-wallpaper="default"]) .settings-section{max-width:none;margin-inline:0}
+html[data-wallpaper]:not([data-wallpaper="default"]) .settingsNav{border-right:0;box-shadow:none}
+html[data-wallpaper="desktop"][data-pure-clear="true"] .settingsShell{background:transparent}
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView input[type="range"]:focus-visible{outline:none}
+
+.signature-preview-row{margin:4px 0 10px;display:flex;justify-content:center}
+#signaturePreview{width:100%;min-height:96px;display:grid;justify-items:center;align-content:center;gap:8px;color:var(--accent);background:transparent;border:0;cursor:pointer;border-radius:18px;padding:10px}
+#signaturePreviewInk{display:grid;place-items:center}
+#signaturePreviewInk svg{width:min(240px,58vw);height:88px;max-width:100%;color:var(--accent);overflow:visible}
+.signature-preview-caption{color:var(--muted);font-size:.75rem}
+
+/* Settings uses one uninterrupted material; child panels do not accumulate alpha. */
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView .settingsShell{
+ background:linear-gradient(145deg,rgba(255,255,255,calc(var(--glass-specular,0)*.32)),transparent 45%,transparent 78%,rgba(255,255,255,var(--glass-specular-tail,0))),color-mix(in srgb,var(--paper) calc(var(--material-alpha)*100%),transparent);
+ backdrop-filter:blur(var(--material-blur));
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView :is(.settingsNav,.settingsBody,.settings-section,.card,.provider-card,.mode-card){
+ background:transparent!important;backdrop-filter:none;box-shadow:none;border-color:transparent;
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView :is(.card,.provider-card,.mode-card){border-color:color-mix(in srgb,var(--glass-ink,var(--ink)) 8%,transparent)}
+html[data-wallpaper="desktop"][data-pure-clear="true"] #settingsView .settingsShell{background:transparent;backdrop-filter:none}
+
+/* Font contrast is independent of surface alpha. Keep glyphs opaque and give text a small crisp rim. */
+html[data-wallpaper]:not([data-wallpaper="default"]) :is(.settingsNav,.settingsBody,#titlebar,#sidebar,.chat-topbar,.welcome,.runtime-status,#composer,.message.agent .bubble){
+ text-shadow:0 0 1px color-mix(in srgb,var(--readability-rim,var(--paper)) calc(var(--readability-rim-alpha,.59)*100%),transparent),0 1px 2px color-mix(in srgb,var(--readability-rim,var(--paper)) calc(var(--readability-rim-alpha,.59)*100%),transparent);
+}
+html #settingsView :is(.settingRow label,.settingRow p,.sub,.settings-nav-foot,.settings-tab:not(.active),.signature-preview-caption,.material-range small),html #composer textarea,html .message.agent .bubble{
+ font-weight:var(--readability-weight,515);
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView :is(.settingRow label,.settingRow p,.sub,.settings-nav-foot,.settings-tab:not(.active),.signature-preview-caption,.material-range small,.accent-custom,.accent-pick-label,#accentHex){
+ color:var(--glass-ink,var(--ink));opacity:1;
+}
+html[data-wallpaper]:not([data-wallpaper="default"]) #sidebar :is(.history-time,.history-head,.side-label,.sidebar-foot){opacity:1;color:var(--glass-ink,var(--ink))}
+html[data-wallpaper]:not([data-wallpaper="default"]) #composer textarea::placeholder{color:var(--glass-muted,var(--muted));opacity:1}
+html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView input::placeholder{color:var(--glass-muted,var(--muted));opacity:1}
+
+html[data-wallpaper="default"] #settingsView :is(.settingRow label,.settingRow p,.sub,.settings-nav-foot,.settings-tab:not(.active),.signature-preview-caption,.material-range small){color:var(--readability-solid-ink,var(--ink))}
+
+/* Startup presents only the signature until the fully prepared app can fade in. */
+#startupVeil:not(.startup-done)~#app{visibility:hidden;opacity:0;pointer-events:none}
+#startupVeil.startup-done~#app{visibility:visible;opacity:1;transition:opacity .24s ease}
+#startupVeil.ink-writing #startupInk{filter:none!important}
+@media(prefers-reduced-motion:reduce){#startupVeil.startup-done~#app{transition:none}}
+
+/* Optional uniform glass mode: a single window tint, not cumulative panel alpha. */
+html[data-glass-scope="uniform"] #app{background:color-mix(in srgb,var(--paper) calc(var(--material-alpha)*100%),transparent)}
+html[data-glass-scope="uniform"][data-wallpaper="global"] #app{backdrop-filter:blur(var(--material-blur))}
+html[data-glass-scope="uniform"] #app :is(#shell,#shell>main,#sidebar,#titlebar,#settingsView,.settingsShell,#composer,#composer::before){
+ background:transparent!important;backdrop-filter:none!important;box-shadow:none!important;border-color:transparent!important;
+}
+html[data-glass-scope="uniform"] #app :is(#sidebar .workspace-side,#sidebar .search-wrap,#composer textarea,.message.agent .bubble){
+ background:transparent!important;backdrop-filter:none!important;box-shadow:none!important;
+}
+html[data-glass-scope="uniform"] #composer::before,html[data-glass-scope="uniform"] #composer>.glass-refraction-edge{display:none!important}
+html[data-glass-scope="uniform"] #composer{border:1px solid color-mix(in srgb,var(--glass-ink,var(--ink)) 16%,transparent)!important}
+html[data-glass-scope="uniform"] #composer:focus-within{border-color:color-mix(in srgb,var(--accent) 58%,transparent)!important}
+html[data-glass-scope="uniform"] .message.agent .bubble{border:1px solid color-mix(in srgb,var(--glass-ink,var(--ink)) 12%,transparent)}
+/* Split wallpapers remain independent images, but each gets the identical one-pass tint. */
+html[data-glass-scope="uniform"][data-wallpaper="split"] #app{background:transparent}
+html[data-glass-scope="uniform"][data-wallpaper="split"] #app #sidebar{
+ background:linear-gradient(color-mix(in srgb,var(--paper) calc(var(--material-alpha)*100%),transparent),color-mix(in srgb,var(--paper) calc(var(--material-alpha)*100%),transparent)),linear-gradient(rgba(0,0,0,var(--wall-shade)),rgba(0,0,0,var(--wall-shade))),var(--wall-sidebar) var(--wall-position)/var(--wall-size) no-repeat!important;
+}
+html[data-glass-scope="uniform"][data-wallpaper="split"] #app :is(#shell>main,#titlebar,#settingsView){
+ background:linear-gradient(color-mix(in srgb,var(--paper) calc(var(--material-alpha)*100%),transparent),color-mix(in srgb,var(--paper) calc(var(--material-alpha)*100%),transparent)),linear-gradient(rgba(0,0,0,var(--wall-shade)),rgba(0,0,0,var(--wall-shade))),var(--wall-main) var(--wall-position)/var(--wall-size) no-repeat!important;
+}
+
+/* Opacity changes the material, not the geometry. Keep save actions visible
+   and right-aligned, including at 100% and narrow window widths. */
+html[data-wallpaper="glass-default"][data-solid-material="true"] #app {background:var(--paper)}
+.appearance-savebar{position:sticky;bottom:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;margin-top:18px;border-radius:14px;background:color-mix(in srgb,var(--paper) 94%,transparent);box-shadow:0 -2px 16px rgba(0,0,0,.08);border:1px solid var(--border);backdrop-filter:blur(12px)}
+#appearanceSaveState{font-size:.78rem;color:var(--ink)}
+.appearance-save-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-left:auto}
+#appearanceApply{min-width:120px;font-weight:700}
+@media(max-width:780px){.appearance-savebar{flex-direction:column;align-items:flex-end;gap:6px}}
+
+/* Vector-only, DPI-independent badge and handwriting. Stamp on main first reveal,
+   and on the loading veil. No filter resampling of ink during animation. */
+@keyframes ryo-beta-stamp{
+ 0%{opacity:0;transform:translate(0,-7px) rotate(-7deg) scale(.84)}
+ 56%{opacity:1;transform:translate(0,1px) rotate(-2deg) scale(.94)}
+ 78%{transform:translate(0,-1px) rotate(0) scale(.99)}
+ 100%{opacity:1;transform:translate(0,0) rotate(0) scale(1)}
+}
+#startupVeil .beta-badge{display:inline-flex;animation:ryo-beta-stamp .42s cubic-bezier(.2,.7,.2,1) .8s both;transform-origin:center}
+html[data-sidebar-stamp="true"] #sidebar .brand .beta-badge{animation:ryo-beta-stamp .42s cubic-bezier(.2,.7,.2,1) .42s both;transform-origin:center}
+#startupInk,#sidebar .brand svg,#signaturePreviewInk svg{shape-rendering:geometricPrecision;text-rendering:optimizeLegibility}
+html[data-render-paused="true"] #sidebar .brand .beta-badge{animation:none!important}
+@media(prefers-reduced-motion:reduce){#startupVeil .beta-badge,html[data-sidebar-stamp="true"] #sidebar .brand .beta-badge{animation:none!important}}
+
+/* A+ brand: fixed handwriting, two continuous light trails, no JS frame loop.
+   CSS inherits actual theme/accent and pauses when the window is backgrounded. */
+#sidebar .brand svg:not(.personal-signature){height:64px}
+.brand-orbit{pointer-events:none}
+/* Paint the entire curve with a smoothly evolving gradient. No dashed
+   highlight or isolated moving segment. Phased stops create a travelling wave. */
+.brand-orbit .orbit-flow{opacity:1;stroke-dasharray:none}
+.brand-orbit .orbit-tone{stop-color:currentColor;animation:ryo-orbit-wave 4.2s linear infinite;animation-delay:var(--orbit-phase,0s)}
+.brand-orbit .orbit-gradient-sub .orbit-tone{animation-duration:5.6s;animation-direction:reverse}
+.brand-orbit .orbit-star-main{animation:ryo-orbit-twinkle 4.2s ease-in-out infinite}
+.brand-orbit .orbit-star-mini,.brand-orbit .orbit-spark{animation:ryo-orbit-twinkle 5.6s ease-in-out infinite;animation-delay:-1.5s}
+@keyframes ryo-orbit-wave{
+ 0%,100%{stop-color:color-mix(in srgb,currentColor 76%,black)}
+ 25%,75%{stop-color:currentColor}
+ 50%{stop-color:color-mix(in srgb,currentColor 25%,white)}
+}
+@keyframes ryo-orbit-twinkle{0%,100%{opacity:.72}50%{opacity:1}}
+#startupVeil .brand-orbit{transition:opacity .22s ease}
+#startupVeil.ink-writing .brand-orbit{opacity:0}
+html[data-render-paused="true"] .brand-orbit :is(.orbit-tone,.orbit-star,.orbit-spark){animation-play-state:paused}
+html[data-brand-motion="false"] .brand-orbit .orbit-flow{animation:none;opacity:0}
+html[data-brand-motion="false"] .brand-orbit :is(.orbit-tone,.orbit-star,.orbit-spark){animation:none;opacity:1}
+@media(prefers-reduced-motion:reduce){
+ .brand-orbit .orbit-flow{animation:none!important;opacity:0!important}
+ .brand-orbit :is(.orbit-tone,.orbit-star,.orbit-spark){animation:none!important;opacity:1!important}
+}
+/* Custom signatures retain their original strokes, including a straight line
+   whose SVG object bounding box would have zero height. */
+.signature-tone{stop-color:currentColor;animation:ryo-orbit-wave 4.2s linear infinite}
+html[data-render-paused="true"] .signature-tone{animation-play-state:paused}
+html[data-signature-flow="false"] .signature-tone{animation:none}
+html[data-signature-flow="false"] .signature-rail{stroke:currentColor}
+@media(prefers-reduced-motion:reduce){
+ .signature-tone{animation:none!important}
+ .signature-rail{stroke:currentColor!important}
+}
+
+/* Keep full opacity and composition fallback independent of the desktop. */
+html[data-wallpaper="desktop"][data-native-glass="fallback"] #app,
+html[data-wallpaper="desktop"][data-solid-material="true"] #app{background:var(--paper)!important}
+html[data-wallpaper="desktop"][data-solid-material="true"] :is(#composer,.message.agent .bubble,.settings-section .card){
+ border-color:color-mix(in srgb,var(--ink) 20%,var(--paper));
+ box-shadow:0 1px 2px #1c182309;
+}
+html[data-wallpaper="desktop"]:not([data-solid-material="true"]):not([data-pure-clear="true"]) :is(#composer,.settingsShell){
+ box-shadow:inset 0 1px 1px rgba(255,255,255,.32),inset 0 -1px 2px rgba(26,20,39,.1),0 5px 20px rgba(32,23,56,.1);
+}
+html[data-wallpaper="desktop"] #composer:focus-within{outline:2px solid var(--accent);outline-offset:1px}

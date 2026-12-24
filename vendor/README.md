@@ -16,3 +16,7 @@ Additional licenses for modules bundled inside markdown-it, identified from its 
 - [uc.micro 3.0.0](https://registry.npmjs.org/uc.micro/-/uc.micro-3.0.0.tgz) in uc.micro.LICENSE.txt
 - [linkify-it 6.1.2](https://registry.npmjs.org/linkify-it/-/linkify-it-6.1.2.tgz) in linkify-it.LICENSE.txt
 - [punycode.js 2.3.1](https://registry.npmjs.org/punycode.js/-/punycode.js-2.3.1.tgz) in punycode.js.LICENSE.txt
+
+## Office and image input
+
+The Windows build pins the wheels and SHA-256 hashes in tools/windows/document-wheels.json. See the installed distributions for Pillow (MIT-CMU), python-docx (MIT), lxml (BSD and accompanying library notices), defusedxml (PSF), openpyxl and et-xmlfile (MIT). The latter two wheels omit their full license texts. Their source archive notices and source hashes accompany this file in licenses, including the Python license notice for et_xmlfile.

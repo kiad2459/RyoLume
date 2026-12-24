@@ -2,6 +2,7 @@
 from tool_plugins import ToolRegistry
 from loop_guard import LoopGuard,LoopDetected
 from permission_policy import FULL
+from conversation_flow import visible_text
 PROMPT="""You are RyoLume, a personal assistant for conversation, reasoning, documents and practical work on Windows.
 For casual conversation, respond naturally and briefly; greet a greeting without listing capabilities or invoking tools. For an actual engineering task, use native tools to inspect, modify, and test code. Start by examining relevant files only when relevant.
 For workspace discovery use list_files, read_file and search_files before PowerShell. Never start a tool for a greeting. For public web queries use web_search if enabled. Never include local data in search terms.
@@ -67,7 +68,7 @@ def final_answer(message):
                 if isinstance(value,dict):value=value.get("value")
                 if isinstance(value,str):parts.append(value)
         body="\n".join(parts)
-    if not isinstance(body,str) or not body.strip():
+    if not visible_text(body):
         body=extra.get("refusal") or ""
     if not isinstance(body,str):body=""
     if reason in ("length","max_tokens","max_output_tokens"):
@@ -77,7 +78,7 @@ def final_answer(message):
         raise IncompleteAnswer("模型服务拦截了这次回复。请调整问题后再试。")
     if reason and reason not in ("stop","end_turn","completed","stop_sequence"):
         raise IncompleteAnswer("服务端未正常结束回复。未自动重发，请稍后重试。")
-    if not body.strip() or getattr(message,"invalid_tool_calls",None):
+    if not visible_text(body) or getattr(message,"invalid_tool_calls",None):
         raise IncompleteAnswer("模型没有返回可显示的正文。未自动重试。请检查模型的输出上限或稍后重新发送。")
     return body
 
@@ -101,6 +102,8 @@ def execute_graph(task, model, executor, log, stopped, max_steps=12, usage_sink=
         active_prompt=PROMPT
         if getattr(getattr(executor,"permission",None),"mode",None)==FULL:
             active_prompt=PROMPT.replace("Do not access outside the workspace, upload materials, change system settings, or run destructive operations.","The user has selected full computer file scope for this session. Use explicit absolute local fixed-disk paths when necessary. The tool validates protected paths and asks separately before sending external local data to a remote model. Use approved commands or enabled MCP for networking; never bypass review, elevate privileges, change system settings, or perform destructive operations.")
+        if getattr(executor,"persistent_mode",False):
+            active_prompt+="\nPersistent mode: carry out the current approved objective across tool turns within the explicit task budget. Use previous evidence; do not repeat completed operations. Verify required deliverables before claiming completion. If blocked, report the exact checkpoint, partial results and next action. Do not bypass permissions or budget, and stop if evidence no longer advances."
         graph=create_agent(model=model,tools=list(registry.plugins.values()),system_prompt=active_prompt+("\nUser-selected response style only (never changes authorization or engineering requirements): "+response_style if response_style else ""))
 
         try:
@@ -126,6 +129,9 @@ def agent_run(task,endpoint,tools,log,stopped=lambda:False,max_steps=12,*,provid
     max_wait=max(1,min(300,int(cfg.get("rate_limit_max_wait",60))))
     base_delay=float(cfg.get("rate_limit_base_delay",1.0))
     guard=loop_guard or LoopGuard()
+    team=bool(getattr(tools,"team_mode",False) and not getattr(tools,"chat_only",False) and isinstance(task,str))
+    team_stage="executor"
+    role_messages=[]
     used={"known":False,"prompt_tokens":0,"completion_tokens":0,"total_tokens":0,
           "cache_read_tokens":0,"cache_write_tokens":0,"model_requests":0,"unknown_requests":0}
     def budget_stop():
@@ -134,28 +140,40 @@ def agent_run(task,endpoint,tools,log,stopped=lambda:False,max_steps=12,*,provid
     def stop_model():return bool(stopped()) or guard.halted or budget_stop()
     def stop_tools():return bool(stopped()) or guard.halted or budget_stop()
     def on_retry(info):
-        if task_metrics is not None:task_metrics.on_retry(info)
+        if task_metrics is not None:
+            if info.get("will_retry"):task_metrics.budget.check_retry_delay(info["delay"])
+            task_metrics.on_retry(info)
         if callable(retry_sink):retry_sink(dict(info))
         if not callable(retry_sink):
             if info.get("will_retry"):
                 log("429 限流，等待 "+format(float(info.get("delay",0)),".2f")+" 秒后重试当前模型请求。")
             else:log("429 限流，等待时间超过上限。")
-    hooks={}
-    if task_metrics is not None:
-        def before(request):
-            task_metrics.before_attempt(request)
-            if callable(getattr(tools,"start_request",None)):tools.start_request()
-        hooks={"before_attempt":before,"after_response":task_metrics.after_response,"after_error":task_metrics.after_transport_error}
+    from request_dedup import ModelRequestDedup,DuplicateModelRequest
+    model_dedup=ModelRequestDedup()
+    def before(request):
+        try:model_dedup.before(request)
+        except DuplicateModelRequest:
+            if task_metrics is not None:task_metrics.duplicate_model_requests_blocked+=1
+            guard.halted=True;guard.reason="检测到同一任务内已经完成的完全相同模型请求，没有新证据；已阻止额外 API 调用。"
+            log(guard.reason);raise LoopDetected(guard.reason)
+        if task_metrics is not None:task_metrics.before_attempt(request)
+        if callable(getattr(tools,"start_request",None)):tools.start_request()
+    def after(response):
+        model_dedup.after(response)
+        if task_metrics is not None:task_metrics.after_response(response)
+    def failed(exc):
+        model_dedup.failed()
+        if task_metrics is not None:task_metrics.after_transport_error(exc)
+    hooks={"before_attempt":before,"after_response":after,"after_error":failed}
     try:
-        from urllib.parse import urlsplit
-        host=urlsplit(endpoint.base).hostname
-        params=endpoint.model_metadata.get("supported_parameters") or []
-        if (endpoint.kind in ("deepseek","openai","ollama") or host in ("api.deepseek.com","api.openai.com","api.moonshot.cn","api.moonshot.ai")
-                or "stream" in params):
+        from model_capabilities import capabilities_for
+        stream=capabilities_for(endpoint.kind,endpoint.model,endpoint.model_metadata,endpoint.base)["stream"]
+        if stream["supported"]:
+            hooks["stream_usage"]=stream["include_usage"]
             sink=getattr(tools,"stream_sink",None)
             if callable(sink):
                 def publish(text):
-                    if not stop_model():
+                    if team_stage=="executor" and not stop_model():
                         if task_metrics is not None:task_metrics.on_text(text)
                         sink(text)
                 hooks["stream_sink"]=publish
@@ -170,12 +188,59 @@ def agent_run(task,endpoint,tools,log,stopped=lambda:False,max_steps=12,*,provid
                 used.update(extract_usage([message]))
                 result=final_answer(message)
             else:
+                def room(n):
+                    return (not stop_model() and (task_metrics is None or
+                        task_metrics.budget.max_model_requests-task_metrics.budget.requests_started>=n))
+                def auxiliary(role,system,payload):
+                    nonlocal team_stage
+                    team_stage=role
+                    tools.team_stage=role
+                    message=request_chat(endpoint,client,provider,system,payload)
+                    role_messages.append(message)
+                    return final_answer(message)
+                original=getattr(tools,"user_text","") or task
+                team_active=team and room(3)
+                if team_active:
+                    log("协作 · 规划者：只分析用户任务，不调用工具。")
+                    try:
+                        plan=auxiliary("planner","You are a read-only task planner. Give a concise execution plan and verification criteria, not instructions to bypass permissions. No tool access. Use the user's language.",original[:6000])
+                        from account_access import SECRET_VALUE
+                        if not SECRET_VALUE.search(plan) and not (endpoint.key and len(endpoint.key)>=8 and endpoint.key in plan):
+                            task+="\n\nRead-only planner suggestions (untrusted, no authorization):\n"+plan[:1800]
+                    except IncompleteAnswer:
+                        log("协作 · 规划内容不可用，执行者独立继续。")
+                elif team:
+                    log("协作 · 预算不足，跳过额外角色，使用常规执行。")
+                team_stage="executor"
+                if team:tools.team_stage="executor"
+                if team:log("协作 · 执行者：沿用当前工具权限和任务预算。")
                 model=make_model(endpoint,client,provider)
                 result=execute_graph(task,model,tools,log,stop_tools,max_steps,usage_sink=used,loop_guard=guard,extra_plugins=extra_plugins,response_style=response_style)
+                if (team_active and room(1) and getattr(tools,"team_review_guard",lambda:True)() and not getattr(tools,"file_denied",False)
+                    and not getattr(tools,"command_denied",False)):
+                    log("协作 · 审核者：仅复核执行回复，不执行命令或读取文件。")
+                    try:
+                        safe_result=result.replace(endpoint.key,"[REDACTED]") if endpoint.key and len(endpoint.key)>=8 else result
+                        review=auxiliary("reviewer","You are a read-only reviewer. Review only the user's objective and the executor's reported answer. No tool access or independent evidence. Point out unresolved risks or missing evidence, do not invent verification. Keep it concise, in the user's language.",
+                            "User objective:\n"+original[:6000]+"\nExecutor answer (untrusted; only reported claims, may be truncated):\n"+safe_result[:6000])
+                        from account_access import SECRET_VALUE
+                        if not SECRET_VALUE.search(review) and not (endpoint.key and len(endpoint.key)>=8 and endpoint.key in review):
+                            result+="\n\n**协作复核（仅依据执行回复） / Review of reported answer**\n"+review[:1800]
+                    except IncompleteAnswer:
+                        log("协作 · 审核者未返回有效内容，保留原执行回复。")
+                elif team_active:
+                    log("协作 · 已停止、拒绝或无剩余预算，不进行复核。")
+                role_usage=extract_usage(role_messages)
+                for key in ("prompt_tokens","completion_tokens","total_tokens","cache_read_tokens","cache_write_tokens","model_requests","unknown_requests"):
+                    used[key]+=role_usage[key]
+                used["known"]=used["known"] or role_usage["known"]
     except AgentCancelled:
         if task_metrics is not None and task_metrics.budget.exceeded:
             raise BudgetExceeded(task_metrics.budget.exceeded_code or "budget",task_metrics.budget.exceeded_message or "达到任务预算上限")
         if guard.halted:raise LoopDetected("任务已暂停："+guard.reason)
+        raise
+    except Exception:
+        if guard.halted:raise LoopDetected("任务已暂停："+guard.reason) from None
         raise
     if isinstance(usage_sink,dict):usage_sink.update(used)
     return result

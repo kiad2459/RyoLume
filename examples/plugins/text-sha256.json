@@ -1,0 +1,7 @@
+{
+  "name": "text-sha256",
+  "version": "1.0.0",
+  "description": "Compute SHA-256 of supplied UTF-8 text, not a file path.",
+  "tool": "plume_sha256",
+  "operation": "sha256"
+}

@@ -4,7 +4,8 @@ import hashlib
 from pathlib import Path
 import re
 
-from core import Tools,resolve,MAX_FILE
+from core import Tools,read_snapshot
+from workspace_reads import checked
 from local_memory import SECRET
 
 
@@ -15,15 +16,16 @@ def inspect_files(root,op,paths,query):
     reader=Tools(root,lambda *_:False,lambda *_:None)
     results=[]
     for name in dict.fromkeys(paths):
-        p=resolve(root,name,True)
+        p=checked(root,name)
         if p.is_dir():
             if op!="find":raise ValueError("File required")
             listing=reader.act(dict(action="list_files",path=name))
             results.append("\n".join(l for l in listing.splitlines() if query.casefold() in l.casefold()))
             continue
-        if not p.is_file() or p.stat().st_size>MAX_FILE:raise ValueError("File missing or too large")
-        raw=p.read_bytes()
+        raw=read_snapshot(root,name).data
         text=raw.decode("utf-8-sig")
+        from account_access import SECRET_VALUE
+        if SECRET_VALUE.search(text):raise ValueError("访问拒绝：文件可能包含凭据。")
         if op=="compare":
             results.append(text)
             continue

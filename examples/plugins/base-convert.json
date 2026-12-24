@@ -1,0 +1,7 @@
+{
+  "name": "base-convert",
+  "version": "1.0.0",
+  "description": "Convert numbers between bases 2, 8, 10, and 16. Use source:value->target, e.g. 16:FF->10.",
+  "tool": "plume_base_convert",
+  "operation": "base_convert"
+}

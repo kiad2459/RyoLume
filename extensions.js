@@ -1,6 +1,6 @@
 
 let nextSkill='',nextPlugins=new Set(),nextExtensionScope='';
-function extensionTaskOptions(){const data=nextExtensionScope===contextId()?{skill_id:nextSkill,plugin_ids:[...nextPlugins]}:{};nextSkill='';nextPlugins.clear();nextExtensionScope='';return data}
+function extensionTaskOptions(consume=true){const data=nextExtensionScope===contextId()?{skill_id:nextSkill,plugin_ids:[...nextPlugins]}:{};if(consume){nextSkill='';nextPlugins.clear();nextExtensionScope=''}return data}
 async function extRequest(op,data={}){
  const r=await window.pywebview.api.extension_manage(op,data);
  if(r.error)throw Error(r.error);return r;

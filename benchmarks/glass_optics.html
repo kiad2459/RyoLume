@@ -1,0 +1,83 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;width:100%;height:100%;background:#22212c;overflow:hidden;font:16px Segoe UI,sans-serif}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+.panel{position:absolute;inset:16% 13%;border-radius:42px;pointer-events:none;display:grid;align-content:center;text-align:center;color:white;text-shadow:0 0 4px #201b37,0 1px 6px #201b37}
+.panel h1{font-size:45px;font-weight:650;margin:0}.panel p{font-size:15px}.badge{position:absolute;bottom:6px;left:8px;background:#222d;color:white;padding:6px 10px;border-radius:9px;font-size:12px}
+</style></head><body><canvas id="canvas"></canvas><div class="panel"><h1>RyoLume</h1><p>Optical glass · synthetic GPU test</p></div><span class="badge">Synthetic animated scene only · not desktop capture</span>
+<script>
+"use strict";
+const cvs=document.getElementById("canvas"),gl=cvs.getContext("webgl2",{alpha:false,antialias:false,preserveDrawingBuffer:true,powerPreference:"default"});
+let report=null,problem=null;
+if(!gl){window.__glassResult={status:"UNSUPPORTED",reason:"WebGL2 unavailable"};}else{
+const V=`#version 300 es
+in vec2 p;out vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
+const BG=`#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform float time;
+void main(){
+vec2 p=uv; vec3 c=mix(vec3(.11,.18,.35),vec3(.62,.38,.56),p.x);
+float m=length((p-vec2(.25+.1*sin(time*.7),.72))*vec2(1.4,1.));
+c=mix(c,vec3(.22,.64,.68),1.-smoothstep(.15,.25,m));
+float n=length((p-vec2(.78,.32+.12*cos(time*.8)))*vec2(1.4,1.));
+c=mix(c,vec3(.87,.59,.38),1.-smoothstep(.17,.27,n));
+vec2 g=abs(fract((p+vec2(time*.022,0.))*vec2(19.,14.))-.5);
+float line=1.-smoothstep(.023,.055,min(g.x,g.y));
+c=mix(c,vec3(.94,.92,.99),line*.65);
+o=vec4(c,1.);}`;
+const FX=`#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D scene;uniform vec2 res;uniform float strength;uniform float blur;uniform float shine;
+float sdf(vec2 p){vec2 q=abs(p)-vec2(.355,.31)+.062;return length(max(q,0.))+min(max(q.x,q.y),0.)-.062;}
+vec3 sampleScene(vec2 q){return texture(scene,clamp(q,vec2(0.),vec2(1.))).rgb;}
+void main(){
+vec2 p=uv-.5;
+float d=sdf(p);
+float e=abs(d);
+vec3 base=sampleScene(uv);
+float inside=1.-smoothstep(-.0015,.002,d);
+float edge=exp(-pow((d+.013)/.030,2.))*inside;
+vec2 normal=normalize(vec2(sdf(p+vec2(.001,0.))-sdf(p-vec2(.001,0.)),sdf(p+vec2(0.,.001))-sdf(p-vec2(0.,.001)))+vec2(.000001));
+vec2 q=uv-normal*(strength*.035*edge);
+vec3 c=sampleScene(q);
+vec2 b=vec2(blur*4.)/res;
+c=mix(c,(sampleScene(q+b)+sampleScene(q-b)+sampleScene(q+vec2(b.x,-b.y))+sampleScene(q+vec2(-b.x,b.y)))*.25,blur*.75);
+float bright=dot(base,vec3(.2126,.7152,.0722));
+float rim=exp(-pow((d+.002)/.0035,2.))*inside;
+float light=max(dot(normal,normalize(vec2(-.65,.8))),0.);
+float shadow=exp(-pow(max(d,0.)/.025,2.))*smoothstep(0.,.003,d)*.13;
+vec3 glass=mix(c,vec3(.73,.63,.95),.065*shine);
+glass+=vec3(.95,.94,.99)*rim*(.14+.32*light)*shine*(.55+.45*bright);
+glass-=vec3(.05,.045,.075)*edge*(1.-light)*shine;
+o=vec4(mix(base*(1.-shadow*shine),glass,inside),1.);
+}`;
+function shader(kind,src){const s=gl.createShader(kind);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
+function program(fs){const p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,V));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,fs));gl.bindAttribLocation(p,0,"p");gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}
+const bg=program(BG),fx=program(FX),buf=gl.createBuffer(),vao=gl.createVertexArray();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+let tex=gl.createTexture(),fb=gl.createFramebuffer(),scale=1;
+function resize(s){scale=s;cvs.width=Math.max(2,Math.round(innerWidth*devicePixelRatio*s));cvs.height=Math.max(2,Math.round(innerHeight*devicePixelRatio*s));gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,cvs.width,cvs.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error("Framebuffer incomplete");gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
+function draw(t,strength=1,blur=.45,shine=1){gl.viewport(0,0,cvs.width,cvs.height);gl.bindVertexArray(vao);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.useProgram(bg);gl.uniform1f(gl.getUniformLocation(bg,"time"),t);gl.drawArrays(gl.TRIANGLES,0,3);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(fx);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(fx,"scene"),0);gl.uniform2f(gl.getUniformLocation(fx,"res"),cvs.width,cvs.height);for(const [k,v] of Object.entries({strength,blur,shine}))gl.uniform1f(gl.getUniformLocation(fx,k),v);gl.drawArrays(gl.TRIANGLES,0,3);}
+function samples(){const a=new Uint8Array(4*56);for(let i=0;i<56;i++){const px=new Uint8Array(4),x=Math.round(cvs.width*(.78+.075*i/55)),y=Math.round(cvs.height*.47);gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);a.set(px,i*4);}return a;}
+function delta(a,b){return a.reduce((n,v,i)=>n+Math.abs(v-b[i]),0);}
+const percentile=(a,p)=>a.slice().sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(a.length*p))]??0;
+const timer=gl.getExtension("EXT_disjoint_timer_query_webgl2");
+function run(s,cap){
+ resize(s);let start=0,last=0,due=0,issued=0,rendered=0,intervals=[],costs=[],skips=0,gpu=[],pending=[],disjoint=false;const period=1000/cap;
+ function harvest(){if(!timer)return;if(gl.getParameter(timer.GPU_DISJOINT_EXT)){disjoint=true;gpu=[];for(const q of pending)gl.deleteQuery(q);pending=[];return;}while(pending.length&&gl.getQueryParameter(pending[0],gl.QUERY_RESULT_AVAILABLE)){const q=pending.shift();gpu.push(gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6);gl.deleteQuery(q);}}
+ return new Promise(resolve=>{function frame(t){
+ if(!start){start=t;due=t;}
+ harvest();
+ if(t>=due-.35){
+   if(last)intervals.push(t-last);last=t;
+   // Follow an absolute cadence. Never queue catch-up frames after a stall.
+   due+=period;while(due<t-period)due+=period;
+   const q=performance.now(),query=timer&&pending.length<12?gl.createQuery():null;
+   if(query)gl.beginQuery(timer.TIME_ELAPSED_EXT,query);
+   draw(t/1000);if(query){gl.endQuery(timer.TIME_ELAPSED_EXT);pending.push(query);}
+   costs.push(performance.now()-q);rendered++;
+ }else skips++;
+ issued++;if(t-start<3600){requestAnimationFrame(frame)}else{
+   harvest();for(const q of pending)gl.deleteQuery(q);
+   resolve({scale:s,cap,width:cvs.width,height:cvs.height,elapsed_ms:t-start,frames:rendered,raf_callbacks:issued,skips,fps:1000*(rendered-1)/(t-start),interval_p50_ms:percentile(intervals,.5),interval_p95_ms:percentile(intervals,.95),submit_p95_ms:percentile(costs,.95),gpu_sample_count:gpu.length,gpu_p50_ms:gpu.length&&!disjoint?percentile(gpu,.5):null,gpu_p95_ms:gpu.length&&!disjoint?percentile(gpu,.95):null,gpu_disjoint:disjoint,gl_error:gl.getError()})
+ }}requestAnimationFrame(frame)})
+}
+(async()=>{try{resize(1);draw(.8,0,0,0);const a=samples();draw(.8,1,0,0);const b=samples();draw(2.8,1,0,0);const d=samples();const warp=delta(a,b),motion=delta(b,d);const ext=gl.getExtension("WEBGL_debug_renderer_info");const rows=[];for(const [s,cap] of [[1,60],[.75,60],[.5,30],[.75,120]])rows.push(await run(s,cap));draw(2,1,.45,1);window.__glassResult={status:warp>100&&motion>100&&rows.every(r=>r.gl_error===0)?"PASS":"FAIL",scene:"synthetic",warp_delta:warp,motion_delta:motion,renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),timer_query_available:!!gl.getExtension("EXT_disjoint_timer_query_webgl2"),dpr:devicePixelRatio,rows,limitations:"GPU elapsed timer where available; synthetic scene only, not actual desktop capture or cross-device guarantee."}}catch(e){window.__glassResult={status:"FAIL",error:String(e)}}})();
+}
+</script></body></html>

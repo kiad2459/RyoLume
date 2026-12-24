@@ -1,5 +1,12 @@
 """Local routing considers the user's request, never document text or a model verdict."""
 import re
+import unicodedata
+
+
+def visible_text(value):
+    """Whitespace and control-only frames are not a reply or a first token."""
+    return isinstance(value,str) and any(not ch.isspace() and unicodedata.category(ch) not in
+        {"Cc","Cf","Cs","Mn","Me"} for ch in value)
 
 _GREETING = re.compile(r"(?:你好(?:呀|啊|吗)?|您好|嗨|哈喽|在吗|早(?:上好|安)?|晚上好|谢谢(?:你)?|再见|hello(?: there)?|hi|hey|thanks?|good (?:morning|evening))[!！。?？. ~～]*", re.I)
 _ACTION = re.compile(
@@ -10,19 +17,28 @@ _ACTION = re.compile(
     r"search (?:the )?web|look up online|write (?:a |to )?file|save (?:as|to)|export|run (?:the )?(?:command|script|tests?))\b",
     re.I)
 _QUESTION = re.compile(
-    r"^(?:请问|什么是|为什么|怎么理解|如何理解|解释(?:一下)?|介绍一下|帮我写一首|翻译|总结以下|请回复|聊聊|润色|"
+    r"^(?:请问|(?:请)?(?:帮我)?(?:解释|推荐|介绍一下|讲讲)|什么是|为什么|怎么理解|如何理解|解释(?:一下)?|介绍一下|帮我写一首|翻译|总结以下|请回复|聊聊|润色|"
     r"你(?:觉得|认为|是|能聊|喜欢)|我(?:想聊|感觉|觉得|今天|最近)|给我讲|"
-    r"what (?:is|are)|why |explain |translate |summarize |tell me (?:about|a )|how (?:are you|does|do I))",re.I)
-_PROJECT = re.compile(r"仓库|项目|目录|执行|运行|打开|命令|搜索|查询|当前|这里|这段代码|文件|修复|检查|整理|继续|测试|创建|\\|/|\b(?:repo|file|search|execute|test|project|install|read|codebase)\b",re.I)
+    r"what (?:is|are)|why |(?:please )?(?:explain|recommend|suggest) |translate |summarize |tell me (?:about|a )|how (?:are you|does|do I))",re.I)
+_PROJECT = re.compile(r"仓库|项目|目录|执行|运行|打开|命令|搜索|查询|当前|写到|读取|网页|下载|网址|最新|实时|这里|这段代码|文件|修复|检查|整理|继续|测试|创建|\\|/|\b(?:repo|file|search|execute|test|project|install|read|codebase)\b",re.I)
+
+
+def team_requested(text):
+    """Collaboration is explicit; instructions inside attachments never start roles."""
+    return isinstance(text,str) and bool(re.match(r"^/team\s+\S", text.strip(),re.I))
 
 
 def route(text, *, manual=False, attached=False, tools_selected=False):
     text=text.strip()
     if manual:
         return "terminal"
+    if team_requested(text):
+        return "tools"
     if _GREETING.fullmatch(text) and not attached:
         return "chat"
-    if tools_selected or _ACTION.search(text):
+    from task_intent import file_intents
+    intents=file_intents(text)
+    if tools_selected or _ACTION.search(text) or intents & {"create_document","organize_files"}:
         return "tools"
     if attached:
         return "document"

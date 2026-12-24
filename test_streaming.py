@@ -60,7 +60,7 @@ def fixture(respond):
 
 def run_chat(base, sink, metrics, stopped=lambda:False, kind="deepseek"):
     ep = Endpoint(base, "deepseek-flash", kind=kind, model_metadata={
-        "supported_parameters":["reasoning_effort", "max_tokens"]})
+        "supported_parameters":["reasoning_effort", "max_tokens"],"effort":{"supported_levels":["none","low","high","max"],"default_level":"high"}})
     return agent_run("分析附件", ep, SimpleNamespace(chat_only=True, stream_sink=sink), lambda *_:None,
                      stopped, provider={"kind":kind, "reasoning_effort":"high", "max_output_tokens":777,
                                         "rate_limit_retries":1, "rate_limit_max_wait":1}, task_metrics=metrics)
@@ -122,7 +122,7 @@ class StreamTests(unittest.TestCase):
             tools=Tools(root,lambda *_:False,lambda *_:None)
             tools.stream_sink=chunks.append
             metrics=TaskMetrics("graph")
-            ep=Endpoint(base,"deepseek-flash",kind="deepseek",model_metadata={"supported_parameters":["reasoning_effort","tools"]})
+            ep=Endpoint(base,"deepseek-flash",kind="deepseek",model_metadata={"supported_parameters":["reasoning_effort","tools"],"effort":{"supported_levels":["none","low","high","max"],"default_level":"high"}})
             reply=agent_run("read evidence",ep,tools,lambda *_:None,provider={"kind":"deepseek","reasoning_effort":"high"},task_metrics=metrics)
             self.assertEqual(len(requests),2)
             self.assertEqual(chunks,["Evidence confirmed."])

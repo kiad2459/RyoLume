@@ -2,6 +2,8 @@
 from __future__ import annotations
 import os, json, re, difflib, subprocess, tempfile, time, codecs, urllib.request, urllib.parse, hashlib
 from pathlib import Path
+from dataclasses import dataclass
+import stat
 from permission_policy import PermissionPolicy
 
 MAX_FILE=120_000
@@ -23,6 +25,39 @@ def resolve(root, value, allow_root=False):
     if any(sensitive(part) for part in candidate.relative_to(root).parts):
         raise ValueError("不允许访问敏感路径")
     return candidate
+
+@dataclass(frozen=True)
+class FileSnapshot:
+    path: Path
+    data: bytes
+    digest: str
+    stamp: tuple
+
+
+def _stamp(info):
+    # On Windows stat reports creation time where fstat can report change time.
+    # A fresh SHA-256 is always computed, including when size/mtime are identical.
+    return (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns)
+
+
+def read_snapshot(root,value,*,limit=MAX_FILE):
+    """One bounded open per observation, including the repeat guard's fingerprint."""
+    from workspace_reads import checked
+    p=checked(root,value)
+    if not p.is_file() or p.stat().st_size>limit:
+        raise ValueError("文件不存在或超过读取上限")
+    with p.open("rb") as stream:
+        before=os.fstat(stream.fileno())
+        if (not stat.S_ISREG(before.st_mode) or before.st_nlink!=1 or
+                _stamp(before)!=_stamp(checked(root,value).stat())):
+            raise ValueError("文件路径已变化，未读取内容")
+        data=stream.read(min(limit,before.st_size)+1)
+        after=os.fstat(stream.fileno())
+    if (len(data)>limit or len(data)!=before.st_size or after.st_nlink!=1
+            or _stamp(before)!=_stamp(after) or _stamp(after)!=_stamp(checked(root,value).stat())):
+        raise ValueError("文件在读取期间变化，请核实后重试")
+    return FileSnapshot(p,data,hashlib.sha256(data).hexdigest(),_stamp(after))
+
 
 class ScopedFileCache:
     """In-task, scope-bound file read fingerprints. Never persisted or shared."""
@@ -75,7 +110,7 @@ class Endpoint:
         models=[]
         for row in cls._models_payload(base,key):
             if isinstance(row,dict):
-                if row.get("output_modalities") and "text" not in row["output_modalities"]: continue
+                if isinstance(row.get("output_modalities"),list) and row["output_modalities"] and "text" not in row["output_modalities"]: continue
                 value=row.get("id")
                 if isinstance(value,str) and value.strip() and value not in models: models.append(value)
         if not models: raise ValueError("没有可用的文本模型")
@@ -86,13 +121,12 @@ class Endpoint:
         rows=[];seen=set()
         for row in cls._models_payload(base,key):
             if not isinstance(row,dict):continue
-            if row.get("output_modalities") and "text" not in row["output_modalities"]:continue
+            if isinstance(row.get("output_modalities"),list) and row["output_modalities"] and "text" not in row["output_modalities"]:continue
             value=row.get("id")
-            if not isinstance(value,str) or not value.strip() or value in seen:continue
+            if not isinstance(value,str) or not value.strip() or len(value)>240 or any(ord(c)<32 for c in value) or value in seen:continue
             seen.add(value)
-            meta={}
-            for k in ("owned_by","context_length","max_model_len","context_window","supported_parameters","capabilities","tool_calling","reasoning_effort","reasoning","effort","max_output_tokens"):
-                if k in row:meta[k]=row[k]
+            from config_store import _meta
+            meta=_meta(row)
             rows.append({"id":value,"metadata":meta})
             if len(rows)>=500:break
         if not rows:raise ValueError("没有可用的文本模型")
@@ -125,34 +159,67 @@ class Tools:
         self.command_guard=None
         self.command_denied=False
         self.access_guard=None
-    def act(self,action):
+    def prepare_read(self,action):
+        if self.stopped() or self.permission.blocked_reason(action):
+            return None
+        if self.access_guard and not self.access_guard(action):
+            return None
+        if self.stopped():
+            return None
+        if action["action"]=="read_document":
+            from task_files import workspace_path,READ_TYPES,MAX_DOCUMENT_BYTES
+            workspace_path(self.root,action["path"],READ_TYPES)
+            return read_snapshot(self.root,action["path"],limit=MAX_DOCUMENT_BYTES)
+        return read_snapshot(self.root,action["path"])
+
+    def act(self,action,*,snapshot=None):
         name=action["action"]
         if self.stopped(): return "已停止"
         blocked=self.permission.blocked_reason(action)
         if blocked:return blocked
+        if getattr(self,"file_denied",False):return "用户已拒绝操作，本任务不再尝试。"
         if self.access_guard and not self.access_guard(action):return "用户拒绝授权，未执行操作"
+        from workspace_reads import checked
+        if name in ("read_document","create_document","organize_files"):
+            from task_files import perform
+            return perform(self,action,snapshot=snapshot)
         if name=="search_files":
             from local_work import inspect_files
-            from workspace_reads import checked
             checked(self.root,action["path"])
             return inspect_files(self.root,"find",[action["path"]],action["query"])
         if name=="list_files":
-            base=resolve(self.root,action["path"],True)
+            base=checked(self.root,action["path"])
             if not base.is_dir(): raise ValueError("不是目录")
             entries=[]
             for p in sorted(base.iterdir(),key=lambda x:x.name.lower()):
                 if sensitive(p.name): continue
-                try: resolve(self.root,str(p.relative_to(self.root)))
+                try: checked(self.root,str(p.relative_to(self.root)))
                 except ValueError: continue
                 entries.append(("[DIR] " if p.is_dir() else "[FILE] ")+p.name)
-                if len(entries)>=150: break
+                if len(entries)>150:
+                    entries[-1]="[目录内容较多，仅列出前 150 项。/ Showing the first 150 entries.]"
+                    break
             return "\n".join(entries) or "(空目录)"
+        if name=="file_info":
+            item=read_snapshot(self.root,action["path"])
+            text=item.data.decode("utf-8-sig")
+            if "\0" in text:raise ValueError("请选择 UTF-8 文本文件")
+            if self.evidence:self.evidence(f"{action['path']} sha256 {item.digest}")
+            return (f"{action['path']} · {len(item.data)} bytes · {len(text.splitlines())} lines\n"
+                    f"SHA-256  {item.digest}")
         if name=="read_file":
-            p=resolve(self.root,action["path"])
-            if not p.is_file() or p.stat().st_size>MAX_FILE: raise ValueError("文件不存在或超过读取上限")
-            raw=p.read_bytes();fingerprint=hashlib.sha256(raw).hexdigest()
-            try:text=raw.decode("utf-8-sig")
+            p=checked(self.root,action["path"])
+            snapshot=snapshot or read_snapshot(self.root,action["path"])
+            if p!=snapshot.path or _stamp(p.stat())!=snapshot.stamp:
+                raise ValueError("读取后文件发生变化，未发送过期内容")
+            if self.stopped():return "已停止"
+            fingerprint=snapshot.digest
+            try:text=snapshot.data.decode("utf-8-sig")
             except UnicodeError as exc:raise ValueError("文件不是 UTF-8 文本") from exc
+            # Check the whole file, including secrets split across the requested range.
+            from account_access import SECRET_VALUE
+            if SECRET_VALUE.search(text) or (getattr(self,"private_value",None) and self.private_value(text)):
+                return "访问拒绝：文件可能包含凭据。"
             rel=p.relative_to(self.root).as_posix()
             start_line=action.get("start_line",1);end_line=action.get("end_line",0)
             if isinstance(start_line,bool) or not isinstance(start_line,int) or start_line<1:raise ValueError("start_line 必须是正整数")
@@ -178,25 +245,44 @@ class Tools:
             if self.read_cache:self.read_cache.remember(rel,start_line,end_line,fingerprint)
             return result
         if name=="write_file":
-            p=resolve(self.root,action["path"])
+            p=checked(self.root,action["path"])
             content=action["content"]
+            if p.suffix.lower() in {".xlsx",".docx",".xlsm",".docm",".pdf",".png",".jpg",".jpeg",".webp"}:
+                raise ValueError("二进制格式不能用文本工具写入，请使用正确的文档工具")
+            if not isinstance(content,str):raise ValueError("文本参数无效")
             if len(content.encode("utf-8"))>MAX_FILE: raise ValueError("写入超过上限")
-            prev=p.read_text(encoding="utf-8-sig") if p.exists() and p.stat().st_size<=MAX_FILE else ""
-            if p.exists() and p.stat().st_size>MAX_FILE: raise ValueError("目标文件超过上限")
+            if p.exists() and (not p.is_file() or p.stat().st_size>MAX_FILE):raise ValueError("目标无效或超过上限")
+            original=p.read_bytes() if p.exists() else None
+            prev=original.decode("utf-8-sig") if original is not None else ""
             diff="".join(difflib.unified_diff(prev.splitlines(True),content.splitlines(True),fromfile="before/"+action["path"],tofile="after/"+action["path"]))
             if prev==content and p.exists(): return "文件内容没有变化"
             if self.permission.needs_approval(action):
-                if not self.approve("文件修改",str(p)+"\n\n"+(diff or "(空文件)")): return "用户拒绝修改；不要绕过"
+                if not self.approve("文件修改",str(p)+"\n\n"+(diff or "(空文件)")):
+                    self.file_denied=True
+                    return "用户拒绝修改；不要绕过"
             else:
                 self.log("受信任工作区：自动批准文本修改 "+action["path"])
             if self.stopped(): return "已停止"
-            p=resolve(self.root,action["path"])
+            p=checked(self.root,action["path"])
             # Refuse overwrite if file changed since the preview.
-            now=p.read_text(encoding="utf-8-sig") if p.exists() else ""
-            if now!=prev: return "预览后文件发生变化，拒绝覆盖"
+            now=p.read_bytes() if p.exists() and p.stat().st_size<=MAX_FILE else None
+            if now!=original or (original is None and p.exists()):return "预览后文件发生变化，拒绝覆盖"
             p.parent.mkdir(parents=True,exist_ok=True)
-            p.write_text(content,encoding="utf-8",newline="")
-            if self.evidence:self.evidence(f"{action['path']} written sha256 {hashlib.sha256(p.read_bytes()).hexdigest()}")
+            p=checked(self.root,action["path"])
+            if self.stopped():return "已停止"
+            expected=content.encode("utf-8")
+            if original is None:
+                with p.open("xb") as out:out.write(expected)
+            else:
+                with p.open("r+b") as out:
+                    if out.read(MAX_FILE+1)!=original or os.fstat(out.fileno()).st_nlink>1:return "预览后文件发生变化，拒绝覆盖"
+                    out.seek(0);out.write(expected);out.truncate()
+            if checked(self.root,action["path"]).read_bytes()!=expected:raise OSError("写入后回读不一致")
+            digest=hashlib.sha256(expected).hexdigest()
+            if callable(getattr(self,"receipt",None)):
+                from task_files import text_receipt
+                text_receipt(self,p,expected,digest)
+            if self.evidence:self.evidence(f"{action['path']} written sha256 {digest}")
             if self.read_cache:self.read_cache.invalidate(p.relative_to(self.root).as_posix())
             return "已写入 "+action["path"]
         if name=="run_command":
@@ -220,14 +306,12 @@ class Tools:
             return self.run(cmd)
         raise ValueError("未知操作")
     def run(self,cmd):
-        import base64
-        ps="[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue';\n"+cmd+"\nif ($LASTEXITCODE -ne $null) { exit $LASTEXITCODE }"
-        encoded=base64.b64encode(ps.encode("utf-16-le")).decode("ascii")
+        from platform_adapter import HOST
         # Avoid passing provider credentials from the Python process to subprocesses.
         env={k:v for k,v in os.environ.items() if not any(t in k.upper() for t in ("API_KEY","TOKEN","SECRET","PASSWORD"))}
         try:
             with tempfile.TemporaryFile() as out:
-                proc=subprocess.Popen([str(Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"),"-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",encoded],
+                proc=subprocess.Popen(HOST.shell_command(cmd,self.root),
                     cwd=self.root,stdout=out,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,env=env,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
                 start=time.monotonic()
                 interrupted=False

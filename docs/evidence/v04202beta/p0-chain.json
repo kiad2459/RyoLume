@@ -1,0 +1,473 @@
+{
+  "status": "PASS",
+  "fixture": "6df32743932b8c04129a423a843c16b041374edbc63b33654e761c7c5b533b1f",
+  "controls": {
+    "model": "deepseek-flash",
+    "effort": "high",
+    "approval": "strict",
+    "max_steps": 12,
+    "delay_ms": 25
+  },
+  "versions": [
+    "0.4.2.01beta",
+    "0.4.2.02beta"
+  ],
+  "regressions": [],
+  "total": {
+    "before": {
+      "n": 60,
+      "complete": 60,
+      "requests": 115,
+      "identical_requests": 0,
+      "request_bytes": 529505,
+      "reads": 65,
+      "approvals": 5,
+      "tool_schemas": 585,
+      "median_ms": 199.84,
+      "paired_streams": 50,
+      "median_first_delta_ms": 158.8,
+      "median_first_text_ms": 29.39
+    },
+    "after": {
+      "n": 60,
+      "complete": 60,
+      "requests": 80,
+      "identical_requests": 0,
+      "request_bytes": 302814,
+      "reads": 35,
+      "approvals": 5,
+      "tool_schemas": 310,
+      "median_ms": 104.05,
+      "paired_streams": 50,
+      "median_first_delta_ms": 84.57,
+      "median_first_text_ms": 29.38
+    }
+  },
+  "first_round": {
+    "before": {
+      "n": 12,
+      "complete": 12,
+      "requests": 23,
+      "identical_requests": 0,
+      "request_bytes": 105891,
+      "reads": 13,
+      "approvals": 1,
+      "tool_schemas": 117,
+      "median_ms": 219.07,
+      "paired_streams": 10,
+      "median_first_delta_ms": 208.81,
+      "median_first_text_ms": 29.29
+    },
+    "after": {
+      "n": 12,
+      "complete": 12,
+      "requests": 16,
+      "identical_requests": 0,
+      "request_bytes": 60558,
+      "reads": 7,
+      "approvals": 1,
+      "tool_schemas": 62,
+      "median_ms": 106.93,
+      "paired_streams": 10,
+      "median_first_delta_ms": 103.49,
+      "median_first_text_ms": 33.44
+    }
+  },
+  "subsequent_rounds": {
+    "before": {
+      "n": 48,
+      "complete": 48,
+      "requests": 92,
+      "identical_requests": 0,
+      "request_bytes": 423614,
+      "reads": 52,
+      "approvals": 4,
+      "tool_schemas": 468,
+      "median_ms": 198.82,
+      "paired_streams": 40,
+      "median_first_delta_ms": 146.81,
+      "median_first_text_ms": 29.44
+    },
+    "after": {
+      "n": 48,
+      "complete": 48,
+      "requests": 64,
+      "identical_requests": 0,
+      "request_bytes": 242256,
+      "reads": 28,
+      "approvals": 4,
+      "tool_schemas": 248,
+      "median_ms": 102.63,
+      "paired_streams": 40,
+      "median_first_delta_ms": 84.57,
+      "median_first_text_ms": 29.28
+    }
+  },
+  "cases": {
+    "greeting": {
+      "before": {
+        "n": 5,
+        "complete": 5,
+        "requests": 5,
+        "identical_requests": 0,
+        "request_bytes": 2675,
+        "reads": 0,
+        "approvals": 0,
+        "tool_schemas": 0,
+        "median_ms": 111.47,
+        "paired_streams": 5,
+        "median_first_delta_ms": 66.7,
+        "median_first_text_ms": 39.03
+      },
+      "after": {
+        "n": 5,
+        "complete": 5,
+        "requests": 5,
+        "identical_requests": 0,
+        "request_bytes": 2675,
+        "reads": 0,
+        "approvals": 0,
+        "tool_schemas": 0,
+        "median_ms": 83.03,
+        "paired_streams": 5,
+        "median_first_delta_ms": 52.92,
+        "median_first_text_ms": 37.95
+      }
+    },
+    "explain": {
+      "before": {
+        "n": 5,
+        "complete": 5,
+        "requests": 5,
+        "identical_requests": 0,
+        "request_bytes": 21680,
+        "reads": 0,
+        "approvals": 0,
+        "tool_schemas": 25,
+        "median_ms": 139.2,
+        "paired_streams": 5,
+        "median_first_delta_ms": 85.71,
+        "median_first_text_ms": 37.83
+      },
+      "after": {
+        "n": 5,
+        "complete": 5,
+        "requests": 5,
+        "identical_requests": 0,
+        "request_bytes": 2795,
+        "reads": 0,
+        "approvals": 0,
+        "tool_schemas": 0,
+        "median_ms": 76.07,
+        "paired_streams": 5,
+        "median_first_delta_ms": 48.44,
+        "median_first_text_ms": 28.72
+      }
+    },
+    "everyday": {
+      "before": {
+        "n": 5,
+        "complete": 5,
+        "requests": 5,
+        "identical_requests": 0,
+        "request_bytes": 21710,
+        "reads": 0,
+        "approvals": 0,
+        "tool_schemas": 25,
+        "median_ms": 147.27,
+        "paired_streams": 5,
+        "median_first_delta_ms": 88.51,
+        "median_first_text_ms": 39.3
+      },
+      "after": {
+        "n": 5,
+        "complete": 5,
+        "requests": 5,
+        "identical_requests": 0,
+        "request_bytes": 2825,
+        "reads": 0,
+        "approvals": 0,
+        "tool_schemas": 0,
+        "median_ms": 81.72,
+        "paired_streams": 5,
+        "median_first_delta_ms": 52.88,
+        "median_first_text_ms": 37.4
+      }
+    },
+    "list": {
+      "before": {
+        "n": 5,
+        "complete": 5,
+        "requests": 10,
+        "identical_requests": 0,
+        "request_bytes": 44743,
+        "reads": 0,
+        "approvals": 0,
+        "tool_schemas": 50,
+        "median_ms": 190.7,
+        "paired_streams": 0,
+        "median_first_delta_ms": null,
+        "median_first_text_ms": null
+      },
+      "after": {
+        "n": 5,
+        "complete": 5,
+        "requests": 0,
+        "identical_requests": 0,
+        "request_bytes": 0,
+        "reads": 0,
+        "approvals": 0,
+        "tool_schemas": 0,
+        "median_ms": 40.98,
+        "paired_streams": 0,
+        "median_first_delta_ms": null,
+        "median_first_text_ms": null
+      }
+    },
+    "lines": {
+      "before": {
+        "n": 5,
+        "complete": 5,
+        "requests": 10,
+        "identical_requests": 0,
+        "request_bytes": 45193,
+        "reads": 10,
+        "approvals": 0,
+        "tool_schemas": 50,
+        "median_ms": 199.4,
+        "paired_streams": 0,
+        "median_first_delta_ms": null,
+        "median_first_text_ms": null
+      },
+      "after": {
+        "n": 5,
+        "complete": 5,
+        "requests": 0,
+        "identical_requests": 0,
+        "request_bytes": 0,
+        "reads": 5,
+        "approvals": 0,
+        "tool_schemas": 0,
+        "median_ms": 56.42,
+        "paired_streams": 0,
+        "median_first_delta_ms": null,
+        "median_first_text_ms": null
+      }
+    },
+    "analyse": {
+      "before": {
+        "n": 5,
+        "complete": 5,
+        "requests": 10,
+        "identical_requests": 0,
+        "request_bytes": 49680,
+        "reads": 10,
+        "approvals": 0,
+        "tool_schemas": 60,
+        "median_ms": 221.03,
+        "paired_streams": 5,
+        "median_first_delta_ms": 168.3,
+        "median_first_text_ms": 29.2
+      },
+      "after": {
+        "n": 5,
+        "complete": 5,
+        "requests": 5,
+        "identical_requests": 0,
+        "request_bytes": 3915,
+        "reads": 5,
+        "approvals": 0,
+        "tool_schemas": 0,
+        "median_ms": 110.08,
+        "paired_streams": 5,
+        "median_first_delta_ms": 80.56,
+        "median_first_text_ms": 39.03
+      }
+    },
+    "compare": {
+      "before": {
+        "n": 5,
+        "complete": 5,
+        "requests": 15,
+        "identical_requests": 0,
+        "request_bytes": 76106,
+        "reads": 20,
+        "approvals": 0,
+        "tool_schemas": 90,
+        "median_ms": 274.88,
+        "paired_streams": 5,
+        "median_first_delta_ms": 232.29,
+        "median_first_text_ms": 28.37
+      },
+      "after": {
+        "n": 5,
+        "complete": 5,
+        "requests": 5,
+        "identical_requests": 0,
+        "request_bytes": 4025,
+        "reads": 10,
+        "approvals": 0,
+        "tool_schemas": 0,
+        "median_ms": 149.14,
+        "paired_streams": 5,
+        "median_first_delta_ms": 118.69,
+        "median_first_text_ms": 38.8
+      }
+    },
+    "attachment": {
+      "before": {
+        "n": 5,
+        "complete": 5,
+        "requests": 5,
+        "identical_requests": 0,
+        "request_bytes": 13705,
+        "reads": 0,
+        "approvals": 0,
+        "tool_schemas": 0,
+        "median_ms": 115.66,
+        "paired_streams": 5,
+        "median_first_delta_ms": 72.82,
+        "median_first_text_ms": 38.11
+      },
+      "after": {
+        "n": 5,
+        "complete": 5,
+        "requests": 5,
+        "identical_requests": 0,
+        "request_bytes": 13705,
+        "reads": 0,
+        "approvals": 0,
+        "tool_schemas": 0,
+        "median_ms": 80.12,
+        "paired_streams": 5,
+        "median_first_delta_ms": 51.92,
+        "median_first_text_ms": 28.65
+      }
+    },
+    "write_verify": {
+      "before": {
+        "n": 5,
+        "complete": 5,
+        "requests": 15,
+        "identical_requests": 0,
+        "request_bytes": 88306,
+        "reads": 0,
+        "approvals": 5,
+        "tool_schemas": 105,
+        "median_ms": 281.41,
+        "paired_streams": 5,
+        "median_first_delta_ms": 239.45,
+        "median_first_text_ms": 29.07
+      },
+      "after": {
+        "n": 5,
+        "complete": 5,
+        "requests": 15,
+        "identical_requests": 0,
+        "request_bytes": 88294,
+        "reads": 0,
+        "approvals": 5,
+        "tool_schemas": 105,
+        "median_ms": 266.06,
+        "paired_streams": 5,
+        "median_first_delta_ms": 233.45,
+        "median_first_text_ms": 29.47
+      }
+    },
+    "recovery": {
+      "before": {
+        "n": 5,
+        "complete": 5,
+        "requests": 15,
+        "identical_requests": 0,
+        "request_bytes": 76331,
+        "reads": 10,
+        "approvals": 0,
+        "tool_schemas": 90,
+        "median_ms": 277.98,
+        "paired_streams": 5,
+        "median_first_delta_ms": 231.28,
+        "median_first_text_ms": 29.25
+      },
+      "after": {
+        "n": 5,
+        "complete": 5,
+        "requests": 15,
+        "identical_requests": 0,
+        "request_bytes": 76325,
+        "reads": 5,
+        "approvals": 0,
+        "tool_schemas": 90,
+        "median_ms": 243.35,
+        "paired_streams": 5,
+        "median_first_delta_ms": 213.45,
+        "median_first_text_ms": 29.02
+      }
+    },
+    "repeated": {
+      "before": {
+        "n": 5,
+        "complete": 5,
+        "requests": 15,
+        "identical_requests": 0,
+        "request_bytes": 76636,
+        "reads": 15,
+        "approvals": 0,
+        "tool_schemas": 90,
+        "median_ms": 270.76,
+        "paired_streams": 5,
+        "median_first_delta_ms": 224.39,
+        "median_first_text_ms": 29.35
+      },
+      "after": {
+        "n": 5,
+        "complete": 5,
+        "requests": 15,
+        "identical_requests": 0,
+        "request_bytes": 76630,
+        "reads": 10,
+        "approvals": 0,
+        "tool_schemas": 90,
+        "median_ms": 229.81,
+        "paired_streams": 5,
+        "median_first_delta_ms": 198.35,
+        "median_first_text_ms": 29.47
+      }
+    },
+    "history": {
+      "before": {
+        "n": 5,
+        "complete": 5,
+        "requests": 5,
+        "identical_requests": 0,
+        "request_bytes": 12740,
+        "reads": 0,
+        "approvals": 0,
+        "tool_schemas": 0,
+        "median_ms": 129.24,
+        "paired_streams": 5,
+        "median_first_delta_ms": 81.56,
+        "median_first_text_ms": 29.05
+      },
+      "after": {
+        "n": 5,
+        "complete": 5,
+        "requests": 5,
+        "identical_requests": 0,
+        "request_bytes": 31625,
+        "reads": 0,
+        "approvals": 0,
+        "tool_schemas": 25,
+        "median_ms": 104.31,
+        "paired_streams": 5,
+        "median_first_delta_ms": 76.87,
+        "median_first_text_ms": 28.54
+      }
+    }
+  },
+  "live_api": "NOT_RUN",
+  "live_quality": "NOT_RUN",
+  "usage": null,
+  "billing": null,
+  "note": "Loopback. First delta is observed at Bridge.poll for paired streaming tasks. Total includes local-only tasks. Repeated fixture rounds are not provider cache hits. Request bytes use normalized UTF-8 JSON. No token estimates."
+}

@@ -92,7 +92,7 @@ function answerBubble(text,live=false){
 }
 function agentRow(text,live=false){
  const row=mk('div','message agent'),av=mk('img','avatar');
- av.src=ICON;av.alt='';row.append(av,answerBubble(text,live));
+ av.dataset.brandImage='true';av.src=themedBrandIcon();av.alt='';row.append(av,answerBubble(text,live));
  if(!live){
    const copy=proseButton('',text,'copy-answer');
    copy.title=tr('复制回复','Copy reply');copy.setAttribute('aria-label',copy.title);
@@ -101,6 +101,7 @@ function agentRow(text,live=false){
    const p=document.createElementNS(svg.namespaceURI,'path');
    p.setAttribute('d','M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2');
    svg.append(p);copy.append(svg);row.append(copy);
+   const voice=mk('button','speak-answer');voice.type='button';voice.title=tr('朗读回复','Read reply');voice.setAttribute('aria-label',voice.title);voice.textContent='◖))';voice.onclick=()=>speakLocal(text);row.append(voice);
  }
  return row;
 }

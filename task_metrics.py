@@ -42,6 +42,11 @@ def parse_provider_usage(usage):
                           "prompt_tokens_details.cached_tokens","input_tokens_details.cached_tokens")
     cache_write=_first_int(usage,"cache_creation_input_tokens","cache_creation_tokens","prompt_cache_write_tokens")
     cache_miss=_first_int(usage,"prompt_cache_miss_tokens")
+    if prompt is not None and ((cache_read is not None and cache_read>prompt) or
+            (cache_miss is not None and cache_miss>prompt) or
+            (cache_read is not None and cache_miss is not None and cache_read+cache_miss!=prompt)):
+        # Contradictory usage cannot support a hit rate.
+        cache_read=cache_miss=None
     if cache_miss is None and cache_read is not None and prompt is not None:
         cache_miss=max(0,prompt-cache_read)
     if cache_read is None and cache_miss is not None and prompt is not None:
@@ -104,7 +109,8 @@ class TaskBudget:
             self._mark("time_budget",f"达到任务时长预算上限（{self.max_seconds:g} 秒）")
             return True
         return False
-    def before_attempt(self):
+    def ensure_next_request(self):
+        """Check before allowing an action that would require another model step."""
         if self.exceeded:raise BudgetExceeded(self.exceeded_code,self.exceeded_message)
         if self.elapsed_seconds()>=self.max_seconds:
             raise self._mark("time_budget",f"达到任务时长预算上限（{self.max_seconds:g} 秒）")
@@ -112,6 +118,13 @@ class TaskBudget:
             raise self._mark("request_budget",f"达到模型请求预算上限（{self.max_model_requests} 次）")
         if self.observed_total_tokens>=self.max_total_tokens:
             raise self._mark("token_budget",f"达到 Token 预算上限（{self.max_total_tokens}；已观测 {self.observed_total_tokens}）")
+    def check_retry_delay(self,delay):
+        self.ensure_next_request()
+        if delay>=self.remaining_seconds():
+            raise self._mark("time_budget","限流等待将超出剩余任务时间，已停止重试")
+
+    def before_attempt(self):
+        self.ensure_next_request()
         self.requests_started+=1
         self.warn_if_close()
     def constrain_request(self,request):
@@ -139,7 +152,7 @@ class TaskMetrics:
         self.provider_id=provider_id;self.model=model;self.provider_kind=provider_kind;self.kind=kind
         self.budget=budget or TaskBudget()
         self.started_at=utc_now();self.started_mono=time.perf_counter()
-        self.api_calls=0;self.successful_responses=0;self.rate_limited_responses=0
+        self.api_calls=0;self.successful_responses=0;self.rate_limited_responses=0;self.duplicate_model_requests_blocked=0
         self.retries=0;self.retry_wait_seconds=0.0;self.errors=0;self.error_types={}
         self.input_tokens=0;self.output_tokens=0;self.total_tokens=0
         self.cache_read_tokens=0;self.cache_miss_tokens=0;self.cache_write_tokens=0
@@ -156,7 +169,8 @@ class TaskMetrics:
         self.api_calls+=1;self._attempt_starts.append(start)
 
     def on_text(self,text):
-        if self.first_text_ms is None and self._attempt_starts and text.strip():
+        from conversation_flow import visible_text
+        if self.first_text_ms is None and self._attempt_starts and visible_text(text):
             self.first_text_ms=round((time.perf_counter()-self._attempt_starts[-1])*1000,2)
     def after_response(self,response):
         start=self._attempt_starts.pop() if self._attempt_starts else time.perf_counter()
@@ -173,18 +187,29 @@ class TaskMetrics:
             payload=response.json()
         except Exception:payload=None
         usage=payload.get("usage") if isinstance(payload,dict) else None
+        self._observe_usage(usage)
+
+    def after_runtime_usage(self,usage):
+        """An observed model completion, without inventing an HTTP status."""
+        if self._attempt_starts:
+            self.api_duration_ms+=max(0.0,(time.perf_counter()-self._attempt_starts.pop())*1000.0)
+        self.successful_responses+=1
+        self._observe_usage(usage)
+
+    def _observe_usage(self,usage):
         parsed=parse_provider_usage(usage)
         self.budget.charge(parsed)
         if not parsed or parsed["prompt_tokens"] is None or parsed["completion_tokens"] is None:
             self.full_usage=False
         if not parsed:
+            self.last_prompt_tokens=None
             self.unknown_usage_responses+=1;return
         self.usage_responses+=1
         prompt=parsed["prompt_tokens"] if parsed["prompt_tokens"] is not None else 0
         completion=parsed["completion_tokens"] if parsed["completion_tokens"] is not None else 0
         total=parsed["total_tokens"]
         if total is None:total=prompt+completion
-        self.last_prompt_tokens=prompt
+        self.last_prompt_tokens=parsed["prompt_tokens"]
         self.input_tokens+=prompt;self.output_tokens+=completion;self.total_tokens+=total
         if parsed["cache_known"] and parsed["cache_read_tokens"] is not None and parsed["cache_miss_tokens"] is not None and parsed["prompt_tokens"] is not None:
             self.cache_reporting_responses+=1
@@ -213,13 +238,13 @@ class TaskMetrics:
                 "total_tokens":self.total_tokens,"cache_read_tokens":self.cache_read_tokens,
                 "cache_write_tokens":self.cache_write_tokens,"cache_miss_tokens":self.cache_miss_tokens,
                 "cache_known":self.cache_stats_known(),"model_requests":self.api_calls,
-                "unknown_requests":self.unknown_usage_responses,"api_calls":self.api_calls,
+                "unknown_requests":self.unknown_usage_responses,"api_calls":self.api_calls,"duplicate_model_requests_blocked":self.duplicate_model_requests_blocked,
                 "retries":self.retries,"errors":self.errors,"unknown_usage_responses":self.unknown_usage_responses}
     def to_record(self):
         return {"task_id":self.task_id,"conversation_id":self.conversation_id,"workspace":self.workspace,
                 "provider_id":self.provider_id,"provider_kind":self.provider_kind,"model":self.model,"kind":self.kind,
                 "started_at":self.started_at,"finished_at":self.finished_at,"duration_ms":self.duration_ms,
-                "api_duration_ms":round(self.api_duration_ms,1),"api_calls":self.api_calls,
+                "api_duration_ms":round(self.api_duration_ms,1),"api_calls":self.api_calls,"duplicate_model_requests_blocked":self.duplicate_model_requests_blocked,
                 "first_text_ms":self.first_text_ms,"first_request_ms":self.first_request_ms,
                 "observed_output_tps":round(self.output_tokens*1000/self.api_duration_ms,2) if
                     self.api_duration_ms>0 and self.output_tokens and self.full_usage and not self.errors else None,

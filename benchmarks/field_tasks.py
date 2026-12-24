@@ -151,6 +151,46 @@ class Trial:
         assert "May: 42 units" not in json.dumps(self.b._history.load("trial"))
         return "DOCX and PDF facts reached the peer exactly once. Fixed expected summary matched."
 
+    def generate(self):
+        from docx import Document
+        from openpyxl import load_workbook
+        self.b.add_workspace(str(self.workspace))
+        self.expected=("生成文件",)
+        rows=[["城市","交付量"],["杭州",42],["青岛",37]]
+        def answer(req,n):
+            if n==1:return tool("create_document",path="delivery.xlsx",title="交付量",rows=rows)
+            assert "SHA-256" in req["messages"][-1]["content"]
+            if n==2:return tool("create_document",path="delivery.docx",title="交付量",paragraphs=["合计 79 件。"],rows=rows)
+            assert n==3
+            return "两份文件均已核对。"
+        self.chat("请生成一个 Excel 表格和 Word 报告，列出杭州 42 件、青岛 37 件。",answer)
+        book=load_workbook(self.workspace/"delivery.xlsx",read_only=True)
+        try:assert list(book.active.values)==list(map(tuple,rows))
+        finally:book.close()
+        doc=Document(self.workspace/"delivery.docx")
+        assert doc.tables[0].cell(1,1).text=="42" and "79" in doc.paragraphs[1].text
+        history=self.b._history.load("trial")
+        files=history["messages"][-1]["files"]
+        assert len(files)==2 and len(self.approvals)==2
+        assert "杭州" in self.b.result_file("trial",files[0]["id"],"preview")["text"]
+        return "Created XLSX and DOCX with numeric cells and a table. Both reopened, checked and attached to history."
+
+    def organize(self):
+        self.expected=("批量移动",)
+        for path in ("one.md","two.txt","three.csv"):
+            (self.workspace/path).write_text(path+" body",encoding="utf8")
+        moves=[dict(source=n,destination="sorted/"+n) for n in ("one.md","two.txt","three.csv")]
+        def answer(req,n):
+            if n==1:return tool("organize_files",moves=moves)
+            assert "SHA-256" in req["messages"][-1]["content"] and n==2
+            return "3 个文件已分类。"
+        self.chat("批量整理文件，把 one.md、two.txt 和 three.csv 移到 sorted 文件夹。",answer)
+        assert len(self.approvals)==1
+        for row in moves:
+            assert (self.workspace/row["destination"]).read_text(encoding="utf8")==row["source"]+" body"
+            assert not (self.workspace/row["source"]).exists()
+        return "Moved three real files after one scoped decision. Verified the final set and every byte."
+
     def repair(self):
         self.policy=LOW
         self.expected=("本地执行权限授权","执行 PowerShell 命令")
@@ -188,6 +228,89 @@ class Trial:
         self.chat("glossary",after,cid="resumed")
         assert len(self.approvals)==1
         return "Reopened profile, recalled a project note after approval, verified removal on the next request."
+
+    def sources(self):
+        from unittest.mock import patch
+        from permission_policy import FULL
+        from public_search import results
+        self.policy=FULL
+        self.expected=("全机访问",)
+        query="Python official documentation"
+        feed=b"<rss><channel><item><title>Python docs (fixture)</title><link>https://docs.python.org/3/</link><description>FIXTURE_SOURCE</description></item></channel></rss>"
+        outbound=[]
+        def search(value):
+            outbound.append(value)
+            return results(feed)
+        def answer(req,n):
+            if n==1:return tool("web_search",query=query)
+            assert n==2 and "FIXTURE_SOURCE" in req["messages"][-1]["content"]
+            assert "https://docs.python.org/3/" in req["messages"][-1]["content"]
+            return "Fixture source: https://docs.python.org/3/"
+        with patch("public_search.search",side_effect=search):
+            reply=self.chat("/search "+query,answer)
+        assert outbound==[query] and "https://docs.python.org/3/" in reply
+        assert len(self.approvals)==1
+        return "Isolated RSS fixture through real search authorization and parser; exact public query only; live Bing NOT_RUN."
+
+    def desktop(self):
+        import os
+        import tkinter
+        from unittest.mock import patch
+        from desktop_actions import _visible_windows
+        if sys.platform!="win32":raise RuntimeError("Controlled Windows desktop fixture required")
+        self.b.add_workspace(str(self.workspace))
+        win=tkinter.Tk()
+        win.title("FIELD_CONTROLLED_PRIVATE_WINDOW")
+        win.geometry("360x120+120+120")
+        try:
+            win.update_idletasks();win.update()
+            rows=_visible_windows(only_pid=os.getpid())
+            assert rows,"Actual desktop window not visible"
+            name=rows[0][2].casefold()
+            before=len(self.requests)
+            # Only enumerate our own fixture. No user desktop contents.
+            with patch("desktop_actions._visible_windows",return_value=rows):
+                reply=self.chat("list open apps",lambda *a: (_ for _ in ()).throw(AssertionError("Unexpected model call")))
+            assert name in reply and "FIELD_CONTROLLED_PRIVATE_WINDOW" not in reply
+            assert len(self.requests)==before and not self.approvals
+            return "Actual Win32 enumeration of controlled Tk window; user-typed local action, zero model calls, no window titles. Focus tested separately."
+        finally:
+            win.destroy()
+
+    def background(self):
+        self.b.add_workspace(str(self.workspace))
+        cid=self.b.create_conversation(str(self.workspace))["conversation"]["id"]
+        settings=dict(workspace=str(self.workspace),mode=STRICT)
+        start=self.b.start_task("Start-Sleep -Seconds 20; Write-Output 'LATE_OUTPUT'",settings,cid,True)
+        assert start.get("ok")
+        deadline=time.monotonic()+15
+        accepted=False
+        stopped=False
+        state=None
+        while time.monotonic()<deadline and state is None:
+            for e in self.b.poll():
+                if e["kind"]=="approval":
+                    self.approvals.append(e["title"])
+                    self.b.answer(e["id"],True)
+                    if "PowerShell" in e["title"]:accepted=True
+                if e["kind"]=="done":state=e["state"]
+            if accepted and not stopped:
+                time.sleep(.3)
+                assert not self.b.exit_window()["ok"]
+                self.b.stop()
+                stopped=True
+            time.sleep(.02)
+        assert accepted and stopped and state=="cancelled",state
+        conv=self.b._history.load(cid)
+        assert not any("LATE_OUTPUT" in m["value"] for m in conv["messages"] if m["kind"]=="agent")
+        self.connect(self.base)
+        self.expected=()
+        def again(req,n):
+            assert n==1 and "LATE_OUTPUT" not in str(req)
+            return "Recovered"
+        assert self.chat("你好",again,cid=cid)=="Recovered"
+        self.recovery="cancelled command; profile reopened and new request completed"
+        return "Stopped a real disposable command, exit guarded while running, reopened profile, no late output or replay."
 
     def extension(self):
         hub=self.b.mcp_manage

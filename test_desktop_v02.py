@@ -177,7 +177,10 @@ class DesktopV02Tests(unittest.TestCase):
         ws=self.workspace();cid=self.new_conversation(ws)
         base_opts={"workspace":str(ws),"mode":"严格确认"}
         r=self.bridge.start_task("SECRET_FROM_ONE_TASK",{**base_opts,"provider_id":"p1test","model":"fake-one"},cid)
-        self.assertTrue(r.get("ok"),r);self.assertEqual(self.wait_event("reply")["value"],"answer one");self.wait_event("done")
+        # Windows cold graph import can take >15 s under concurrent packaging.
+        # Keep all scope, response, and request-count checks; only give first
+        # fixture initialization a bounded longer wait, not product API timeout.
+        self.assertTrue(r.get("ok"),r);self.assertEqual(self.wait_event("reply",timeout=40)["value"],"answer one");self.wait_event("done")
         p1_req=[x for x in srv.requests if "/p1/" in x["path"]]
         self.assertEqual(len(p1_req),1)
         r=self.bridge.start_task("NEW_TASK_FOR_P2",{**base_opts,"provider_id":"p2test","model":"fake-two"},cid)
@@ -217,7 +220,7 @@ class DesktopV02Tests(unittest.TestCase):
         p=self.bridge.save_preferences({"general":{"language":"en","startup":"resume_last","max_tool_calls":21,"personality":"custom","custom_style":"Explain concisely"},
             "appearance":{"theme":"dark","font_size":18,"density":"compact","sidebar_visible":False},"permissions":{"default_mode":"只读规划"}})
         self.assertTrue(p.get("ok"),p);cfg=p["config"]
-        self.assertEqual(cfg["appearance"],{"theme":"dark","font_size":18,"density":"compact","sidebar_visible":False})
+        self.assertEqual(cfg["appearance"],{"theme":"dark","font_size":18,"density":"compact","sidebar_visible":False,"accent_color":"#6B5BA8","signature_id":"","signature_startup":True,"signature_sidebar":True,"signature_animate":True,"signature_flow":True,"background_mode":"default","backgrounds":{},"material":50,"native_acrylic":True,"glass_scope":"layered","optical_profile":"auto","optical_target":0,"font_contrast":72,"background_shade":25,"glass_blur":50,"glass_refraction":70,"background_rendering":False,"background_fit":"cover","background_x":50,"background_y":50,"nickname":""})
         self.assertEqual(cfg["general"],{"language":"en","startup":"resume_last","max_tool_calls":21,"personality":"custom","custom_style":"Explain concisely"})
         self.assertEqual(cfg["permissions"]["default_mode"],"只读规划")
         fresh=Bridge(data_dir=self.data,credential_backend=self.backend).initial()["config"]
@@ -225,7 +228,7 @@ class DesktopV02Tests(unittest.TestCase):
         self.assertFalse(fresh["appearance"]["sidebar_visible"]);self.assertEqual(fresh["general"]["language"],"en")
         self.assertEqual(fresh["general"]["startup"],"resume_last");self.assertEqual(fresh["general"]["personality"],"custom");self.assertEqual(fresh["general"]["custom_style"],"Explain concisely")
         reset=self.bridge.reset_settings();self.assertTrue(reset.get("ok"),reset)
-        self.assertEqual(reset["config"]["appearance"],{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True})
+        self.assertEqual(reset["config"]["appearance"],{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True,"accent_color":"#6B5BA8","signature_id":"","signature_startup":True,"signature_sidebar":True,"signature_animate":True,"signature_flow":True,"background_mode":"default","backgrounds":{},"material":50,"native_acrylic":True,"glass_scope":"layered","optical_profile":"auto","optical_target":0,"font_contrast":72,"background_shade":25,"glass_blur":50,"glass_refraction":70,"background_rendering":False,"background_fit":"cover","background_x":50,"background_y":50,"nickname":""})
         self.assertEqual(reset["config"]["general"],{"language":"zh-CN","startup":"new_chat","max_tool_calls":12,"personality":"natural","custom_style":""})
         self.assertIsNone(self.backend.get("resetme"))
         self.assertNotIn("sk-reset-secret",(self.data/"settings.json").read_text(encoding="utf-8"))

@@ -8,3 +8,14 @@ pywebview==6.2.1
 mcp==1.30.0
 
 pypdf==6.21.4
+
+Pillow==13.0.0
+python-docx==1.2.0
+lxml==6.1.1
+openpyxl==3.1.5
+et-xmlfile==2.0.0
+defusedxml==0.7.1
+
+# Experimental official ChatGPT plan ID-token validation
+PyJWT==2.15.1
+cryptography==51.0.1

@@ -13,12 +13,14 @@ from urllib.parse import urlsplit
 
 from permission_policy import MODES, DEFAULT_MODES, STRICT
 from version_info import APP_VERSION
+from appearance_assets import normalize_preferences
 
 CONFIG_VERSION=2
 PROVIDER_KINDS={
     "deepseek":"DeepSeek",
     "kimi":"Kimi",
     "openai_compatible":"OpenAI",
+    "chatgpt_plan":"ChatGPT 订阅（实验）",
     "ollama":"Ollama",
     "custom":"自定义 OpenAI-compatible",
 }
@@ -29,6 +31,20 @@ PROVIDER_TEMPLATES={
     "ollama":{"name":"Ollama","kind":"ollama","base_url":"http://127.0.0.1:11434/v1","credential_mode":"none"},
     "custom":{"name":"自定义 OpenAI-compatible","kind":"custom","base_url":"","credential_mode":"windows"},
 }
+# Official key creation pages, never infer a browser destination from arbitrary URLs.
+PROVIDER_KEY_PAGES={
+    "api.deepseek.com":"https://platform.deepseek.com/api_keys",
+    "api.moonshot.cn":"https://platform.kimi.com/console/api-keys",
+    "api.moonshot.ai":"https://platform.kimi.com/console/api-keys",
+    "api.openai.com":"https://platform.openai.com/api-keys",
+}
+def provider_key_page(kind,base_url):
+    if kind not in ("deepseek","kimi","openai_compatible","custom") or not isinstance(base_url,str):return ""
+    try:
+        u=urlsplit(base_url)
+        if u.scheme!="https" or u.username or u.password or u.port not in (None,443):return ""
+        return PROVIDER_KEY_PAGES.get(u.hostname,"")
+    except (TypeError,ValueError):return ""
 THEMES={"system","light","dark"}
 LANGUAGES={"zh-CN","en","system"}
 DENSITIES={"comfortable","compact"}
@@ -57,15 +73,18 @@ def default_config():
     providers=[]
     return {
         "schema_version":CONFIG_VERSION,
+        "update_channel":"stable",
+        "dismissed_release_notice":"",
         "general":{"language":"zh-CN","startup":"new_chat","max_tool_calls":12,"personality":"natural","custom_style":""},
         "budgets":{"max_model_requests":12,"max_total_tokens":50000,"max_seconds":300},
-        "appearance":{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True},
+        "appearance":{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True,"accent_color":"#6B5BA8",**normalize_preferences({})},
         "permissions":{"default_mode":STRICT},
         "providers":providers,
         "selected_provider":"",
         "workspaces":[],
         "last_workspace":"",
         "last_conversation":"",
+        "favorite_models":[],
     }
 
 def _valid_base_url(value):
@@ -94,16 +113,29 @@ def _meta(raw):
     """Keep a small, non-secret capability hint object from /models metadata."""
     if not isinstance(raw,dict):return {}
     out={}
+    if type(raw.get("plan_priority")) is bool:out["plan_priority"]=raw["plan_priority"]
+    if isinstance(raw.get("plan_efforts"),list):
+        out["plan_efforts"]=[x for x in raw["plan_efforts"] if x in ("none","minimal","low","medium","high","xhigh","max","ultra","persistent")][:12]
     if isinstance(raw.get("owned_by"),str):out["owned_by"]=_text(raw["owned_by"],limit=80)
+    if isinstance(raw.get("display_name"),str):out["display_name"]=_text(raw["display_name"],limit=120)
     for k in ("context_length","max_model_len","context_window"):
-        if isinstance(raw.get(k),int) and 0<raw[k]<=100_000_000:
+        if type(raw.get(k)) is int and 0<raw[k]<=100_000_000:
             out["context_length"]=raw[k];break
     params=raw.get("supported_parameters")
     if isinstance(params,list):
         out["supported_parameters"]=[_text(x,limit=80) for x in params[:80] if isinstance(x,str)]
     caps=raw.get("capabilities")
     if isinstance(caps,dict):
-        out["capabilities"]={k:True for k in ("tool_calling","reasoning","reasoning_effort") if caps.get(k) is True}
+        out["capabilities"]={k:caps[k] for k in ("tool_calling","reasoning","reasoning_effort","vision","image_input","stream","stream_options","max_output_tokens") if type(caps.get(k)) is bool}
+    modalities=raw.get("input_modalities")
+    if not isinstance(modalities,list) and isinstance(raw.get("architecture"),dict):
+        modalities=raw["architecture"].get("input_modalities")
+    if isinstance(modalities,list):
+        out["input_modalities"]=list(dict.fromkeys(m for m in modalities[:20] if m in ("text","image","audio")))
+    if type(raw.get("max_output_tokens")) is int and 1<=raw["max_output_tokens"]<=100_000_000:
+        out["max_output_tokens"]=raw["max_output_tokens"]
+    if type(raw.get("max_output_tokens")) is bool:out["max_output_tokens"]=raw["max_output_tokens"]
+    if type(raw.get("vision")) is bool:out["vision"]=raw["vision"]
     for k in ("tool_calling","reasoning_effort"):
         if isinstance(raw.get(k),bool):out[k]=raw[k]
     effort=raw.get("effort")
@@ -112,6 +144,11 @@ def _meta(raw):
         levels=[x for x in effort.get("supported_levels",[]) if isinstance(x,str) and x in allowed] if isinstance(effort.get("supported_levels"),list) else []
         if levels:out["effort"]={"supported_levels":list(dict.fromkeys(levels)),"default_level":effort.get("default_level") if effort.get("default_level") in levels else levels[0]}
     return out
+
+
+def public_plan_label(profile_id):
+    """Stable non-identifying label; never include an OAuth email in UI/config."""
+    return "Account "+str(profile_id)[-8:].upper()
 
 
 def normalize_provider(raw,existing=None):
@@ -125,6 +162,9 @@ def normalize_provider(raw,existing=None):
     name=_text(raw.get("name"),PROVIDER_KINDS[kind],60) or PROVIDER_KINDS[kind]
     mode=_text(raw.get("credential_mode"),"none" if kind=="ollama" else "windows",20)
     if mode not in {"windows","session","none"}:raise ConfigError("未知密钥保存方式")
+    if kind=="chatgpt_plan" and (base!="https://api.openai.com/v1" or mode!="none" or not re.fullmatch(r"plan-[a-f0-9]{32}",pid)):
+        raise ConfigError("ChatGPT plan provider must be bound to its app-owned OAuth registration")
+    if kind=="chatgpt_plan":name="ChatGPT · "+public_plan_label(pid)
     models=[]
     if isinstance(raw.get("models"),list):
         for m in raw["models"]:
@@ -206,6 +246,10 @@ def normalize_config(raw):
     out["budgets"]["max_seconds"]=_int(budgets.get("max_seconds"),300,10,3600)
     appearance=raw.get("appearance") if isinstance(raw.get("appearance"),dict) else {}
     out["appearance"]["theme"]=appearance.get("theme") if appearance.get("theme") in THEMES else "system"
+    accent=appearance.get("accent_color")
+    out["appearance"]["accent_color"]=accent.upper() if isinstance(accent,str) and re.fullmatch(r"#[0-9A-Fa-f]{6}",accent) else "#6B5BA8"
+
+    out["appearance"].update(normalize_preferences(appearance))
     out["appearance"]["font_size"]=_int(appearance.get("font_size"),16,12,18)
     out["appearance"]["density"]=appearance.get("density") if appearance.get("density") in DENSITIES else "comfortable"
     out["appearance"]["sidebar_visible"]=appearance.get("sidebar_visible",True) if isinstance(appearance.get("sidebar_visible",True),bool) else True
@@ -219,6 +263,12 @@ def normalize_config(raw):
         seen.add(p["id"]);providers.append(p)
     out["providers"]=providers or seed["providers"]
     ids={p["id"] for p in out["providers"]}
+    valid_models={(p["id"],m) for p in out["providers"] for m in [p.get("selected_model"),*p.get("models",[])] if m}
+    favorites=raw.get("favorite_models",[])
+    for pair in favorites[:200] if isinstance(favorites,list) else []:
+        if not isinstance(pair,list) or len(pair)!=2 or not all(isinstance(v,str) for v in pair):continue
+        if tuple(pair) in valid_models and pair not in out["favorite_models"]:out["favorite_models"].append(pair)
+
     out["selected_provider"]=raw.get("selected_provider") if raw.get("selected_provider") in ids else next((p["id"] for p in providers if p["selected_model"]),"")
     workspaces=[]
     for item in raw.get("workspaces",[]) if isinstance(raw.get("workspaces"),list) else []:
@@ -230,6 +280,10 @@ def normalize_config(raw):
     out["last_workspace"]=last if last in workspaces else (workspaces[0] if workspaces else "")
     last_id=_text(raw.get("last_conversation"),"",80)
     out["last_conversation"]=last_id if re.fullmatch(r"[A-Za-z0-9_-]{1,80}",last_id) else ""
+    out["update_channel"]=raw.get("update_channel") if raw.get("update_channel") in ("stable","beta") else "stable"
+    from release_version import version_key
+    dismissed=raw.get("dismissed_release_notice")
+    out["dismissed_release_notice"]=dismissed if version_key(dismissed) else ""
     out["schema_version"]=CONFIG_VERSION
     return out
 
@@ -248,6 +302,12 @@ class ConfigStore:
                 if isinstance(version,int) and version>CONFIG_VERSION:
                     raise ValueError("配置来自更新版本的 Plume")
                 result=normalize_config(raw)
+                # Remove legacy email-derived provider labels from plaintext preferences.
+                # The protected OAuth vault and profile bindings are not changed.
+                providers=raw.get("providers",[])
+                if isinstance(providers,list) and any(isinstance(row,dict) and row.get("kind")=="chatgpt_plan" and "@" in str(row.get("name","")) for row in providers):
+                    try:self.save(result)
+                    except OSError:pass  # still use the sanitized in-memory configuration
                 return result
             except Exception as exc:
                 self.load_warning="配置文件无法读取，已使用默认值并保留原文件副本："+str(exc)[:180]

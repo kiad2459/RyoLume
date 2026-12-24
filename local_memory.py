@@ -85,6 +85,8 @@ class Memory:
                 cfg=settings({**self.config(scope),**d})
                 db.execute("INSERT OR REPLACE INTO options VALUES(?,?)",(scope,json.dumps(cfg)))
             elif op=="save":
+                # Serialize duplicate detection and insertion against concurrent saves.
+                db.execute("BEGIN IMMEDIATE")
                 kind=d["kind"]
                 if kind not in ("project","preference","session"):raise ValueError("Unknown scope")
                 if kind=="session" and not cid:raise ValueError("Conversation required")
@@ -103,8 +105,14 @@ class Memory:
                     if not r.rowcount:raise ValueError("Stale or unavailable entry")
                     db.execute("DELETE FROM terms WHERE nid=?",(nid,))
                 else:
-                    nid=db.execute("INSERT INTO notes VALUES(NULL,?,?,?,?,?,?,?,?,?)",vals).lastrowid
-                db.executemany("INSERT INTO terms VALUES(?,?)",[(t,nid) for t in sorted(terms(tags))])
+                    existing=db.execute("""SELECT id FROM notes WHERE scope=? AND cid=? AND kind=? AND
+                        body=? AND tags=? AND source=? AND expires=? AND active=? ORDER BY id LIMIT 1""",
+                        (*vals[:6],vals[7],vals[8])).fetchone()
+                    if existing:
+                        nid=existing["id"]
+                    else:
+                        nid=db.execute("INSERT INTO notes VALUES(NULL,?,?,?,?,?,?,?,?,?)",vals).lastrowid
+                db.executemany("INSERT OR IGNORE INTO terms VALUES(?,?)",[(t,nid) for t in sorted(terms(tags))])
             elif op=="delete":
                 db.execute("DELETE FROM notes WHERE id=? AND scope=? AND (cid='' OR cid=?)",(d["id"],scope,cid))
             elif op!="list":raise ValueError("Unknown operation")
@@ -132,5 +140,14 @@ class Memory:
                 score/=math.sqrt(len(words)*len(terms(row["tags"])))
             eligible.append((score,row))
         eligible.sort(key=lambda x:-x[0])
-        return [dict(id=r["id"],body=r["body"],source=r["source"],updated=r["updated"]) for _,r in eligible[:3]]
+        result=[]
+        seen=set()
+        for _,r in eligible:
+            # Preserve separate saved records, but never send identical text twice.
+            body=unicodedata.normalize("NFC",r["body"])
+            if body in seen:continue
+            seen.add(body)
+            result.append(dict(id=r["id"],body=r["body"],source=r["source"],updated=r["updated"]))
+            if len(result)==3:break
+        return result
 
