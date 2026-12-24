@@ -63,7 +63,20 @@ def requires_file(text):
         return False
     if re.search(r"^(?:如何|怎么|能否|怎样|why |how |can you explain )|[？?]$",text.strip(),re.I):
         return False
-    return bool(re.search(r"(?:\.docx|\.xlsx|\.csv|\bexcel\b|\bword\b|Word文档|Excel表格|电子表格|导出.{0,12}文件)",text,re.I))
+    return bool(re.search(r"(?:\.docx|\.xlsx|\.csv|\.md|\.txt|\bexcel\b|\bword\b|Word文档|Excel表格|电子表格|导出.{0,12}文件)",text,re.I))
+
+
+def explicit_output_name(text):
+    """Literal relative output immediately following an explicit create verb."""
+    from pathlib import PureWindowsPath
+    if not isinstance(text,str) or not requires_file(text):return None
+    phrase=re.split(_CREATE,text.lower(),maxsplit=1)[-1]
+    candidate=phrase.lstrip().lstrip(chr(34)+chr(39)+"`")
+    named=re.match(r"([\w./\\-]+\.(?:docx|xlsx|csv|md|txt))(?![\w.])",candidate,re.I)
+    if not named:return None
+    path=PureWindowsPath(named.group(1))
+    if path.anchor or any(p in {".",".."} or ":" in p for p in path.parts):return None
+    return path.as_posix().casefold()
 
 
 def delivered(text,root,receipts):
@@ -77,6 +90,9 @@ def delivered(text,root,receipts):
     from task_files import load_receipt
     phrase=re.split(_CREATE,text.lower(),maxsplit=1)[-1]
     formats=set(re.findall(r"\.(docx|xlsx|csv|md|txt)(?![a-z0-9])",phrase))
+    # A named output is a stronger obligation than its extension.
+    expected=explicit_output_name(text)
+    name_found=expected is None
     if not formats:
         if re.search(r"(?<![a-z])excel(?![a-z])|电子表格",phrase):formats.add("xlsx")
         if re.search(r"(?<![a-z])word(?![a-z])",phrase):formats.add("docx")
@@ -88,5 +104,39 @@ def delivered(text,root,receipts):
         try:load_receipt(root,receipt,"folder")
         except (OSError,ValueError):continue
         found.add(ext)
-        if not formats or formats<=found:return True
+        if expected:
+            actual=Path(receipt["path"]).as_posix().casefold()
+            name_found |= (actual==expected if "/" in expected else actual.rsplit("/",1)[-1]==expected)
+        if name_found and (not formats or formats<=found):return True
     return False
+
+
+def requires_move(text):
+    """Explicit file sorting/moving, not a request to explain how to do it."""
+    return ("organize_files" in file_intents(text) and not re.search(
+        r"^(?:如何|怎么|能否|为什么|why |how |can you explain )|[？?]$", text.strip(), re.I))
+
+
+def moves_delivered(root,moves):
+    """Read back all final moved destinations; a move receipt is not a promise."""
+    from task_files import load_receipt, workspace_path, MOVABLE
+    if not moves:return False
+    destinations={item["path"] for item in moves}
+    try:
+        for item in moves:
+            load_receipt(root,item,"folder")
+            for source in item["sources"]:
+                if source in destinations:continue
+                if workspace_path(root,source,MOVABLE).exists():return False
+    except (OSError,ValueError,KeyError,TypeError):return False
+    return True
+
+
+def track_move(moves,item):
+    """Track verified movement separately from ordinary output receipts."""
+    if item.get("kind")!="moved" or not item.get("source"):return
+    new=dict(item,sources=[item["source"]]);new.pop("source",None)
+    for old in list(moves):
+        if old["path"]==item["source"] and old["sha256"]==item["sha256"] and old["size"]==item["size"]:
+            new["sources"]=[*old["sources"],item["source"]];moves.remove(old)
+    moves.append(new)

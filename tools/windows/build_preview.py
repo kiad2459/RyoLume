@@ -67,10 +67,11 @@ def require_tests(report):
     cases=json.loads((report/"field.json").read_text("utf8"))
     assert cases["version"]==APP_VERSION and len(cases["tasks"])==10
     assert {x["id"] for x in cases["tasks"]}==set(range(1,11))
-    assert all(x["status"]=="PASS" or x["id"]==7 and x["status"]=="NOT_IMPLEMENTED" for x in cases["tasks"])
+    assert all(x["status"]=="PASS" for x in cases["tasks"]), "Candidate desktop task coverage is incomplete"
     for name in ("optical_real_helper_idle_stop","workspace_centered_on_menu","workspace_expands_below_titlebar",
                  "workspace_escape_restores_focus","video_static_frame_extraction","cancelled_video_is_detached",
-                 "signature_original_rail_only","signature_flow_optional","workbook_on_disk","local_read_no_api"):
+                 "signature_original_rail_only","signature_flow_optional","workbook_on_disk","local_read_no_api",
+                 "model_thinking_vector_activity_in_chat","effort_expand_above_without_shifting_controls","effort_level_text_does_not_jump_controls","workspace_label_change_no_layout_jump","workspace_long_name_truncates_without_title_movement"):
         assert view["checks"][name]["ok"],name
     pair=json.loads((report/"comparison.json").read_text("utf8"))
     assert pair["versions"][-1]==APP_VERSION and pair["status"]=="PASS" and not pair["regressions"]

@@ -252,6 +252,31 @@ class Trial:
         assert len(self.approvals)==1
         return "Isolated RSS fixture through real search authorization and parser; exact public query only; live Bing NOT_RUN."
 
+    def desktop(self):
+        import os
+        import tkinter
+        from unittest.mock import patch
+        from desktop_actions import _visible_windows
+        if sys.platform!="win32":raise RuntimeError("Controlled Windows desktop fixture required")
+        self.b.add_workspace(str(self.workspace))
+        win=tkinter.Tk()
+        win.title("FIELD_CONTROLLED_PRIVATE_WINDOW")
+        win.geometry("360x120+120+120")
+        try:
+            win.update_idletasks();win.update()
+            rows=_visible_windows(only_pid=os.getpid())
+            assert rows,"Actual desktop window not visible"
+            name=rows[0][2].casefold()
+            before=len(self.requests)
+            # Only enumerate our own fixture. No user desktop contents.
+            with patch("desktop_actions._visible_windows",return_value=rows):
+                reply=self.chat("list open apps",lambda *a: (_ for _ in ()).throw(AssertionError("Unexpected model call")))
+            assert name in reply and "FIELD_CONTROLLED_PRIVATE_WINDOW" not in reply
+            assert len(self.requests)==before and not self.approvals
+            return "Actual Win32 enumeration of controlled Tk window; user-typed local action, zero model calls, no window titles. Focus tested separately."
+        finally:
+            win.destroy()
+
     def background(self):
         self.b.add_workspace(str(self.workspace))
         cid=self.b.create_conversation(str(self.workspace))["conversation"]["id"]

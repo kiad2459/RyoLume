@@ -33,7 +33,8 @@ from config_store import (APP_VERSION, PROVIDER_KINDS, PROVIDER_TEMPLATES, PROVI
                           normalize_provider)
 from core import Endpoint, Tools, ScopedFileCache
 from credential_store import CredentialError, CredentialManager
-from history_store import ConversationStore, utc_now
+from history_store import ConversationStore, utc_now, scope_digest
+from task_journal import TaskJournal, continuation_requested
 from permission_policy import MODES, STRICT, PLAN, LOW, WORKSPACE, FULL, PermissionPolicy, SessionConsent
 from agent_engine import agent_run, IncompleteAnswer
 from rate_limit import AgentCancelled
@@ -993,7 +994,7 @@ class Bridge:
     def check_updates(self,force=False):
         from update_install import can_install
         result=self._updates.check(force is True,self._config.get("update_channel","stable"))
-        result["auto_restart_available"]=can_install(ROOT,APP_VERSION)
+        result["auto_restart_available"]=result.get("status")=="available" and can_install(ROOT,APP_VERSION)
         return result
 
     def install_update_and_restart(self,version):
@@ -1023,8 +1024,10 @@ class Bridge:
         if not isinstance(version,str):return {"ok":False,"error":"Invalid release"}
         try:return self._updates.download(version,self._config.get("update_channel","stable"))
         except (OSError,UpdateError) as exc:
+            from resumable_download import DownloadInterrupted
             timed_out=isinstance(exc,TimeoutError) or isinstance(getattr(exc,"reason",None),TimeoutError) or "timed out" in str(exc).lower()
-            return {"ok":False,"error":str(exc)[:250],"reason":"timeout" if timed_out else "download_error"}
+            reason="timeout" if timed_out else "interrupted" if isinstance(exc,DownloadInterrupted) else "download_error"
+            return {"ok":False,"error":str(exc)[:250],"reason":reason}
     def update_download_progress(self):
         return self._updates.progress()
     def open_update_page(self):
@@ -1356,6 +1359,41 @@ class Bridge:
                 context_ms=round((time.perf_counter()-assembling)*1000,2)
                 display_task=task+("\n\n📎 "+", ".join(a["name"]+(" ["+str(a["start"])+"–"+str(a["end"])+"]" if (a["start"],a["end"])!=(1,a["count"]) else "") for a in attached) if attached else "")
                 self._task_seq+=1;task_id="t-"+str(self._task_seq)+"-"+_secrets.token_hex(3)
+                effect_journal=None;resume_goal=None;resume_checkpoint=None;resume_receipts=[]
+                resume=continuation_requested(task) and bool(conv.get("checkpoint")) and not manual and not local
+                if resume:
+                    previous=conv.get("checkpoint")
+                    if (not previous or not previous.get("can_draft") or not scope_key
+                            or previous.get("scope")!=scope_digest(scope_key)
+                            or path!="tools" or runtime or attached or chosen_skill or chosen_plugins
+                            or settings.get("use_mcp") is True or team or persistent):
+                        return {"error":"Cannot safely resume this task in the current scope. Review the prior task and give a new explicit instruction; no previous tool operation was replayed."}
+                    resume_checkpoint=previous["task_id"]
+                    journal_path=self.data_dir/"task-journals"/(resume_checkpoint+".json")
+                    if not journal_path.is_file():
+                        return {"error":"The prior task has no durable tool journal. Inspect its results and specify the remaining work; nothing was replayed."}
+                if path=="tools" and not runtime and not manual:
+                    effect_journal=TaskJournal(self.data_dir/"task-journals",task_id,session_id,scope_key,previous=resume_checkpoint,goal_index=len(prior),goal_text=display_task)
+                    if resume_checkpoint:
+                        index=effect_journal.goal_index
+                        if (type(index) is not int or not 0<=index<=previous["first"]<len(prior)
+                                or prior[index].get("kind")!="user" or not effect_journal.goal_matches(prior[index].get("value"))):
+                            effect_journal.finish("failed")
+                            return {"error":"Prior objective is not available safely. Please specify the outstanding work."}
+                        resume_goal=prior[index]["value"]
+                        # The user explicitly resumed this exact scoped turn. Only
+                        # previously persisted receipt metadata may be reused;
+                        # all actual bytes are revalidated at finalization.
+                        from task_files import record_receipt,load_receipt
+                        for message in prior[previous["first"]+1:]:
+                            for item in message.get("files",[]):
+                                try:load_receipt(workspace,item,"folder")
+                                except (OSError,ValueError,KeyError,TypeError):continue
+                                record_receipt(resume_receipts,item)
+                        recovery=effect_journal.recovery_summary()
+                        prompt += "\n\nExplicit continuation of the same prior user objective (not prior tool output):\n"+resume_goal
+                        prompt += ("\nRecovery journal: "+str(recovery["possible_effects"])+" possible previous effects; "
+                                   +str(recovery["unsettled_effects"])+" have no observed return. Inspect current state before taking action. Never replay a matching effect; ask for a new user instruction if necessary.")
                 conv=self._history.begin_turn(conv,task_id,display_task,scope_key,
                     can_draft=bool(scope_key and new_provider_flow and not
                         (attached or chosen_skill or chosen_plugins or settings.get("use_mcp") or runtime or persistent or team)))
@@ -1393,7 +1431,8 @@ class Bridge:
             actual_prompt=prompt
             commands=set()
             evidence=[]
-            files=[]
+            files=list(resume_receipts)
+            move_receipts=[]
             def verified(value):
                 evidence.append(value)
                 self._history.add_message(session_id,"info","Evidence · "+value,local_only=manual or local or grounded or sent_memory or bool(attached))
@@ -1500,6 +1539,7 @@ class Bridge:
                 if permitted:
                     if manual:phase("running_tool","正在执行命令")
                     elif local or read_plan:phase("running_tool","正在读取工作区")
+                    elif path=="tools" and not runtime:phase("preparing","正在准备执行引擎")
                     else:phase("waiting_model","正在分析" if attached else "正在思考")
                     if policy.mode==FULL and not local:
                         from account_access import AccountTools
@@ -1512,7 +1552,8 @@ class Bridge:
                     t.access_guard=lambda action:not t.chat_only and access(action)
                     t.command_guard=command_guard
                     t.joint_command_review=not manual and policy.mode==FULL
-                    t.user_text=task
+                    t.user_text=resume_goal or task
+                    t.task_journal=effect_journal
                     t.team_mode=team
                     t.team_review_guard=lambda:not refused and current()
                     redactor=StreamRedactor(key,lambda text:self._emit("delta",text,conversation=session_id,task_id=task_id)
@@ -1549,7 +1590,11 @@ class Bridge:
                     t.remote_guard=allow_workspace_transfer
                     t.evidence=verified
                     from task_files import record_receipt
-                    t.receipt=lambda item:record_receipt(files,item)
+                    from task_intent import track_move
+                    def receipt(item):
+                        track_move(move_receipts,item)
+                        record_receipt(files,item)
+                    t.receipt=receipt
                     t.document_cache=self._attachment_cache
                     t.private_value=lambda output:bool(key and len(key)>=8 and key in output)
                     t.file_audit=lambda detail:self._audit.append("已核验文件",task_id+" · "+detail,"verified")
@@ -1636,11 +1681,14 @@ class Bridge:
                         if not self._stop.is_set() and not visible_text(result_text):
                             raise IncompleteAnswer("本次没有收到回答，请稍后重新发送。")
                         result_text=self._clean(str(result_text),key)
-                        from task_intent import requires_file,delivered
+                        from task_intent import requires_file,delivered,requires_move,moves_delivered
                         if getattr(t,"file_denied",False):
                             final_state="cancelled"
                             result_text="已拒绝本次文件操作。"
-                        elif requires_file(task) and not delivered(task,t.root,files):
+                        elif requires_move(resume_goal or task) and not moves_delivered(t.root,move_receipts):
+                            final_state="paused"
+                            result_text="未能验证请求的文件移动，任务未标记为完成。请查看执行记录或确认文件实际位置。"
+                        elif requires_file(resume_goal or task) and not delivered(resume_goal or task,t.root,files):
                             final_state="paused"
                             if result_text.rstrip().endswith(("?","？")):
                                 result_text+="\n\n尚未生成文件。"
@@ -1693,6 +1741,10 @@ class Bridge:
                         delta=None
                     self._emit("reply",result_text,conversation=session_id,task_id=task_id,status=final_state,files=files)
                     if delta is not None:self._emit("usage",updated["usage"],conversation=session_id,task_id=task_id)
+                if effect_journal is not None:
+                    try:effect_journal.finish(final_state)
+                    except (OSError,ValueError):
+                        self._emit("info","Task journal could not be finalized. Do not replay previous effects automatically.",conversation=session_id,task_id=task_id)
                 try:
                     metrics.finish(final_state,result_text or "")
                     record=metrics.to_record()

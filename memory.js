@@ -266,6 +266,7 @@ function chooseEffortIndex(index){
   }
   renderEffortSlider();
 }
+$('effortInline').addEventListener('keydown',event=>{if(event.key==='Escape'&&effortExpanded){event.preventDefault();event.stopPropagation();effortExpanded=false;renderEffortSlider();$('quickEffortPick').focus({preventScroll:true})}});
 const effortRange=$('effortSlider');
 effortRange.addEventListener('pointerdown',()=>{if(effortRange.disabled)return;effortDragging=true;effortRange.step='any';});
 effortRange.addEventListener('input',e=>{

@@ -490,7 +490,10 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
       </div>
       <div id="scroll" class="chat-scroll">
         <section id="chat" class="chat" aria-live="polite"></section>
-        <div id="activity" class="activity" hidden><span class="activity-spinner" aria-hidden="true"></span><span id="activityText">正在准备任务…</span></div>
+        <div id="activity" class="activity" hidden role="status" aria-live="polite" aria-atomic="true">
+          <div class="task-beacon"><svg viewBox="0 0 32 32" aria-hidden="true"><circle class="beacon-ring" cx="16" cy="16" r="13"/><path class="beacon-orbit" d="M16 3a13 13 0 0 1 13 13"/><g class="beacon-lines"><path d="M10 16v-3m0 3v3"/><path d="M16 16v-6m0 6v6"/><path d="M22 16v-3m0 3v3"/></g></svg></div>
+          <div class="activity-copy"><strong id="activityText">正在准备任务</strong><span id="activityDetail"></span></div><time id="activityClock" aria-hidden="true">00:00</time>
+        </div>
       </div>
       <div class="composer-wrap" id="composerWrap">
         <div id="composer">
@@ -944,6 +947,7 @@ function showToast(message,kind,timeout){
 const i18nOriginals=new WeakMap();const i18nAttrOriginals=new WeakMap();let i18nBusy=false,i18nTimer=null;
 function resolveLocale(){const lang=(state.config&&state.config.general&&state.config.general.language)||'zh-CN';if(lang==='en')return'en';if(lang==='zh-CN')return'zh-CN';const sys=String(navigator.language||'zh-CN').toLowerCase();return sys.indexOf('zh')===0?'zh-CN':'en';}
 Object.assign(I18N_EN,{"后台继续渲染动效":"Continue animations in background","玻璃模糊度":"Glass blur","玻璃折射强度":"Glass refraction","文档": "Documents", "表格": "Spreadsheets", "图片": "Images", "代码与文本": "Code & text", "视频关键帧": "Video keyframes", "全部支持文件": "All supported files", "个性外观 · Personal appearance": "Personal appearance", "背景布局": "Background layout", "默认": "Default", "全局连续图片": "Continuous wallpaper", "侧栏与对话区分开": "Separate sidebar and conversation", "启动页 · 默认": "Startup · Default", "启动页 · 已选图片": "Startup · Custom image", "侧栏 · 默认": "Sidebar · Default", "侧栏 · 已选图片": "Sidebar · Custom image", "全局 · 默认": "Global · Default", "全局 · 已选图片": "Global · Custom image", "对话区 · 默认": "Conversation · Default", "对话区 · 已选图片": "Conversation · Custom image", "选择图片": "Choose image", "图片方式": "Image fit", "填充": "Cover", "适应": "Contain", "居中": "Center", "水平位置": "Horizontal position", "垂直位置": "Vertical position", "背景遮罩": "Wallpaper shading", "玻璃质感": "Glass material", "液态玻璃　　磨砂　　实色": "Liquid glass · Frosted · Solid", "希望我如何称呼你？": "How should I address you?", "应用": "Apply", "恢复外观默认": "Reset appearance", "本地图片与取色，无 API 请求；玻璃预览使用局部矢量折射，低性能环境可保留基本透明效果。": "Local pictures and color extraction; no API calls. Preview uses local vector refraction with a lightweight fallback.", "语音输入": "Voice input", "例如：纸谢": "e.g. Ryo", "材质实时预览": "Live material preview", "推荐颜色": "Suggested accents", "停止语音输入": "Stop voice input", "正在聆听… 点击停止": "Listening… click to stop"});
+Object.assign(I18N_EN,{"正在准备任务": "Preparing task", "正在初始化执行环境与上下文": "Initializing execution and context", "正在核对模型连接": "Checking model connection", "等待授权运行环境就绪": "Waiting for the authorized runtime", "模型正在处理": "Model is working", "等待模型返回可见内容或工具调用": "Waiting for visible output or a tool call", "正在生成回答": "Generating response", "已收到模型文本，正在实时呈现": "Model text received and streaming", "Agent 正在执行": "Agent is working", "正在使用工具或读取所选资料": "Using tools or reading selected material", "等待操作确认": "Waiting for confirmation", "确认或拒绝后才能继续": "Approve or decline to continue", "模型服务暂时限流": "Provider rate limit", "正在等待可用的请求机会": "Waiting before the next request", "正在停止任务": "Stopping task", "正在结束当前执行": "Finishing cancellation"});
 function localize(text){const key=String(text);if(resolveLocale()==='en'&&Object.prototype.hasOwnProperty.call(I18N_EN,key))return I18N_EN[key];if(resolveLocale()==='en'){const comp=translateComposite(key);if(comp!==key)return comp;}return key;}
 function translateComposite(text){
   if(resolveLocale()!=='en')return text;let m=null;
@@ -1332,7 +1336,7 @@ function updateRunningControls(){
   $('resetSettings').disabled=r; $('revokeAllGrants').disabled=!state.grants.length;
   updateManualState();renderCodex();if(typeof renderPersistent==="function")renderPersistent();
   if(typeof renderAttachments==="function")renderAttachments();
-  $('activity').hidden=true;
+  refreshTaskActivity();
   $('extensions').disabled=r;openLibrary.disabled=r;
   $('settingsView').querySelectorAll('.settings-section').forEach(panel=>{
     panel.inert=r&&!['diagnostics','permissions'].includes(panel.dataset.panel);
@@ -1341,6 +1345,44 @@ function updateRunningControls(){
   syncSelects();
 }
 function setReadyStatus(text){ $('status').textContent=text||'就绪'; renderRuntimeStatus(); }
+let taskActivityStarted=null,taskActivityTimer=null;
+const activeActivityStates=new Set(['preparing','preparing_account','waiting_model','writing','running_tool','waiting_approval','rate_limited','stopping']);
+function updateTaskClock(){
+  if(taskActivityStarted===null||$('activity').hidden||document.hidden)return;
+  const elapsed=Math.max(0,Math.floor((performance.now()-taskActivityStarted)/1000));
+  const time=String(Math.floor(elapsed/60)).padStart(2,'0')+':'+String(elapsed%60).padStart(2,'0');
+  if($('activityClock').textContent!==time)$('activityClock').textContent=time;
+  $('activity').dataset.elapsed=String(elapsed);
+}
+function startTaskActivity(){
+  if(taskActivityStarted===null){taskActivityStarted=performance.now();taskActivityTimer=setInterval(updateTaskClock,500);}
+}
+function endTaskActivity(){
+  if(taskActivityTimer!==null)clearInterval(taskActivityTimer);
+  taskActivityStarted=null;taskActivityTimer=null;$('activity').hidden=true;delete $('activity').dataset.phase;delete $('activity').dataset.elapsed;
+}
+function refreshTaskActivity(){
+  const activity=$('activity'),phase=state.task?.state||'preparing';
+  if(!state.running||!activeActivityStates.has(phase)){activity.hidden=true;return;}
+  startTaskActivity();
+  const content={
+    preparing:[tr('正在准备任务','Preparing task'),tr('正在初始化执行环境与上下文','Initializing execution and context')],
+    preparing_account:[tr('正在核对模型连接','Checking model connection'),tr('等待授权运行环境就绪','Waiting for the authorized runtime')],
+    waiting_model:[tr('模型正在处理','Model is working'),tr('等待模型返回可见内容或工具调用','Waiting for visible output or a tool call')],
+    writing:[tr('正在生成回答','Generating response'),tr('已收到模型文本，正在实时呈现','Model text received and streaming')],
+    running_tool:[tr('Agent 正在执行','Agent is working'),tr('正在使用工具或读取所选资料','Using tools or reading selected material')],
+    waiting_approval:[tr('等待操作确认','Waiting for confirmation'),tr('确认或拒绝后才能继续','Approve or decline to continue')],
+    rate_limited:[tr('模型服务暂时限流','Provider rate limit'),tr('正在等待可用的请求机会','Waiting before the next request')],
+    stopping:[tr('正在停止任务','Stopping task'),tr('正在结束当前执行','Finishing cancellation')]
+  }[phase];
+  const follow=nearEnd(),changed=activity.hidden||activity.dataset.phase!==phase;
+  activity.dataset.phase=phase;activity.hidden=false;
+  if($('activityText').textContent!==content[0])$('activityText').textContent=content[0];
+  if($('activityDetail').textContent!==content[1])$('activityDetail').textContent=content[1];
+  updateTaskClock();
+  if(changed&&follow)requestAnimationFrame(()=>{const scroll=$('scroll');scroll.scrollTop=scroll.scrollHeight;});
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshTaskActivity();updateTaskClock();}});
 function setTaskState(nextState,label){
   const phase={preparing:tr('准备中','Preparing'),waiting_model:label==='协作 · 规划中'?tr('协作 · 规划中','Team · planning'):label==='协作 · 复核中'?tr('协作 · 复核中','Team · reviewing'):label==='正在分析'?tr('正在分析','Analyzing'):tr('正在思考','Thinking'),
     preparing_account:tr('正在核对订阅','Checking subscription'),running_tool:label==='正在读取工作区'?tr('正在读取工作区','Reading workspace'):tr('正在执行','Working'),waiting_approval:tr('等待确认','Review'),rate_limited:tr('限流重试','Rate limited'),writing:tr('正在回答','Replying')};
@@ -1348,14 +1390,13 @@ function setTaskState(nextState,label){
   state.task={state:nextState,label:label||''};
   const map={preparing:'准备中',waiting_model:'等待模型',running_tool:'执行中',waiting_approval:'等待批准',rate_limited:'限流重试',complete:'已完成',cancelled:'已停止',failed:'任务失败',paused:'已暂停',budget_exceeded:'预算暂停'};
   $('status').textContent=map[nextState]||label||nextState||'运行中';
-  if(nextState==='complete'||nextState==='cancelled'||nextState==='failed'||nextState==='paused'||nextState==='budget_exceeded'){ $('activity').hidden=true; }
-  else{ $('activity').hidden=true; $('activityText').textContent=''; }
+  refreshTaskActivity();
   renderRuntimeStatus();
 }
 function setRunning(flag){
   state.running=flag;
-  if(flag){ $('activity').hidden=true; state.task=state.task||{state:'preparing',label:'正在准备任务…'}; }
-  else{ $('activity').hidden=true; state.task=null; $('stop').disabled=false; }
+  if(flag){ startTaskActivity(); state.task=state.task||{state:'preparing',label:'正在准备任务…'}; }
+  else{ endTaskActivity(); state.task=null; $('stop').disabled=false; }
   updateRunningControls();
 }
 function autoGrow(){ const input=$('input'); input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,150)+'px'; }

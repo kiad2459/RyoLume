@@ -42,6 +42,13 @@ def _wait(window, expr, timeout=18, label=''):
         excerpt=window.evaluate_js("document.body.innerText.slice(0,1200)")
         errs=window.evaluate_js("JSON.stringify(window.__PLUME_JS_ERRORS__||[])+' '+String(window.__PLUME_SELF_CHECK_ERROR__||'')")
     except Exception:excerpt='';errs=''
+    if label=="local scope":
+        import sys
+        stacks=[]
+        for tid, frame in sys._current_frames().items():
+            if tid==threading.get_ident():continue
+            stacks.append([f"{Path(f.filename).name}:{f.lineno}:{f.name}" for f in traceback.extract_stack(frame)[-18:]])
+        errs=str(errs)+" | cold tool stacks: "+repr(stacks)
     raise AssertionError("等待界面超时："+(label or expr)+" | "+last+" | "+str(excerpt)+" | "+str(errs))
 
 def _get(window,expr):
@@ -57,7 +64,7 @@ def _run_selfcheck(window,bridge):
     stage("starting")
     from version_info import APP_VERSION
     checks={};metrics={};server_holder={}
-    release_stream=threading.Event()
+    release_stream=threading.Event(); allow_first_text=threading.Event(); allow_first_text.set()
     def check(name,condition,detail=None):
         checks[name]={"ok":bool(condition)}
         if detail is not None:checks[name]["detail"]=detail
@@ -121,6 +128,7 @@ def _run_selfcheck(window,bridge):
                     self.wfile.flush()
                 try:
                     chunk(dict(reasoning_content="PRIVATE_REASONING"))
+                    if not allow_first_text.wait(10):return
                     chunk(dict(content="**先到的正文**"))
                     if release_stream.wait(12):
                         chunk(dict(content="，随后是结论。"),"stop")
@@ -456,6 +464,22 @@ def _run_selfcheck(window,bridge):
         })()""")
         metrics["workspace_titlebar"]=pos
         check("workspace_centered_on_menu",pos["fits"] and pos["offset"]<=.55,pos)
+        check("workspace_label_change_no_layout_jump",window.evaluate_js("""(()=>{
+          const name=$('workspaceName'),original=name.textContent,button=$('workspaceBtn'),brand=document.querySelector('.titlebar-brand');
+          const snapshot=()=>[button.getBoundingClientRect().width,brand.getBoundingClientRect().left,$('themeQuick').getBoundingClientRect().left];
+          try{name.textContent='A';const before=snapshot();name.textContent='Extremely long workspace name that should never move titlebar';const after=snapshot();
+          return before.every((n,i)=>Math.abs(n-after[i])<.6)&&(getComputedStyle(name).display==='none'||name.scrollWidth>name.clientWidth)}finally{name.textContent=original}
+        })()"""))
+        window.resize(1120,760)
+        _wait(window,"innerWidth>=900 && getComputedStyle($('workspaceName')).display!=='none'",5,"wide workspace label")
+        check("workspace_long_name_truncates_without_title_movement",window.evaluate_js("""(()=>{
+          const name=$('workspaceName'),original=name.textContent,button=$('workspaceBtn'),brand=document.querySelector('.titlebar-brand');
+          const snapshot=()=>[button.getBoundingClientRect().width,brand.getBoundingClientRect().left,$('themeQuick').getBoundingClientRect().left];
+          try{name.textContent='A';const before=snapshot();name.textContent='Extremely long workspace name that should never move titlebar';const after=snapshot();
+          return before.every((n,i)=>Math.abs(n-after[i])<.6)&&name.scrollWidth>name.clientWidth}finally{name.textContent=original}
+        })()"""))
+        window.resize(700,520)
+        _wait(window,"innerWidth<=780",5,"restore narrow QA geometry")
         arrow="new DOMMatrix(getComputedStyle($('workspaceBtn').querySelector('.dropdown-chevron')).transform).d"
         _wait(window,arrow+"<-.99",3,"closed top workspace points up")
         window.evaluate_js("$('workspaceBtn').click();true")
@@ -770,12 +794,19 @@ def _run_selfcheck(window,bridge):
         click('extensions')
         _wait(window,"document.getElementById('extPanel').open",5)
         click('exampleMcp')
+        # The real local SDK may cold-import while WebView2 and the optical
+        # renderer are alive. Exercise the documented per-server timeout
+        # setting; do not change the production default or skip discovery.
+        ui_set("mcTimeout","90")
         click('mcSave')
         _wait(window,"document.querySelector('#extPanel section .badge')!==null",5)
+        check("mcp_fixture_explicit_timeout",any(v.get("timeout")==90 for v in bridge._hub.servers.values()))
         window.evaluate_js("document.querySelector('#extPanel section .actions button').click()")
         _wait(window,"!document.getElementById('approval').hidden",5)
+        mcp_started=time.monotonic()
         click('accept')
-        _wait(window,"!!document.querySelector('#extPanel details')",35,'MCP discovery')
+        _wait(window,"!!document.querySelector('#extPanel details')",110,'MCP discovery')
+        metrics["mcp_discovery_ms"]=round((time.monotonic()-mcp_started)*1000)
         window.evaluate_js("document.querySelector('#extPanel details').open=true")
         check("mcp_tool_schema",window.evaluate_js("document.getElementById('extPanel').innerText.includes('Plain text')"))
         capture('mcp')
@@ -835,7 +866,7 @@ def _run_selfcheck(window,bridge):
         # On fresh MSI installs Windows may still scan the extracted dependency
         # tree. Preserve the actual approval condition, measure cold latency,
         # and use a bounded startup allowance instead of a flaky 15s deadline.
-        _wait(window,inline,45,"local scope")
+        _wait(window,inline,90,"local scope")
         metrics["cold_tool_scope_ms"]=round((time.monotonic()-first_tool_started)*1000)
         check("scope_inline",window.evaluate_js("document.getElementById('approvalTitle').textContent.includes('授权')"))
         click("accept")
@@ -915,17 +946,28 @@ def _run_selfcheck(window,bridge):
         _wait(window,"window.__videoNegativeDone===true",24,"negative video fixtures")
         check("cancelled_video_is_detached",_get(window,"window.__canCancelVideo&&window.__cancelClean"))
         check("invalid_or_multi_video_rejected",_get(window,"window.__badVideoClean&&window.__multiVideoClean"))
+        # A bounded, locally synthesized VP8 file with finite duration and
+        # deterministic motion/color; no realtime recording or captureStream
+        # timing dependence during Windows Installer/WebView cold startup.
+        from video_test_fixture import fixture_webm
+        import base64 as _video_b64
+        vdata=json.dumps(_video_b64.b64encode(fixture_webm()).decode("ascii"))
         window.evaluate_js("""(async()=>{window.__videoFixture=false;try{
-          const c=document.createElement('canvas');c.width=160;c.height=100;const ctx=c.getContext('2d');ctx.fillStyle='#9020c0';ctx.fillRect(0,0,160,100);
-          const stream=c.captureStream(10),rec=new MediaRecorder(stream,{mimeType:'video/webm'}),chunks=[];
-          rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};const stopped=new Promise(r=>rec.onstop=r);
-          rec.start();let i=0;const tick=setInterval(()=>{ctx.fillStyle=i++%2?'#0088bb':'#ccaa44';ctx.fillRect(0,0,160,100)},100);
-          await new Promise(r=>setTimeout(r,1300));clearInterval(tick);rec.stop();await stopped;stream.getTracks().forEach(t=>t.stop());
-          await chooseMediaFiles([new File(chunks,'synthetic.webm',{type:'video/webm'})]);window.__videoFixture=activeAttachments().filter(x=>x.name.includes('synthetic-frame')).length===3;
+          const bytes=Uint8Array.from(atob("""+vdata+"""),x=>x.charCodeAt(0));
+          await chooseMediaFiles([new File([bytes],'synthetic.webm',{type:'video/webm'})]);
+          window.__videoFixture=activeAttachments().filter(x=>x.name.includes('synthetic-frame')).length===3;
+          if(!window.__videoFixture)window.__videoFixtureError=document.body.innerText.slice(-1000);
         }catch(e){window.__videoFixtureError=String(e)}finally{window.__videoFixtureDone=true}})();true""")
         _wait(window,"window.__videoFixtureDone===true",40,"local video sample")
         check("video_static_frame_extraction",_get(window,"window.__videoFixture"),_get(window,"window.__videoFixtureError||$('attachmentList').innerText"))
         check("sampled_frames_labeled",window.evaluate_js("activeAttachments().every(x=>x.videoFrame&&x.category==='image'&&x.width===160&&x.height===100)&&document.querySelectorAll('#attachmentList .attachment-kind').length===3"))
+        from PIL import Image
+        import io as _frame_io
+        pixels=[]
+        for _,item in bridge._attachments.values():
+            if item["name"].startswith("synthetic-frame") and item.get("_png"):
+                with Image.open(_frame_io.BytesIO(item["_png"])) as img:pixels.append(img.convert("RGB").getpixel((80,50)))
+        check("sampled_video_real_distinct_content",len(pixels)==3 and min(sum(abs(x-y) for x,y in zip(a,b)) for i,a in enumerate(pixels) for b in pixels[i+1:])>130,pixels)
         window.evaluate_js("""(async()=>{
           const ids=activeAttachments().map(f=>f.id);
           await chooseMediaFiles([new File(['short'],'sample.mov')]);
@@ -950,12 +992,17 @@ def _run_selfcheck(window,bridge):
         check("image_no_second_review",window.evaluate_js("!state.pendingApproval && !document.querySelector('dialog[open]')"))
         click("newChat")
         server_holder.update(images=False,document=False,exercise=False,hold_stream=True)
+        allow_first_text.clear()
         set_value("input","你好")
         click("send")
         try:
+            _wait(window,"state.running && !$('activity').hidden && $('activity').dataset.phase==='waiting_model' && Number($('activity').dataset.elapsed)>=1",8,"waiting activity shown with elapsed timer")
+            check("model_thinking_vector_activity_in_chat",window.evaluate_js("!$('activity').hidden && $('activity').parentElement===$('scroll') && !!$('activity').querySelector('svg') && $('activityText').textContent.length>0 && !$('scroll').innerText.includes('PRIVATE_REASONING') && $('activityClock').textContent!=='00:00'"))
+            capture("model-thinking")
+            allow_first_text.set()
             _wait(window,"!!document.querySelector('#chat .streaming strong') && state.running",7,"first visible text before server release")
             check("text_before_done",server_holder["stream_requested"] and window.evaluate_js(
-                "$('chat').innerText.includes('先到的正文') && !$('chat').innerText.includes('PRIVATE_REASONING') && !$('chat').innerText.includes('结论') && $('activity').hidden && !state.pendingApproval"))
+                "$('chat').innerText.includes('先到的正文') && !$('chat').innerText.includes('PRIVATE_REASONING') && !$('chat').innerText.includes('结论') && !$('activity').hidden && $('activity').dataset.phase==='writing' && !state.pendingApproval"))
             action_layout=_get(window,"""(()=>{
                 const a=$('stop').getBoundingClientRect(), m=$('modePick').getBoundingClientRect(), c=$('composer').getBoundingClientRect();
                 return {stop:a.width, edge:c.right-a.right, alignment:Math.abs(a.top+a.height/2-m.top-m.height/2),
@@ -963,11 +1010,11 @@ def _run_selfcheck(window,bridge):
             })()""")
             check("single_stable_primary_action",action_layout["stop"]>=36 and 0<=action_layout["edge"]<=28 and action_layout["alignment"]<2 and action_layout["hiddenSend"] and action_layout["effortHidden"],action_layout)
             capture("streaming")
-        finally:release_stream.set()
+        finally:allow_first_text.set();release_stream.set()
         _wait(window,"!state.running && $('chat').innerText.includes('随后是结论')",7,"completion")
         check("stream_one_final_bubble",window.evaluate_js(
             "document.querySelectorAll('#chat .message.agent').length===1 && !document.querySelector('#chat .streaming,#chat .log-group') && !state.lastMetrics.usage_known && state.lastMetrics.first_text_ms>=0 && !!document.querySelector('#chat .copy-answer')"))
-        check("completed_action_restores_send",window.evaluate_js("$('send').getBoundingClientRect().width>=36 && !$('stop').getClientRects().length"))
+        check("completed_action_restores_send",window.evaluate_js("$('send').getBoundingClientRect().width>=36 && !$('stop').getClientRects().length && $('activity').hidden && taskActivityTimer===null"))
         check("stream_no_stale_events",window.evaluate_js("""(()=>{
             const before=$('chat').innerText;
             handleEvent({kind:'delta',value:'stale',task_id:'old',conversation:state.conversation.id});
@@ -1170,18 +1217,23 @@ def _run_selfcheck(window,bridge):
 
         click("newChat")
         if(window.evaluate_js("$('effortInline').dataset.expanded==='true'")):click("quickEffortPick")
-        _wait(window,"$('effortInline').dataset.expanded==='false' && $('effortSliderPanel').getBoundingClientRect().width<1",5,"collapsed effort")
+        _wait(window,"$('effortInline').dataset.expanded==='false' && getComputedStyle($('effortSliderPanel')).visibility==='hidden'",5,"collapsed effort")
         check("collapsed_effort_pauses_animation",window.evaluate_js("$('effortSliderPanel').inert && getComputedStyle($('effortPulse').querySelector('svg')).animationPlayState==='paused'"))
-        _wait(window,"new DOMMatrix(getComputedStyle($('quickEffortPick').querySelector('.effort-chevron')).transform).a<-.95",4,"collapsed arrow left")
-        check("effort_collapsed_arrow_left",True)
+        _wait(window,"new DOMMatrix(getComputedStyle($('quickEffortPick').querySelector('.effort-chevron')).transform).b<-.95",4,"collapsed arrow up")
+        check("effort_collapsed_arrow_up",True)
         capture("effort-collapsed")
+        window.evaluate_js("""window.__effortLayout=()=>['modelChip','quickEffortPick','modePick','voiceInput','send'].flatMap(id=>{const r=$(id).getBoundingClientRect();return [r.x,r.y,r.width,r.height]});window.__beforeEffortLayout=window.__effortLayout();true""")
         click("quickEffortPick")
         time.sleep(.38)
         metrics["effort_expand_geometry"]=_get(window,"({expanded:$('effortInline').dataset.expanded,focus:document.activeElement.id,width:$('effortSliderPanel').getBoundingClientRect().width,visibility:getComputedStyle($('effortSliderPanel')).visibility,inert:$('effortSliderPanel').inert})")
         _wait(window,"!$('effortInline').hidden && $('effortSlider')===document.activeElement && $('effortSliderPanel').getBoundingClientRect().width>100",5,"inline effort slider")
-        check("right_expand_aria",window.evaluate_js("$('quickEffortPick').getAttribute('aria-expanded')==='true' && !$('effortSliderPanel').inert"))
-        _wait(window,"new DOMMatrix(getComputedStyle($('quickEffortPick').querySelector('.effort-chevron')).transform).a>.95",4,"expanded arrow right")
-        check("effort_expanded_arrow_right",True)
+        check("upward_expand_aria",window.evaluate_js("$('quickEffortPick').getAttribute('aria-expanded')==='true' && !$('effortSliderPanel').inert"))
+        _wait(window,"new DOMMatrix(getComputedStyle($('quickEffortPick').querySelector('.effort-chevron')).transform).b>.95",4,"expanded arrow down")
+        check("effort_expanded_arrow_down",True)
+        check("effort_expand_above_without_shifting_controls",window.evaluate_js("""(()=>{
+          const a=$('quickEffortPick').getBoundingClientRect(),p=$('effortSliderPanel').getBoundingClientRect();
+          return p.bottom<=a.top-2 && p.left>=a.left-1 && window.__beforeEffortLayout.every((n,i)=>Math.abs(n-window.__effortLayout()[i])<.6)
+        })()"""))
 
 
         window.evaluate_js("(()=>{const s=$('effortSlider');s.value='3';s.dispatchEvent(new Event('input',{bubbles:true}));return true})()")
@@ -1190,7 +1242,7 @@ def _run_selfcheck(window,bridge):
         check("plan_persistent_hidden_when_unsupported",window.evaluate_js("$('persistentRow').hidden && $('persistentToggle').disabled"))
         check("effort_inline_stays_visible",window.evaluate_js("(()=>{$('input').focus();return !$('effortInline').hidden && $('effortTrack').getClientRects().length>0 && !$('effortSliderPanel').hasAttribute('popover')})()"))
         window.evaluate_js("chooseEffortIndex(0);true")
-        check("effort_low_no_overlap",window.evaluate_js("(()=>{const a=$('quickEffortPick').getBoundingClientRect(),b=$('effortTrack').getBoundingClientRect();return $('quickEffort').value==='low' && a.right<=b.left && b.height>=28 && $('effortSlider').value==='0'})()"))
+        check("effort_low_no_overlap",window.evaluate_js("(()=>{const a=$('quickEffortPick').getBoundingClientRect(),b=$('effortTrack').getBoundingClientRect();return $('quickEffort').value==='low' && b.bottom<=a.top-2 && b.height>=28 && $('effortSlider').value==='0'})()"))
         _wait(window,"(()=>{const a=$('effortPulse').querySelector('svg').getAnimations()[0];return a&&Math.abs(a.playbackRate-.32)<.001})()",5,"slow ink-wave motion")
         check("effort_vector_identity",window.evaluate_js("document.querySelectorAll('#effortPulse svg path').length===3 && document.querySelectorAll('#effortPulse svg circle').length===0"))
         window.evaluate_js("window.__lowEffortColor=getComputedStyle($('quickEffortPick')).color;true")
@@ -1201,6 +1253,8 @@ def _run_selfcheck(window,bridge):
         check("effort_speed_changes_without_restart",window.evaluate_js("$('effortPulse').querySelector('svg').getAnimations()[0]===window.__oldWave"))
         check("model_chip_uses_only_model_name",window.evaluate_js("$('modelChipText').textContent==='GPT-6.3 Astra'"))
         check("effort_label_strength_color",window.evaluate_js("getComputedStyle($('quickEffortPick')).color!==window.__lowEffortColor"))
+        check("effort_level_text_does_not_jump_controls",window.evaluate_js("window.__beforeEffortLayout.every((n,i)=>Math.abs(n-window.__effortLayout()[i])<.6)"))
+
         check("dropdown_arrow_state",window.evaluate_js("!!$('modelChip').querySelector('.dropdown-chevron') && !!$('workspaceBtn').querySelector('.dropdown-chevron')"))
         capture("plan-reasoning-slider")
         window.evaluate_js("window.__waveBefore=getComputedStyle($('effortPulse').querySelectorAll('path')[1]).stroke;saveBrandAccent('#2446A8');true")

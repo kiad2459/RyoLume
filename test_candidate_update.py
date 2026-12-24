@@ -57,8 +57,11 @@ class CandidateVersionTests(unittest.TestCase):
         self.assertEqual(installer_version("0.4.2.00beta"),"0.4.10")
         self.assertEqual(installer_version("0.4.2.01beta"),"0.4.11")
         self.assertEqual(installer_version("0.4.2.02beta"),"0.4.12")
+        self.assertEqual(installer_version("0.4.2.03beta"),"0.4.13")
+        self.assertEqual(installer_version("0.4.2.04beta"),"0.4.14")
+        self.assertEqual(installer_version("0.4.2.05beta"),"0.4.15")
         with self.assertRaises(ValueError):
-            installer_version("0.4.2.03beta")
+            installer_version("0.4.2.06beta")
         with self.assertRaises(ValueError):
             installer_version("0.4.1.08beta")
 
@@ -95,7 +98,7 @@ class CandidateVersionTests(unittest.TestCase):
             started=threading.Event()
             resume=threading.Event()
             class Slow(io.BytesIO):
-                def read(self,n):
+                def read1(self,n):
                     started.set()
                     resume.wait(4)
                     return super().read(n)

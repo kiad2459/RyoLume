@@ -212,13 +212,15 @@ body:has(#fileSavedToast:not([hidden])) #updateNudge{top:165px}
 #persistentSummary{font-size:12px;color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .persistent-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}.persistent-fields label{display:flex;flex-direction:column;gap:5px}.persistent-fields input{width:100%;min-width:0;border:1px solid var(--border);border-radius:8px;background:var(--paper);color:var(--ink);padding:8px}
 /* RyoLume ink-wave signature: one continuous vector layer, transform only. */
-.effort-inline{display:flex;align-items:center;gap:0;flex:0 1 auto;min-width:0;max-width:275px;--effort-tone:0}
+.effort-inline{display:flex;position:relative;align-items:center;gap:0;flex:0 0 auto;min-width:0;--effort-tone:0}
 .effort-inline[hidden],body.terminal .effort-inline{display:none!important}
-#composer .composer-tools #quickEffortPick{max-width:none;min-width:52px;flex:0 0 auto;white-space:nowrap;padding:5px 9px;border-radius:999px;background:color-mix(in srgb,var(--accent-soft) 85%,var(--card));color:color-mix(in srgb,var(--muted) calc((1 - var(--effort-tone)) * 70%),var(--accent-strong));font-weight:600}
-#effortSliderPanel{flex:0 1 auto;min-width:0;width:0;margin-left:0;opacity:0;overflow:hidden;visibility:hidden;transition:width .23s cubic-bezier(.2,.75,.25,1),margin-left .23s ease,opacity .18s ease;--effort-progress:0%;--effort-intensity:0;--effort-duration:8s}
-.effort-inline[data-expanded=true] #effortSliderPanel{width:176px;margin-left:6px;opacity:1;visibility:visible}
-#quickEffortPick .effort-chevron{width:13px;height:13px;transform:rotate(180deg);transition:transform .23s ease}
-#quickEffortPick[aria-expanded=true] .effort-chevron{transform:rotate(0deg)}
+#composer .composer-tools #quickEffortPick{width:94px;min-width:94px;max-width:94px;flex:0 0 94px;white-space:nowrap;padding:5px 9px;border-radius:999px;background:color-mix(in srgb,var(--accent-soft) 85%,var(--card));color:color-mix(in srgb,var(--muted) calc((1 - var(--effort-tone)) * 70%),var(--accent-strong));font-weight:600;justify-content:space-between}
+html[lang^="en"] #composer .composer-tools #quickEffortPick{width:116px;min-width:116px;max-width:116px;flex-basis:116px}
+#quickEffortPick>.pick-label{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+#effortSliderPanel{position:absolute;bottom:calc(100% + 8px);left:0;z-index:45;width:208px;opacity:0;overflow:hidden;visibility:hidden;pointer-events:none;transform-origin:15% 100%;transform:translateY(6px) scale(.96);border-radius:999px;box-shadow:0 7px 22px color-mix(in srgb,var(--accent) 23%,transparent);transition:transform .23s cubic-bezier(.2,.75,.25,1),opacity .18s ease,visibility 0s linear .23s;--effort-progress:0%;--effort-intensity:0;--effort-duration:8s}
+.effort-inline[data-expanded=true] #effortSliderPanel{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0) scale(1);transition-delay:0s}
+#quickEffortPick .effort-chevron{width:13px;height:13px;flex:0 0 13px;transform:rotate(-90deg);transition:transform .23s ease}
+#quickEffortPick[aria-expanded=true] .effort-chevron{transform:rotate(90deg)}
 
 #effortTrack{position:relative;height:30px;border-radius:999px;isolation:isolate;overflow:hidden;background:linear-gradient(105deg,color-mix(in srgb,var(--primary) 54%,#211E26) 0%,var(--primary) 50%,color-mix(in srgb,var(--primary) 70%,#201D26) 100%);--wave-band:color-mix(in srgb,var(--primary) 42%,white);--wave-line:color-mix(in srgb,var(--primary) 13%,white);--wave-light:color-mix(in srgb,var(--primary) 7%,white);border:1px solid color-mix(in srgb,var(--accent) 60%,var(--border));box-sizing:border-box}
 #effortPulse{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;opacity:calc(.22 + .78 * var(--effort-intensity));transition:opacity .22s ease-out}
@@ -231,7 +233,7 @@ body:has(#fileSavedToast:not([hidden])) #updateNudge{top:165px}
 #effortSliderPanel.effort-inactive #effortPulse{opacity:.25}
 #effortSliderPanel.effort-inactive #effortPulse svg,.effort-inline[data-expanded=false] #effortPulse svg,.effort-window-hidden #effortPulse svg{animation-play-state:paused}
 #effortSliderValue.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@container(max-width:690px){#composer .composer-tools{flex-wrap:wrap}#composer .effort-inline{flex:0 1 auto;min-width:0}#composer .effort-inline[data-expanded=true] #effortSliderPanel{width:118px}#composer .composer-tools .grow{min-width:2px}}
+@container(max-width:690px){#composer .composer-tools{flex-wrap:wrap}#composer .effort-inline{flex:0 0 auto;min-width:0}#composer #effortSliderPanel{width:174px}#composer .composer-tools .grow{min-width:2px}}
 @media(prefers-reduced-motion:reduce){#effortPulse,#effortSliderPanel,#quickEffortPick .effort-chevron{transition:none}#effortPulse svg{animation:none!important;will-change:auto}}
 .sidebar-actions{display:flex;align-items:center;gap:4px;min-width:0}
 .update-button{position:relative;display:grid;place-items:center;width:29px;height:29px;padding:3px;color:var(--muted)}

@@ -67,6 +67,24 @@ def classify(text, settings, *, manual=False):
     text=text.strip()
     if not text or any(ord(c)<32 for c in text):
         return None
+    if re.fullmatch(r"(?:请)?(?:列出|查看|显示)(?:我)?(?:电脑上)?(?:当前|现在)?(?:打开|运行中)的(?:应用|软件)|(?:please )?(?:list|show) (?:my |the )?(?:open|visible|running) (?:applications|apps)[.!。！]*",text,re.I):
+        return ReadPlan("desktop_apps",())
+    if re.fullmatch(r"(?:当前|现在)(?:的)?(?:前台|活动)(?:应用|软件)(?:是什么)?[？?。.!]*|(?:what is |show )?(?:the )?foreground (?:application|app)[?!.]*",text,re.I):
+        return ReadPlan("desktop_foreground",())
+    # User-authored exact action, naming one executable (not paths or commands).
+    if m:=re.fullmatch(r'(?:请)?(?:切换到|聚焦|激活)(?:应用|软件)?[ ]*["“]?([A-Za-z0-9][A-Za-z0-9_. -]{0,79}\.exe)["”]?[。.!]*|(?:please )?focus (?:application |app )?["“]?([A-Za-z0-9][A-Za-z0-9_. -]{0,79}\.exe)["”]?[.!]*',text,re.I):
+        return ReadPlan("desktop_focus",(m[1] or m[2],))
+    if m:=re.fullmatch(r"(?:请)?(?:读取|阅读|查看|打开)(?:公开)?网页[：: ]+(https://\S+)|(?:please )?(?:read|open|show) (?:the )?(?:public )?(?:webpage|web page|url) (https://\S+)",text,re.I):
+        from public_web import user_urls
+        urls=user_urls(m[1] or m[2])
+        if len(urls)==1:return ReadPlan("public_page",tuple(urls))
+    doc=re.fullmatch(rf'(?:please )?(?:read|show) (?:workspace )?document ({_PATH})(?: (?:pages?|lines?|rows?) ([1-9]\d{{0,5}})(?: (?:to |- )?([1-9]\d{{0,5}}))?)?{_END}',text,re.I)
+    if not doc:
+        doc=re.fullmatch(rf'(?:请)?(?:读取|查看|阅读)(?:工作区)?(?:文档|文件)\s*({_PATH})(?:\s*第?\s*([1-9]\d{{0,5}})(?:\s*(?:至|到|-)\s*([1-9]\d{{0,5}}))?\s*(?:页|行))?{_END}',text,re.I)
+    if doc:
+        name=doc[1][1:-1]
+        if PureWindowsPath(name).suffix.casefold() in {".pdf",".docx",".xlsx",".csv",".txt",".md"}:
+            return ReadPlan("read_document",(name,),int(doc[2] or 1),int(doc[3] or doc[2] or 0))
     if _ROOT.fullmatch(text):
         return ReadPlan("list_files",(".",))
     if m:=_DIR.fullmatch(text):
@@ -115,7 +133,8 @@ def _read(plan,tools,limit):
         _safe_path(tools.root,name)
         action=dict(action="read_file" if not plan.local else plan.operation,path=name)
         if plan.start:
-            action.update(start_line=plan.start,end_line=plan.end)
+            if plan.operation=="read_document":action.update(start=plan.start,end=plan.end)
+            else:action.update(start_line=plan.start,end_line=plan.end)
         result=registry.execute(action)
         if tools.stopped() or getattr(tools,"transfer_denied",False) or result.startswith(("用户拒绝","用户未授权")):
             raise PermissionError("未获授权，未向模型发送本地资料。")
@@ -128,6 +147,20 @@ def answer(plan,tools):
     """Code fencing keeps literal quotes, links and file text inert."""
     if not plan.local:
         raise ValueError("Expected a local operation")
+    if plan.operation=="public_page":
+        from public_web import read_public_page,public_page_text
+        result=public_page_text(read_public_page(plan.paths[0],stopped=tools.stopped))
+        fence=chr(96)*max(3,1+max((len(s) for s in re.findall(chr(96)+"+",result)),default=0))
+        return fence+"text\n"+result+"\n"+fence
+    if plan.operation in {"desktop_apps","desktop_foreground","desktop_focus"}:
+        if tools.stopped():raise PermissionError("Task cancelled before desktop inspection.")
+        from desktop_actions import list_open_applications,foreground_application,focus_application
+        if plan.operation=="desktop_apps":return list_open_applications()
+        if plan.operation=="desktop_foreground":return foreground_application()
+        # A read-only mode must never become a focus/action mode.
+        from permission_policy import PLAN
+        if tools.permission.mode==PLAN:raise PermissionError("Planning mode cannot change desktop focus.")
+        return focus_application(plan.paths[0])
     _,result=next(_read(plan,tools,1))
     fence=chr(96)*max(3,1+max((len(s) for s in re.findall(chr(96)+"+",result)),default=0))
     return getattr(tools,"local_result_label","本地结果")+"\n\n"+fence+"text\n"+result.rstrip("\r\n")+"\n"+fence

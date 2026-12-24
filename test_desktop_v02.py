@@ -177,7 +177,10 @@ class DesktopV02Tests(unittest.TestCase):
         ws=self.workspace();cid=self.new_conversation(ws)
         base_opts={"workspace":str(ws),"mode":"严格确认"}
         r=self.bridge.start_task("SECRET_FROM_ONE_TASK",{**base_opts,"provider_id":"p1test","model":"fake-one"},cid)
-        self.assertTrue(r.get("ok"),r);self.assertEqual(self.wait_event("reply")["value"],"answer one");self.wait_event("done")
+        # Windows cold graph import can take >15 s under concurrent packaging.
+        # Keep all scope, response, and request-count checks; only give first
+        # fixture initialization a bounded longer wait, not product API timeout.
+        self.assertTrue(r.get("ok"),r);self.assertEqual(self.wait_event("reply",timeout=40)["value"],"answer one");self.wait_event("done")
         p1_req=[x for x in srv.requests if "/p1/" in x["path"]]
         self.assertEqual(len(p1_req),1)
         r=self.bridge.start_task("NEW_TASK_FOR_P2",{**base_opts,"provider_id":"p2test","model":"fake-two"},cid)

@@ -63,11 +63,11 @@ $('updateStable').onclick=()=>changeUpdateChannel("stable");
 $('updateBeta').onclick=()=>changeUpdateChannel("beta");
 function renderUpdate(){
   const channel=selectedUpdateChannel();
-  const s=updateState?.channel&&updateState.channel!==channel?{}:(updateState||{});const available=s.status==='available';
+  const s=updateState?.channel&&updateState.channel!==channel?{}:(updateState||{});const switching=s.status==='switch_available',available=s.status==='available'||switching;
   const lanes=updateState?.channels||{};
   for(const [id,key,text] of [['updateStable','stable',tr('正式版','Stable')],['updateBeta','beta',tr('测试版','Beta')]]){
     const b=$(id),lane=lanes[key];
-    b.textContent=text+(lane?.status==='available'?' · '+lane.version:lane?.status==='current'?tr(' · 无新版',' · Current'):'');
+    b.textContent=text+((lane?.status==='available'||lane?.status==='switch_available')?' · '+lane.version:lane?.status==='current'?tr(' · 无新版',' · Current'):'');
     b.disabled=updateBusy||downloadBusy;b.setAttribute('aria-pressed',String(channel===key));
   }
   $('updateChannelHint').textContent=channel==="beta"?tr('选中测试版下载；实验功能可能不稳定。正式版仍单独显示。','Beta selected for download; experiments may be unstable. Stable updates remain separate.'):tr('正式版优先。测试版单独显示，不会强制切换或自动降级。','Stable selected; beta is shown separately. No forced switching or automatic downgrade.');
@@ -82,6 +82,7 @@ function renderUpdate(){
   $('updateTitle').textContent=tr('软件更新','Software update');
   if(!downloadBusy){
     $('updateStatus').textContent=downloadError|| (updateBusy?tr('正在检查更新…','Checking for updates…'):
+      switching?tr('最新正式版 ','Latest stable version ')+s.version+tr('（独立安装）',' (separate installation)'):
       available?tr('发现新版本 ','New version ')+s.version+(s.prerelease?tr('（测试版）',' (beta)'):''):
       s.status==='current'?(s.source==='mirror'?tr('备用索引未发现更高版本；GitHub 实时查询暂不可用。','No newer release in fallback index; live GitHub check is unavailable.'):tr('所选渠道没有更高版本','No newer release in this channel')):
       s.reason==='rate_limit'?tr('GitHub 暂时限制了更新检查，稍后再试。','GitHub has limited update checks. Try later.'):
@@ -93,6 +94,7 @@ function renderUpdate(){
   notes.hidden=!available||!notes.textContent.trim();
   $('updateTransfer').hidden=!(downloadBusy||(available&&downloadedVersion===s.version));$('updateProgress').setAttribute('aria-label',tr('下载进度','Download progress'));
   $('updateDownload').hidden=!available||!s.asset?.sha256||downloadedVersion===s.version;
+  $('updateDownload').textContent=downloadError?tr('重试下载','Retry download'):switching?tr('下载正式版','Download stable version'):tr('下载更新','Download update');
   $('updateDownload').disabled=downloadBusy||updateBusy;
   $('updateCancel').hidden=!downloadBusy;
   $('updateCancel').textContent=tr('取消下载','Cancel download');
@@ -100,7 +102,7 @@ function renderUpdate(){
   $('updateInstall').hidden=!available||downloadedVersion!==s.version||!s.auto_restart_available;
   $('updateInstall').disabled=downloadBusy||updateBusy||state.running;
   $('updateCheck').disabled=updateBusy||downloadBusy;
-  $('updateHint').textContent=available?(s.asset?(s.asset.sha256?tr('校验成功后保存 MSI；请退出旧版再手动安装。','The verified MSI will be saved. Exit the old app before installing.') :tr('此安装包暂无 SHA-256 校验信息，请从官方发布页获取。','No SHA-256 digest is available; use the official release page.')):tr('源码已发布，安装包尚未就绪。','The release exists, but its installer is not available.')):'';
+  $('updateHint').textContent=switching?tr('正式版与 Beta 使用独立安装。从已校验的安装包手动安装，保留原 Beta 和现有正式版资料；不会自动降级或覆盖资料。','Stable and Beta install separately. Open the verified installer to switch manually; your Beta and existing stable data are retained. No automatic rollback or data overwrite.'):available?(s.asset?(s.asset.sha256?tr('校验成功后保存 MSI；请退出旧版再手动安装。','The verified MSI will be saved. Exit the old app before installing.') :tr('此安装包暂无 SHA-256 校验信息，请从官方发布页获取。','No SHA-256 digest is available; use the official release page.')):tr('源码已发布，安装包尚未就绪。','The release exists, but its installer is not available.')):'';
 }
 async function checkUpdates(force=false){
   if(updateBusy||downloadBusy)return;
@@ -120,23 +122,23 @@ $('updateCancel').onclick=async()=>{
 $('updateDownload').onclick=async()=>{
   if(downloadBusy||!updateState?.asset?.sha256)return;
   downloadBusy=true;downloadCancelPending=false;downloadError=null;const epoch=++downloadEpoch;$('updateProgress').value=0;$('updatePercent').textContent='0%';$('updateSpeed').textContent='';renderUpdate();$('updateStatus').textContent=tr('正在下载并校验更新…','Downloading and verifying…');
-  let polling=false,lastBytes=0,lastTime=performance.now();
+  let polling=false,lastBytes=null,lastTime=performance.now();
   const progressTimer=setInterval(async()=>{
     if(!downloadBusy||downloadCancelPending||polling)return;
     polling=true;
     try{const p=await window.pywebview.api.update_download_progress();
       if(downloadBusy&&epoch===downloadEpoch&&!downloadCancelPending&&p.active&&p.total>0){
         const pct=Math.min(100,Math.floor(100*p.received/p.total)),now=performance.now();
-        const bytesPerSecond=Math.max(0,(p.received-lastBytes)*1000/Math.max(1,now-lastTime));
+        const bytesPerSecond=lastBytes===null||p.received<lastBytes?null:Math.max(0,(p.received-lastBytes)*1000/Math.max(1,now-lastTime));
         lastBytes=p.received;lastTime=now;
         $('updateProgress').value=pct;$('updatePercent').textContent=pct+'%';
-        $('updateSpeed').textContent=pct===100?tr('校验中','Verifying'):(bytesPerSecond>=1048576?(bytesPerSecond/1048576).toFixed(2)+' MiB/s':(bytesPerSecond/1024).toFixed(1)+' KiB/s');
+        $('updateSpeed').textContent=pct===100?tr('校验中','Verifying'):(bytesPerSecond===null?'—':bytesPerSecond>=1048576?(bytesPerSecond/1048576).toFixed(2)+' MiB/s':(bytesPerSecond/1024).toFixed(1)+' KiB/s');
         $('updateStatus').textContent=pct===100?tr('正在校验安装包…','Verifying installer…'):tr('正在下载 ','Downloading ')+pct+'% · '+(p.received/1048576).toFixed(1)+' / '+(p.total/1048576).toFixed(1)+' MiB';
       }
     }catch{}finally{polling=false}
   },400);
   try{const r=await window.pywebview.api.download_update(updateState.version);
-    if(!r.ok){if(r.error==='Download cancelled.'){showToast(tr('已取消下载','Download cancelled'));return;}downloadError=r.reason==='timeout'?tr('下载超时，请检查网络后重试。也可打开官方发布页下载。','Download timed out. Retry after checking your network, or use the official release page.'):tr('下载失败：','Download failed: ')+r.error;showToast(downloadError,'error');return;}
+    if(!r.ok){if(r.error==='Download cancelled.'){showToast(tr('已取消下载','Download cancelled'));return;}downloadError=r.reason==='interrupted'?tr('下载连接中断；已保存进度，点击重试继续下载。','Connection interrupted. Retry to resume saved bytes.'):r.reason==='timeout'?tr('下载超时，请检查网络后重试。也可打开官方发布页下载。','Download timed out. Retry after checking your network, or use the official release page.'):tr('下载失败：','Download failed: ')+r.error;showToast(downloadError,'error');return;}
     downloadedVersion=updateState.version;$('updateProgress').value=100;$('updatePercent').textContent='100%';$('updateSpeed').textContent=tr('校验通过','Verified');showToast(tr('安装包已下载并通过 SHA-256 校验','Installer downloaded and SHA-256 verified'));
   }catch{downloadError=tr('下载失败，请稍后重试。','Download failed. Try again later.');showToast(downloadError,'error');}
   finally{clearInterval(progressTimer);downloadBusy=false;downloadCancelPending=false;renderUpdate();}

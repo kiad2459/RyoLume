@@ -1,6 +1,6 @@
 """Public GitHub release checks and explicit, digest-verified MSI download."""
 from __future__ import annotations
-import hashlib, json, os, re, tempfile, threading, time
+import hashlib, json, os, re, threading, time
 from pathlib import Path
 from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
@@ -48,11 +48,16 @@ class RestrictedRedirect(HTTPRedirectHandler):
             raise UpdateError("Unexpected update redirect.")
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
-def open_public(url, timeout=None):
+def open_public(url, timeout=None, *, offset=0):
     if timeout is None:timeout=15 if url in (API,FEED) else 60
     if url not in (API,FEED) and not valid_asset_url(url):
         raise UpdateError("Untrusted download address.")
-    return build_opener(RestrictedRedirect()).open(Request(url,headers={"User-Agent":"RyoLume-Updates","Accept":"application/vnd.github+json" if url==API else "application/json" if url==FEED else "application/octet-stream",**({"Cache-Control":"no-cache","Pragma":"no-cache"} if url in (API,FEED) else {})}),timeout=timeout)
+    if type(offset) is not int or offset<0 or offset and url in (API,FEED):
+        raise UpdateError("Invalid download offset.")
+    headers={"User-Agent":"RyoLume-Updates","Accept":"application/vnd.github+json" if url==API else "application/json" if url==FEED else "application/octet-stream","Accept-Encoding":"identity"}
+    if url in (API,FEED):headers.update({"Cache-Control":"no-cache","Pragma":"no-cache"})
+    if offset:headers["Range"]="bytes="+str(offset)+"-"
+    return build_opener(RestrictedRedirect()).open(Request(url,headers=headers),timeout=timeout)
 
 def _read_release_list(url):
     with open_public(url) as f:
@@ -107,16 +112,18 @@ def is_legacy_bridge(release):
     return bool(b and len(a.group(1))<=2 and int(a.group(1))==int(b.group(1)))
 
 
-def choose_release(releases,current,include_preview=True,only_preview=False):
+def choose_release(releases,current,include_preview=True,only_preview=False, *, allow_stable_switch=False):
     cur=version_key(current)
     if not cur or not isinstance(releases,list):raise UpdateError("Invalid version or release response.")
     options=[]
     for r in releases:
         if not isinstance(r,dict) or r.get("draft") is not False or is_legacy_bridge(r):continue
         tag=r.get("tag_name"); key=version_key(tag)
-        if not key or key<=cur:continue
+        if not key:continue
         is_preview=bool(r.get("prerelease")) or preview_version(key)
         if (not include_preview and is_preview) or (only_preview and not is_preview):continue
+        switch=allow_stable_switch and preview_version(cur) and not is_preview and not include_preview and not only_preview
+        if key<=cur and not switch:continue
         options.append((key,tag,r))
     if not options:return {"status":"current","current":current}
     _,tag,r=max(options,key=lambda x:x[0])
@@ -135,7 +142,8 @@ def choose_release(releases,current,include_preview=True,only_preview=False):
             match=_DIGEST.fullmatch(digest) if isinstance(digest,str) else None
             asset={"name":name,"size":n,"sha256":match.group(1).lower() if match else None,"url":url}
             break
-    return {"status":"available","current":current,"version":version,"tag":tag,"page":page,
+    status="switch_available" if version_key(version)<=cur else "available"
+    return {"status":status,"current":current,"version":version,"tag":tag,"page":page,
             "prerelease":bool(r.get("prerelease")) or preview_version(version_key(tag)),"notes":str(r.get("body") or "")[:12000],"asset":asset}
 
 class UpdateService:
@@ -152,7 +160,7 @@ class UpdateService:
     def progress(self):
         with self._signal_lock:return dict(self._progress)
     def _selection(self,releases,channel):
-        choices={"stable":choose_release(releases,self.current,include_preview=False),
+        choices={"stable":choose_release(releases,self.current,include_preview=False,allow_stable_switch=True),
                  "beta":choose_release(releases,self.current,include_preview=True,only_preview=True)}
         selected=deepcopy(choices[channel]);selected["channel"]=channel;selected["source"]=getattr(releases,"source","fixture")
         selected["channels"]={k:{"status":v["status"],"version":v.get("version"),"prerelease":v.get("prerelease",False)} for k,v in choices.items()}
@@ -224,7 +232,7 @@ class UpdateService:
             r=self.last or {};a=deepcopy(r.get("asset"))
             if (channel not in ("stable","beta") or r.get("channel")!=channel
                     or (channel=="stable" and r.get("prerelease"))
-                    or r.get("status")!="available" or version!=r.get("version") or not a or not a.get("sha256")):
+                    or r.get("status") not in ("available","switch_available") or version!=r.get("version") or not a or not a.get("sha256")):
                 raise UpdateError("No verified installer available for this release.")
         if not self._download_lock.acquire(blocking=False):
             raise UpdateError("A download is already running.")
@@ -253,24 +261,15 @@ class UpdateService:
                 if not path.is_file() or path.stat().st_size!=a["size"] or digest_file(path)!=a["sha256"]:
                     raise UpdateError("An existing installer failed verification. Review it before retrying.")
             else:
-                deadline=self.clock()+300
-                with tempfile.NamedTemporaryFile(dir=self.folder,prefix=".download-",suffix=".part",delete=False) as out:
-                    tmp=Path(out.name);h=hashlib.sha256();n=0
-                    with self.opener(a["url"]) as response:
-                        while True:
-                            if stop.is_set():raise UpdateError("Download cancelled.")
-                            if self.clock()>deadline:raise UpdateError("Update download timed out.")
-                            chunk=response.read(65536)
-                            if not chunk:break
-                            n+=len(chunk)
-                            if n>a["size"]:raise UpdateError("Update size mismatch.")
-                            h.update(chunk);out.write(chunk)
-                            with self._signal_lock:self._progress["received"]=n
-                    out.flush()
-                    os.fsync(out.fileno())
-                if self.clock()>deadline:raise UpdateError("Update download timed out.")
-                if n!=a["size"] or h.hexdigest()!=a["sha256"]:raise UpdateError("Update checksum mismatch.")
-                if untrusted_path(tmp) or digest_file(tmp)!=a["sha256"]:raise UpdateError("Staging verification failed.")
+                from resumable_download import receive_partial,TransferInvalid,TransferCancelled
+                def report(n):
+                    with self._signal_lock:self._progress["received"]=n
+                try:
+                    tmp=receive_partial(self.folder,a,self.opener,self.clock,stop,report,untrusted_path)
+                except (TransferInvalid,TransferCancelled) as exc:
+                    raise UpdateError(str(exc)) from exc
+                if untrusted_path(tmp) or tmp.stat().st_size!=a["size"] or digest_file(tmp)!=a["sha256"]:
+                    raise UpdateError("Staging verification failed.")
             with self._signal_lock:
                 if stop.is_set():raise UpdateError("Download cancelled.")
                 if untrusted_path(path):raise UpdateError("Destination changed.")

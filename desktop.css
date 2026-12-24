@@ -122,14 +122,14 @@ body.terminal #input{font-family:Consolas,monospace}
 .accent-setting{flex-wrap:wrap;gap:10px}.accent-setting>div{min-width:0}#accentChoices{max-width:100%}
 
 /* Workspaces are selected in the sidebar; a compact fallback appears only if it is closed. */
-#titlebar #workspaceBtn{display:none;align-self:center;align-items:center;gap:5px;flex:0 1 auto;min-width:50px;max-width:132px;height:29px;padding:4px 6px;color:var(--muted);font-size:12px;border-radius:8px;white-space:nowrap}
+#titlebar #workspaceBtn{display:none;align-self:center;align-items:center;gap:5px;flex:0 0 132px;width:132px;min-width:132px;max-width:132px;height:29px;padding:4px 6px;color:var(--muted);font-size:12px;border-radius:8px;white-space:nowrap}
 body.sidebar-hidden #titlebar #workspaceBtn{display:flex}
 #titlebar #workspaceBtn:hover,#titlebar #workspaceBtn[aria-expanded=true]{background:var(--accent-soft);color:var(--accent)}
 #titlebar #workspaceBtn .glyph{width:14px;height:14px}
-#titlebar #workspaceName{min-width:0}
+#titlebar #workspaceName{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}#titlebar #workspaceBtn>.glyph{flex:none}
 #titlebar #workspaceBtn>.dropdown-chevron{transform:rotate(180deg)}
 #titlebar #workspaceBtn[aria-expanded=true]>.dropdown-chevron{transform:rotate(0deg)}
-@media(max-width:780px){#titlebar #workspaceBtn{min-width:45px;max-width:48px}#titlebar #workspaceName{display:none}}
+@media(max-width:780px){#titlebar #workspaceBtn{flex-basis:48px;width:48px;min-width:48px;max-width:48px}#titlebar #workspaceName{display:none}}
 /* Subscription runtime chooser stays out of the regular API / local composer. */
 #codexPick{font-size:.81rem;font-weight:600;padding:.25em .46em;flex:none;line-height:1.6;border:1px solid var(--border);border-radius:9px}
 #codexPick[hidden],body.terminal #codexPick,body.is-running #codexPick{display:none!important}
@@ -152,3 +152,25 @@ body.sidebar-hidden #titlebar #workspaceBtn{display:flex}
 #attachmentCategories{position:fixed;bottom:auto;overflow-y:auto;max-width:calc(100vw - 16px);z-index:180}
 #attachmentCategories button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;background:var(--accent-soft)}
 .attachment-kind{flex:none;font-weight:600;color:var(--accent);font-size:.74rem}
+
+/* Compact vector activity card: independent of reasoning effort, no extra model calls. */
+#activity[hidden]{display:none!important}
+#shell main.new-draft #activity:not([hidden]){display:flex}
+#activity:not([hidden]){display:flex;align-items:center;gap:12px;padding:11px 14px;margin:8px auto 16px max(16px,calc((100% - 880px)/2 + 26px));width:min(390px,calc(100% - 32px));max-width:calc(100% - 32px);min-width:0;border-radius:16px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--border));color:var(--ink);background:color-mix(in srgb,var(--card) 90%,var(--accent) 10%);opacity:1;box-shadow:0 3px 15px color-mix(in srgb,var(--accent) 10%,transparent)}
+#activity .task-beacon{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border-radius:50%;background:var(--accent-soft);color:var(--accent)}
+#activity svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;overflow:visible}
+#activity .beacon-ring{opacity:.24}
+#activity .beacon-orbit{transform-origin:16px 16px;animation:task-orbit 1.6s linear infinite}
+#activity .beacon-lines path{transform-origin:center;transform-box:fill-box;animation:task-wave .9s ease-in-out infinite alternate}
+#activity .beacon-lines path:nth-child(2){animation-delay:-.32s}
+#activity .beacon-lines path:nth-child(3){animation-delay:-.55s}
+#activity .activity-copy{display:grid;gap:2px;min-width:0;flex:1}
+#activityText{font-size:.93rem;color:var(--ink);font-weight:700;line-height:1.35}
+#activityDetail{font-size:.75rem;color:var(--ink);opacity:.78;line-height:1.35;overflow-wrap:anywhere}
+#activityClock{align-self:flex-start;flex:none;font-size:.79rem;color:var(--ink);font-variant-numeric:tabular-nums;padding:2px 0;white-space:nowrap}
+#activity[data-phase="waiting_approval"] .beacon-orbit,#activity[data-phase="rate_limited"] .beacon-orbit,#activity[data-phase="stopping"] .beacon-orbit{animation-duration:3s;stroke-dasharray:3 4}
+#activity[data-phase="writing"] .beacon-orbit{animation-duration:1.1s}
+@keyframes task-orbit{to{transform:rotate(360deg)}}
+@keyframes task-wave{from{transform:scaleY(.45)}to{transform:scaleY(1.1)}}
+html[data-render-paused="true"] #activity svg *{animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){#activity svg *{animation:none!important}}
