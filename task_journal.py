@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import tempfile
 from threading import RLock
@@ -52,6 +52,7 @@ class TaskJournal:
         self.lock = RLock()
         self.conversation = _digest(conversation_id)
         self.scope = _digest(scope)
+        self.workspace = PureWindowsPath(str(scope.get('workspace') or '')) if isinstance(scope,dict) else PureWindowsPath()
         self.inherited = []
         self.goal_index = goal_index
         self.goal_fingerprint = _digest(goal_text) if isinstance(goal_text,str) else None
@@ -64,6 +65,7 @@ class TaskJournal:
                 for entry in [*old.get("inherited", []), *old.get("operations", [])]:
                     if self._valid_entry(entry) and entry["effect"] != "read":
                         self.inherited.append({k: entry[k] for k in ("name", "effect", "fingerprint", "state")})
+                        self.inherited[-1]["targets"]=entry.get("targets",[])
                 # Never silently evict protected fingerprints at a size limit.
                 if len(self.inherited) > 2048:
                     raise ReplayReviewRequired("Recovery history is too large; review prior operations before retrying.")
@@ -77,28 +79,70 @@ class TaskJournal:
 
     @staticmethod
     def _valid_entry(entry):
-        return (isinstance(entry, dict) and entry.get("name") in _BUILTIN | {"external"}
-                and entry.get("effect") in {"read", "mutation", "external", "command"}
+        return (isinstance(entry, dict) and isinstance(entry.get("name"),str) and entry["name"] in _BUILTIN | {"external"}
+                and isinstance(entry.get("effect"),str) and entry["effect"] in {"read", "mutation", "external", "command"}
                 and isinstance(entry.get("fingerprint"), str) and _DIGEST_RE.fullmatch(entry["fingerprint"])
-                and entry.get("state") in {"started", "returned", "uncertain"})
+                and isinstance(entry.get("state"),str) and entry["state"] in {"started", "returned", "uncertain"}
+                and isinstance(entry.get("targets",[]),list) and len(entry.get("targets",[]))<=160
+                and all(isinstance(v,str) and _DIGEST_RE.fullmatch(v) for v in entry.get("targets",[])))
 
-    def _read(self, task_id):
+    @classmethod
+    def read_record(cls,directory,task_id):
         if not isinstance(task_id, str) or not _TASK_RE.fullmatch(task_id):
             raise ValueError("Invalid checkpoint identifier")
-        source = self.directory / (task_id + ".json")
+        source = Path(directory) / (task_id + ".json")
         if not source.exists():
             return None
-        if source.is_symlink() or source.stat().st_size > 2_000_000:
+        if source.is_symlink() or source.stat().st_nlink!=1 or source.stat().st_size > 2_000_000:
             raise ReplayReviewRequired("Previous journal is not readable safely.")
         try:
             old = json.loads(source.read_text(encoding="utf-8"))
             if (not isinstance(old, dict) or old.get("schema") != 1 or old.get("task_id") != task_id
                     or not isinstance(old.get("operations"), list) or not isinstance(old.get("inherited"), list)
-                    or not all(self._valid_entry(e) for e in old["operations"] + old["inherited"])):
+                    or not all(cls._valid_entry(e) for e in old["operations"] + old["inherited"])):
                 raise ValueError("Invalid journal schema")
             return old
         except (OSError, ValueError, UnicodeError) as exc:
             raise ReplayReviewRequired("Previous journal cannot be validated; inspect task state before replaying.") from exc
+
+    def _read(self,task_id):
+        return self.read_record(self.directory,task_id)
+
+    @classmethod
+    def inspect_recovery(cls,directory,task_id,cid,scope,messages,first):
+        old=cls.read_record(directory,task_id)
+        if not old or old.get("conversation")!=_digest(cid) or old.get("scope")!=_digest(scope):
+            raise ReplayReviewRequired("Recovery journal scope changed or is missing.")
+        index=old.get("goal_index")
+        if (type(index) is not int or type(first) is not int or not 0<=index<=first<len(messages)
+                or messages[index].get("kind")!="user" or old.get("goal_fingerprint")!=_digest(messages[index].get("value"))):
+            raise ReplayReviewRequired("Recovery goal cannot be verified.")
+        rows=[e for e in old["inherited"]+old["operations"] if e["effect"]!="read"]
+        seen={}
+        for e in rows:
+            key=(e["fingerprint"],e["effect"])
+            if key not in seen or e["state"]!="returned":seen[key]=e
+        return {"possible_effects":len(seen),"unsettled_effects":sum(e["state"]!="returned" for e in seen.values())}
+
+    def _target_keys(self,action,name):
+        # Hash only normalized intended mutation targets, not the paths.
+        # The workspace is already the same scope. A new payload for a
+        # previously touched file is not a harmless retry.
+        values=[]
+        if name in {"write_file","create_document"}:values=[action.get("path")]
+        elif name=="organize_files":
+            moves=action.get("moves")
+            if isinstance(moves,list):
+                values=[row.get(k) for row in moves[:80] if isinstance(row,dict) for k in ("source","destination")]
+        hashed=set()
+        for value in values:
+            if not isinstance(value,str) or not 1<=len(value)<=1000:continue
+            path=PureWindowsPath(value)
+            if path.is_absolute() and self.workspace.is_absolute() and path.is_relative_to(self.workspace):
+                path=path.relative_to(self.workspace)
+            prefix="external:" if path.is_absolute() else "workspace:"
+            hashed.add(_digest(prefix+str(path).casefold()))
+        return sorted(hashed)
 
     def _save(self):
         fd, name = tempfile.mkstemp(prefix=".journal-", suffix=".tmp", dir=self.directory)
@@ -120,13 +164,14 @@ class TaskJournal:
             name = given if isinstance(given,str) and given in _BUILTIN and not is_external else "external"
             effect = "read" if name in _READ else "command" if name == "run_command" else "external" if name in {"web_search", "external"} else "mutation"
             fingerprint = _digest(action)
-            if effect != "read" and any(e["fingerprint"] == fingerprint for e in self.inherited):
+            targets=self._target_keys(action,name) if effect=="mutation" else []
+            if effect != "read" and any(e["fingerprint"] == fingerprint or set(targets).intersection(e.get("targets",[])) for e in self.inherited):
                 raise ReplayReviewRequired("Prior interrupted task already attempted this effect. Do not replay it. Inspect the current workspace and verify the result. If another attempt is necessary, ask for a new explicit user instruction.")
             operations = self.record["operations"]
             if len(operations) >= 2048:
                 raise ReplayReviewRequired("Journal operation limit reached.")
             entry = {"id": len(operations)+1, "name": name, "effect": effect,
-                     "fingerprint": fingerprint, "state": "started", "at": _time()}
+                     "fingerprint": fingerprint, "state": "started", "targets":targets, "at": _time()}
             operations.append(entry)
             self._save()  # fail closed: never execute a new effect before durable admission
             return entry["id"]

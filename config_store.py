@@ -75,7 +75,7 @@ def default_config():
         "schema_version":CONFIG_VERSION,
         "update_channel":"stable",
         "dismissed_release_notice":"",
-        "general":{"language":"zh-CN","startup":"new_chat","max_tool_calls":12,"personality":"natural","custom_style":""},
+        "general":{"language":"zh-CN","startup":"new_chat","max_tool_calls":12,"personality":"natural","custom_style":"","warm_tool_runtime":False,"close_behavior":"ask"},
         "budgets":{"max_model_requests":12,"max_total_tokens":50000,"max_seconds":300},
         "appearance":{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True,"accent_color":"#6B5BA8",**normalize_preferences({})},
         "permissions":{"default_mode":STRICT},
@@ -240,6 +240,8 @@ def normalize_config(raw):
     out["general"]["max_tool_calls"]=_int(general.get("max_tool_calls"),12,1,30)
     out["general"]["personality"]=general.get("personality") if general.get("personality") in {"natural","rational","concise","patient","custom"} else "natural"
     out["general"]["custom_style"]=_text(general.get("custom_style"),"",500)
+    out["general"]["warm_tool_runtime"]=general.get("warm_tool_runtime") is True
+    out["general"]["close_behavior"]=general.get("close_behavior") if general.get("close_behavior") in ("ask","tray","exit") else "ask"
     budgets=raw.get("budgets") if isinstance(raw.get("budgets"),dict) else {}
     out["budgets"]["max_model_requests"]=_int(budgets.get("max_model_requests"),12,1,100)
     out["budgets"]["max_total_tokens"]=_int(budgets.get("max_total_tokens"),50000,500,2_000_000)

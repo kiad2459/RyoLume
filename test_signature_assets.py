@@ -27,8 +27,8 @@ class SignatureTests(unittest.TestCase):
             self.assertEqual(cfg["update_channel"],"beta")
             self.assertEqual(read_signature(td,ident),theme["signature"])
             content=html_content(cfg["appearance"],td)
-            self.assertIn('aria-label="RyoLume personal signature"',content);self.assertIn("M4 48 Q20 3 48 40 L92 18",content)
-            self.assertIn('class="titlebar-brand">RyoLume',content)
+            self.assertIn('aria-label="LumeGlide personal signature"',content);self.assertIn("M4 48 Q20 3 48 40 L92 18",content)
+            self.assertIn('class="titlebar-brand">LumeGlide',content)
             with patch("signature_assets.bundled_theme",return_value=None):
                 nextb=Bridge(data_dir=td,credential_backend=InMemoryCredentialStore())
             self.assertEqual(nextb._config["appearance"]["signature_id"],ident)

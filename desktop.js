@@ -63,7 +63,7 @@ function toggleTerminal(){
  terminal=!terminal;document.body.classList.toggle('terminal',terminal);
  $('manual').setAttribute('aria-pressed',String(terminal));$('manual').textContent=terminal?tr('返回对话','Return to chat'):tr('本地终端','Local terminal');$('termLabel').hidden=!terminal;
  $('termLabel').textContent=tr('本地 PowerShell · 不调用模型','Local PowerShell · No model');
- input.placeholder=terminal?'PowerShell >':tr('告诉 RyoLume 你想完成什么…','What would you like RyoLume to do?');
+ input.placeholder=terminal?'PowerShell >':tr('告诉 LumeGlide 你想完成什么…','What would you like LumeGlide to do?');
  $('send').setAttribute('aria-label',terminal?'在本地执行 PowerShell 命令':'发送任务');
  $('modelChip').disabled=terminal;renderAttachments();autoGrow();if(typeof renderPersistent==='function')renderPersistent();input.focus();
 }
@@ -233,6 +233,7 @@ function modelMenu(){
  const models=[...sections.values()].flat();
  const favorites=models.filter(item=>item.favorite).map(item=>({...item,group:tr("★ 收藏模型","★ Favorites"),help:item.providerName}));
  const rows=[...favorites,...models];
+ if(codexScope())rows.push({label:tr('Codex 设置','Codex settings'),help:codexDefaultEnabled()?tr('Agent 模式','Agent mode'):tr('当前仅对话，不执行工具','Chat only; tools unavailable'),run:()=>openCodex()});
  rows.push({label:tr('管理供应商','Manage providers'),help:currentProvider()?.name,run:()=>openSettings('providers')});
  choices($('modelChip'),rows,true);
 }
@@ -302,7 +303,7 @@ function action(label,fn,style='secondary',id){
 function extensionsPage(){
  ext.replaceChildren();
  const head=mk('header');head.append(mk('h2',null,tr('扩展','Extensions')),action(tr('返回','Back'),()=>ext.close(),'secondary','extClose'));
- const nav=mk('nav');nav.append(mk('b',null,'MCP'),action('Skills',()=>localExtensionsPage('skill')),action(tr('RyoLume 插件','RyoLume plugins'),()=>localExtensionsPage('plugin')));
+ const nav=mk('nav');nav.append(mk('b',null,'MCP'),action('Skills',()=>localExtensionsPage('skill')),action(tr('LumeGlide 插件','LumeGlide plugins'),()=>localExtensionsPage('plugin')));
  const bar=mk('div','actions');
  bar.append(action(tr('添加服务器','Add server'),()=>serverForm({}),'primary','addMcp'),action(tr('添加只读示例','Add read-only example'),()=>serverForm(serverState.example),'secondary','exampleMcp'));
  ext.append(head,nav,mk('small',null,tr('默认禁用。测试和调用时短暂连接，结束即断开。启用仅在当前窗口生效。','Disabled by default. Test and tool sessions disconnect automatically. Enablement lasts only for this window.')),bar);

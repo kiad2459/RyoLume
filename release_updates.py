@@ -112,7 +112,7 @@ def is_legacy_bridge(release):
     return bool(b and len(a.group(1))<=2 and int(a.group(1))==int(b.group(1)))
 
 
-def choose_release(releases,current,include_preview=True,only_preview=False, *, allow_stable_switch=False):
+def choose_release(releases,current,include_preview=True,only_preview=False, *, allow_stable_switch=False, asset_kind="msi"):
     cur=version_key(current)
     if not cur or not isinstance(releases,list):raise UpdateError("Invalid version or release response.")
     options=[]
@@ -128,7 +128,11 @@ def choose_release(releases,current,include_preview=True,only_preview=False, *, 
     if not options:return {"status":"current","current":current}
     _,tag,r=max(options,key=lambda x:x[0])
     version=tag[1:] if tag[0] in "vV" else tag
-    name="RyoLume-v"+version+"-Windows-x64.msi"
+    if asset_kind not in ("msi","portable"):raise UpdateError("Invalid update asset kind.")
+    # Channel changes always use the independent MSI family; only an in-family
+    # portable upgrade may replace the running application directory.
+    same_family=preview_version(version_key(version))==preview_version(cur)
+    name="RyoLume-v"+version+"-Windows-x64"+("-portable.zip" if asset_kind=="portable" and same_family else ".msi")
     page=PAGE+"/tag/"+quote(tag,safe="")
     url=PAGE+"/download/"+quote(tag,safe="")+"/"+name
     asset=None
@@ -147,7 +151,9 @@ def choose_release(releases,current,include_preview=True,only_preview=False, *, 
             "prerelease":bool(r.get("prerelease")) or preview_version(version_key(tag)),"notes":str(r.get("body") or "")[:12000],"asset":asset}
 
 class UpdateService:
-    def __init__(self,current,folder,fetcher=fetch_releases,opener=open_public,clock=time.monotonic):
+    def __init__(self,current,folder,fetcher=fetch_releases,opener=open_public,clock=time.monotonic,*,asset_kind="msi"):
+        if asset_kind not in ("msi","portable"):raise UpdateError("Invalid update asset kind.")
+        self.asset_kind=asset_kind
         self.current=current; self.folder=Path(folder);self.fetcher=fetcher;self.opener=opener;self.clock=clock
         self.lock=threading.Lock();self.last=None;self.checked=None;self.downloaded=None
         self._releases=None
@@ -160,8 +166,8 @@ class UpdateService:
     def progress(self):
         with self._signal_lock:return dict(self._progress)
     def _selection(self,releases,channel):
-        choices={"stable":choose_release(releases,self.current,include_preview=False,allow_stable_switch=True),
-                 "beta":choose_release(releases,self.current,include_preview=True,only_preview=True)}
+        choices={"stable":choose_release(releases,self.current,include_preview=False,allow_stable_switch=True,asset_kind=self.asset_kind),
+                 "beta":choose_release(releases,self.current,include_preview=True,only_preview=True,asset_kind=self.asset_kind)}
         selected=deepcopy(choices[channel]);selected["channel"]=channel;selected["source"]=getattr(releases,"source","fixture")
         selected["channels"]={k:{"status":v["status"],"version":v.get("version"),"prerelease":v.get("prerelease",False)} for k,v in choices.items()}
         return selected

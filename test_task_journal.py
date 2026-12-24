@@ -38,6 +38,33 @@ class TaskJournalTests(unittest.TestCase):
         self.journal(3,"t-1-aabbcc",scope={"workspace":"another"}).begin(a)
         self.journal(4).begin(a)
         self.assertTrue(continuation_requested("恢复任务"));self.assertFalse(continuation_requested("继续"));self.assertFalse(continuation_requested("继续处理新文档"))
+    def test_changed_payload_and_target_alias_still_blocked_on_resume(self):
+        scope={"workspace":r"C:\project"}
+        first=self.journal(1,scope=scope)
+        first.begin({"action":"write_file","path":r"Folder\Output.txt","content":"old content"})
+        first.finish("failed")
+        second=self.journal(2,"t-1-aabbcc",scope=scope)
+        for target in ("folder/output.TXT",r"C:\project\folder\output.txt"):
+            with self.assertRaises(ReplayReviewRequired):
+                second.begin({"action":"write_file","path":target,"content":"changed payload"})
+        with self.assertRaises(ReplayReviewRequired):
+            second.begin({"action":"organize_files","moves":[{"source":"folder/output.txt","destination":"archive.txt"}]})
+        self.assertEqual(second.begin({"action":"write_file","path":"different.txt","content":"new"}),1)
+        self.assertNotIn("Output.txt",first.path.read_text())
+        self.assertNotIn("old content",first.path.read_text())
+
+    def test_recovery_inspection_checks_goal_without_mutating(self):
+        first=TaskJournal(self.root,"t-1-aabbcc","a",self.scope,goal_index=0,goal_text="synthetic goal")
+        first.begin({"action":"write_file","path":"x","content":"value"})
+        before=first.path.read_bytes()
+        messages=[{"kind":"user","value":"synthetic goal"}]
+        self.assertEqual(TaskJournal.inspect_recovery(self.root,"t-1-aabbcc","a",self.scope,messages,0),{"possible_effects":1,"unsettled_effects":1})
+        self.assertEqual(first.path.read_bytes(),before)
+        with self.assertRaises(ReplayReviewRequired):
+            TaskJournal.inspect_recovery(self.root,"t-1-aabbcc","a",self.scope,[{"kind":"user","value":"different"}],0)
+        with self.assertRaises(ReplayReviewRequired):
+            TaskJournal.inspect_recovery(self.root,"t-1-aabbcc","b",self.scope,messages,0)
+
     def test_atomic_admission_failure_does_not_claim_start(self):
         j=self.journal(1)
         with patch("task_journal.os.replace",side_effect=OSError("fixture")):
@@ -100,11 +127,18 @@ class JournalEntryPointTests(unittest.TestCase):
             self.assertEqual(old["operations"][0]["state"],"returned")
             before=(ws/"output.txt").stat().st_mtime_ns
             bridge=Bridge(data_dir=data,credential_backend=backend);backlog.clear()
+            with patch.object(bridge.creds,"get",side_effect=AssertionError("no credential read for recovery info")):
+                status=bridge.recovery_info(cid,options)
+                self.assertTrue(status["can_resume"],status)
+                self.assertEqual((status["possible_effects"],status["unsettled_effects"]),(1,0))
+                self.assertFalse(bridge.recovery_info(cid,{**options,"model":"wrong-model"})["can_resume"])
+                self.assertFalse(bridge.recovery_info(cid,{**options,"use_mcp":True})["can_resume"])
             def second(prompt,endpoint,tools,log,*a,**kw):
                 self.assertIn(goal,prompt)
                 registry=ToolRegistry(tools,log,tools.stopped)
                 denied=registry.execute(action)
                 self.assertIn("Do not replay",denied)
+                self.assertIn("Do not replay",registry.execute({"action":"write_file","path":"OUTPUT.TXT","content":"unwanted replacement"}))
                 self.assertEqual(registry.execute({"action":"read_file","path":"output.txt"}),"unique fixture output")
                 return "Verified existing output, no write replayed."
             with patch("desktop_shell.agent_run",side_effect=second):
@@ -116,6 +150,10 @@ class JournalEntryPointTests(unittest.TestCase):
             self.assertEqual([o["name"] for o in new["operations"]],["read_file"])
             self.assertEqual(len(new["inherited"]),1)
             self.assertNotIn("unique fixture output",json.dumps(new))
+            self.assertFalse(bridge.recovery_info(cid,options)["available"])
+            with patch("desktop_shell.agent_run",side_effect=AssertionError("no model call")):
+                no_resume=bridge.start_task("/resume",options,cid)
+                self.assertIn("No interrupted task",no_resume["error"])
 
     def test_storage_failure_does_not_execute(self):
         from tool_plugins import ToolRegistry

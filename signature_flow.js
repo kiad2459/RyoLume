@@ -57,3 +57,40 @@ function applySignatureWave(svg,slot){
  }catch{ return false }
 }
 applySignatureWave(document.querySelector('#startupInk[data-personal]'),'startup');
+
+// Default identity only: e -> two connected orbit curves -> separately pressed star.
+const brandInkRuns=new WeakMap();
+function brandInkPaths(svg){
+ if(!svg?.querySelector('.brand-orbit'))return [];
+ const letters=[...svg.querySelectorAll('path')].filter(p=>!p.closest('.brand-orbit,#startupPen')&&!p.classList.contains('signature-rail'));
+ return [...letters,...svg.querySelectorAll('.brand-orbit .orbit-base')];
+}
+function animateBrandWordmark(svg,{duration=1950,pen=null}={}){
+ const paths=brandInkPaths(svg);if(!paths.length||matchMedia('(prefers-reduced-motion: reduce)').matches)return Promise.resolve();
+ brandInkRuns.get(svg)?.();
+ return new Promise(resolve=>{
+  const lengths=paths.map(p=>Math.max(1,p.getTotalLength())),total=lengths.reduce((a,b)=>a+b,0),motions=[];
+  const stars=[...svg.querySelectorAll('.brand-orbit .orbit-star,.brand-orbit .orbit-spark')];
+  let finished=false,frame=0,deadline=0;
+  function finish(){if(finished)return;finished=true;cancelAnimationFrame(frame);clearTimeout(deadline);motions.forEach(a=>a.cancel());
+    paths.forEach(p=>{p.style.strokeDashoffset=0;p.style.removeProperty('stroke-dasharray')});
+    if(pen)pen.style.opacity='0';svg.classList.remove('brand-writing','brand-stamping');if(brandInkRuns.get(svg)===finish)brandInkRuns.delete(svg);resolve();}
+  brandInkRuns.set(svg,finish);svg.classList.add('brand-writing');
+  paths.forEach((p,i)=>{p.style.strokeDasharray=lengths[i]+' '+lengths[i];p.style.strokeDashoffset=lengths[i]});
+  if(pen)pen.style.opacity='1';
+  requestAnimationFrame(()=>{
+   if(finished)return;const start=performance.now();let elapsed=0;
+   paths.forEach((p,i)=>{const ms=duration*lengths[i]/total;motions.push(p.animate([{strokeDashoffset:lengths[i]},{strokeDashoffset:0}],{duration:ms,delay:elapsed,easing:'linear',fill:'both'}));elapsed+=ms});
+   if(pen&&getComputedStyle(pen).display!=='none'){
+    let active=0,offset=0;function track(t){if(finished)return;const distance=Math.max(0,Math.min(1,(t-start)/duration))*total;while(active<paths.length-1&&distance>offset+lengths[active])offset+=lengths[active++];const point=paths[active].getPointAtLength(Math.max(0,Math.min(lengths[active],distance-offset)));pen.setAttribute('transform','translate('+point.x+' '+point.y+')');if(distance<total)frame=requestAnimationFrame(track);}frame=requestAnimationFrame(track);
+   }
+   Promise.allSettled(motions.map(a=>a.finished)).then(()=>{
+    if(finished)return;if(pen)pen.style.opacity='0';svg.classList.add('brand-stamping');
+    // A single independent press: approach, compress, rebound, settle. Only
+    // after stamping do the gradient rails and regular star twinkle resume.
+    const stamped=stars.map((star,i)=>star.animate([{opacity:0,transform:'translateY(-5px) scale(1.32)'},{opacity:1,transform:'scale(.82)',offset:.52},{opacity:1,transform:'scale(1.06)',offset:.82},{opacity:1,transform:'scale(1)'}],{duration:265,delay:i*18,easing:'cubic-bezier(.19,.7,.22,1)',fill:'both'}));motions.push(...stamped);Promise.allSettled(stamped.map(a=>a.finished)).then(finish);
+   });
+  });
+  deadline=setTimeout(finish,duration+850);
+ });
+}

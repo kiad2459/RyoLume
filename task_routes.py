@@ -52,6 +52,7 @@ class ReadPlan:
     paths: tuple[str,...]
     start: int = 0
     end: int = 0
+    literal: str | None = None
 
     @property
     def local(self):
@@ -67,6 +68,26 @@ def classify(text, settings, *, manual=False):
     text=text.strip()
     if not text or any(ord(c)<32 for c in text):
         return None
+    # Literal-only creation: no model decides content, no overwrites or
+    # path interpretation. English JSON-style quotes allow escaped newlines.
+    from local_literals import valid_name,valid_text
+    literal=re.fullmatch(r'(?:please )?create (?:a )?(?:new )?workspace text file ("[^"\r\n]{1,120}") with content ("(?:[^"\\]|\\.)*")',text,re.I)
+    if literal:
+        try:name=literal[1][1:-1];content=json.loads(literal[2])
+        except (ValueError,TypeError):return None
+        if valid_name(name) and valid_text(content):return ReadPlan("create_text",(name,),literal=content)
+    literal=re.fullmatch(r'在(?:当前)?工作区创建(?:新的?)?文本文件[ ]*[「“"]([^」”"\r\n]{1,120})[」”"][，, ]*(?:内容为|内容是)[ ]*[「“"]([^」”"]*)[」”"]',text)
+    if literal and valid_name(literal[1]) and valid_text(literal[2]):
+        return ReadPlan("create_text",(literal[1],),literal=literal[2])
+    # Exact keyword search only in up to three user-named text files.
+    from local_search import valid_query,MAX_FILES
+    cn=re.fullmatch(rf'{_CN}在(?:当前)?工作区文件\s*({_PATH})(?:\s*(?:、|和|与)\s*({_PATH}))?(?:\s*(?:、|和|与)\s*({_PATH}))?\s*中(?:搜索|查找)\s*({_PATH}){_END}',text,re.I)
+    en=re.fullmatch(rf'{_EN}(?:search|find in) (?:the )?workspace files? ({_PATH})(?: and ({_PATH}))?(?: and ({_PATH}))? for ({_PATH}){_END}',text,re.I)
+    if match:=cn or en:
+        paths=tuple(v[1:-1] for v in match.groups()[:3] if v)
+        query=match[4][1:-1]
+        if valid_query(query) and len(paths)<=MAX_FILES and len(set(map(PureWindowsPath,paths)))==len(paths) and all(PureWindowsPath(p).suffix.casefold() in _TEXT for p in paths):
+            return ReadPlan("search_exact",paths,literal=query)
     if re.fullmatch(r"(?:请)?(?:列出|查看|显示)(?:我)?(?:电脑上)?(?:当前|现在)?(?:打开|运行中)的(?:应用|软件)|(?:please )?(?:list|show) (?:my |the )?(?:open|visible|running) (?:applications|apps)[.!。！]*",text,re.I):
         return ReadPlan("desktop_apps",())
     if re.fullmatch(r"(?:当前|现在)(?:的)?(?:前台|活动)(?:应用|软件)(?:是什么)?[？?。.!]*|(?:what is |show )?(?:the )?foreground (?:application|app)[?!.]*",text,re.I):
@@ -147,6 +168,9 @@ def answer(plan,tools):
     """Code fencing keeps literal quotes, links and file text inert."""
     if not plan.local:
         raise ValueError("Expected a local operation")
+    if plan.operation=="create_text":
+        from local_literals import create_text
+        return create_text(tools,plan.paths[0],plan.literal)
     if plan.operation=="public_page":
         from public_web import read_public_page,public_page_text
         result=public_page_text(read_public_page(plan.paths[0],stopped=tools.stopped))
@@ -161,7 +185,11 @@ def answer(plan,tools):
         from permission_policy import PLAN
         if tools.permission.mode==PLAN:raise PermissionError("Planning mode cannot change desktop focus.")
         return focus_application(plan.paths[0])
-    _,result=next(_read(plan,tools,1))
+    if plan.operation=="search_exact":
+        from local_search import search
+        result=search(tools,plan.paths,plan.literal)
+    else:
+        _,result=next(_read(plan,tools,1))
     fence=chr(96)*max(3,1+max((len(s) for s in re.findall(chr(96)+"+",result)),default=0))
     return getattr(tools,"local_result_label","本地结果")+"\n\n"+fence+"text\n"+result.rstrip("\r\n")+"\n"+fence
 

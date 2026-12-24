@@ -2,7 +2,7 @@ Object.assign(I18N_EN,{
 '获取 API Key ↗':'Get API key ↗','获取 API Key':'Get API key','已保存到本机':'Saved locally','撤销未保存更改':'Discard unsaved changes','保存外观':'Save appearance','正在保存…':'Saving…','有未保存的更改':'Unsaved changes','未保存，请重试':'Not saved; retry',
 '折射刷新目标':'Optical frame-rate target','自动':'Auto','停止桌面折射':'Stop desktop refraction','真实桌面折射（实验）':'Live desktop refraction (experimental)','选择显示器并启用':'Choose display and enable','需系统选择整个显示器（单显示器预览）。画面只在本机 GPU 处理；不保存、不上传。启用时本软件暂时不出现在屏幕录制中，停止后恢复。':'Choose a full display through the system picker (single-display preview). Frames stay on the local GPU and are not saved or uploaded. This app is excluded from screen recordings only while active and restored on stop.'
 });
-Object.assign(I18N_EN,{'GPU 渲染策略':'GPU rendering profile','自动识别 NVIDIA 等适配器；根据实际算力选择渲染比例。':'Detect NVIDIA and other adapters; choose a raster ratio based on capability.','自动适配':'Auto adapt','性能优先':'Performance','画质优先':'Quality','玻璃层次':'Glass layers','分层玻璃':'Layered glass','全局统一':'Uniform glass','分层玻璃保留局部质感；全局统一使整窗只应用一层不透明度。':'Layered glass retains local surfaces. Uniform glass applies opacity only once to the whole window.','字体对比度':'Text contrast','定制主题':'Custom theme','导入主题文件':'Import theme file','应用随包定制':'Apply bundled theme','个性签名':'Personal signature','导入本地 SVG 或清晰签名图片；图片近似矢量描线，笔画顺序为估计。原品牌图标保持不变。':'Import a local SVG or clear signature image. Raster images are approximate vector traces with estimated stroke order; the brand icon stays unchanged.','上传签名':'Upload signature','启动签名':'Startup signature','侧栏签名':'Sidebar signature','签名书写动画':'Signature writing animation','恢复原签名':'Restore original signature','已导入矢量签名':'Vector signature imported','默认 RyoLume 签名':'Default RyoLume signature','系统磨砂（固定）':'System frosting (fixed level)','玻璃不透明度':'Glass opacity','透明 — 不透明':'Clear — opaque','系统磨砂独立开关；模糊滑条用于应用内材质和实验 GPU 折射。':'System frosting is independent; blur slider controls in-app material and experimental GPU refraction.','默认 · 桌面（Windows）':'Default · desktop (Windows)','主题预设':'Theme preset','全透明 · 桌面':'Clear · desktop','系统 Acrylic 模糊（固定级别）':'System Acrylic blur (fixed level)','原生桌面透视':'Native desktop view','应用内材质':'In-app material'});
+Object.assign(I18N_EN,{'GPU 渲染策略':'GPU rendering profile','自动识别 NVIDIA 等适配器；根据实际算力选择渲染比例。':'Detect NVIDIA and other adapters; choose a raster ratio based on capability.','自动适配':'Auto adapt','性能优先':'Performance','画质优先':'Quality','玻璃层次':'Glass layers','分层玻璃':'Layered glass','全局统一':'Uniform glass','分层玻璃保留局部质感；全局统一使整窗只应用一层不透明度。':'Layered glass retains local surfaces. Uniform glass applies opacity only once to the whole window.','字体对比度':'Text contrast','定制主题':'Custom theme','导入主题文件':'Import theme file','应用随包定制':'Apply bundled theme','个性签名':'Personal signature','导入本地 SVG 或清晰签名图片；图片近似矢量描线，笔画顺序为估计。原品牌图标保持不变。':'Import a local SVG or clear signature image. Raster images are approximate vector traces with estimated stroke order; the brand icon stays unchanged.','上传签名':'Upload signature','启动签名':'Startup signature','侧栏签名':'Sidebar signature','签名书写动画':'Signature writing animation','恢复原签名':'Restore original signature','已导入矢量签名':'Vector signature imported','默认 LumeGlide 签名':'Default LumeGlide signature','系统磨砂（固定）':'System frosting (fixed level)','玻璃不透明度':'Glass opacity','透明 — 不透明':'Clear — opaque','系统磨砂独立开关；模糊滑条用于应用内材质和实验 GPU 折射。':'System frosting is independent; blur slider controls in-app material and experimental GPU refraction.','默认 · 桌面（Windows）':'Default · desktop (Windows)','主题预设':'Theme preset','全透明 · 桌面':'Clear · desktop','系统 Acrylic 模糊（固定级别）':'System Acrylic blur (fixed level)','原生桌面透视':'Native desktop view','应用内材质':'In-app material'});
 // Local appearance preview; commit completed edits atomically, never on every drag frame.
 let materialDraft=null, materialImages={}, materialSaved={}, materialKey='', selectedSlot='global';const wallpaperLumas=new Map(),wallpaperSizes=new Map();
 Object.assign(I18N_EN,{'签名下划线流光':'Animate signature underline'});
@@ -19,7 +19,7 @@ function renderPersonalSignature(d){
  if(!d.signature_sidebar||!val){if(previous)previous.remove();if(original)original.removeAttribute('hidden');}
  else if(!previous||previous.dataset.id!==d.signature_id){
    if(previous)previous.remove();if(original)original.setAttribute('hidden','');
-   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',val.viewbox.join(' '));svg.setAttribute('class','personal-signature');svg.dataset.id=d.signature_id;svg.setAttribute('aria-label','RyoLume personal signature');
+   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',val.viewbox.join(' '));svg.setAttribute('class','personal-signature');svg.dataset.id=d.signature_id;svg.setAttribute('aria-label','LumeGlide personal signature');
    const g=document.createElementNS(ns,'g');g.setAttribute('stroke','currentColor');g.setAttribute('fill','none');g.setAttribute('stroke-width',val.stroke);g.setAttribute('stroke-linecap','round');g.setAttribute('stroke-linejoin','round');
    for(const d of val.paths){const path=document.createElementNS(ns,'path');path.setAttribute('d',d);g.append(path)}svg.append(g);brand.prepend(svg);applySignatureWave(svg,'sidebar');
  }
@@ -28,7 +28,7 @@ function renderPersonalSignature(d){
  const flow=$('signatureFlow');
  flow.checked=d.signature_flow!==false;
  $('signatureFlowRow').hidden=!val||!$('signaturePreviewInk').querySelector('.signature-rail');
- if($('signatureStatus'))$('signatureStatus').textContent=d.signature_id?tr('已导入矢量签名','Vector signature imported'):tr('默认 RyoLume 签名','Default RyoLume signature');
+ if($('signatureStatus'))$('signatureStatus').textContent=d.signature_id?tr('已导入矢量签名','Vector signature imported'):tr('默认 LumeGlide 签名','Default LumeGlide signature');
 }
 function renderSignaturePreview(d,val,original){
  const host=$('signaturePreviewInk');if(!host)return;
@@ -44,6 +44,7 @@ function renderSignaturePreview(d,val,original){
  if(val)applySignatureWave(svg,'preview');
 }
 $('signaturePreview').onclick=()=>{
+ const svg=$('signaturePreviewInk').querySelector('svg');if(svg?.querySelector('.brand-orbit')){animateBrandWordmark(svg,{duration:1430});return;}
  const paths=[...$('signaturePreviewInk').querySelectorAll('path')].filter(p=>!p.closest('.brand-orbit')&&!p.classList.contains('signature-rail'));if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  let delay=0;for(const p of paths){p.getAnimations().forEach(a=>a.cancel());const n=p.getTotalLength(),duration=Math.max(90,Math.min(360,n*1.6));p.animate([{strokeDasharray:n+' '+n,strokeDashoffset:n},{strokeDasharray:n+' '+n,strokeDashoffset:0}],{duration,delay,easing:'ease-out',fill:'backwards'});delay+=duration*.6}
 };
@@ -56,7 +57,7 @@ function playStartupBrand(){
  animateSidebarWordmark();
  if(materialDraft.signature_animate!==false)document.documentElement.dataset.sidebarStamp='true';
 }
-function animateSidebarWordmark(){if(materialDraft?.signature_animate===false||matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.renderPaused==='true')return;Array.from(document.querySelectorAll('#sidebar .brand svg:not([hidden]) path')).filter(p=>!p.closest('.brand-orbit')&&!p.classList.contains('signature-rail')).forEach((p,i)=>{const n=p.getTotalLength();p.animate([{strokeDasharray:n+' '+n,strokeDashoffset:n},{strokeDasharray:n+' '+n,strokeDashoffset:0}],{duration:360,delay:i*55,easing:'ease-out',fill:'none'})})}
+function animateSidebarWordmark(){if(materialDraft?.signature_animate===false||matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.renderPaused==='true')return;const svg=document.querySelector('#sidebar .brand svg:not([hidden])');if(svg?.querySelector('.brand-orbit')){animateBrandWordmark(svg,{duration:1430});return;}Array.from(document.querySelectorAll('#sidebar .brand svg:not([hidden]) path')).filter(p=>!p.closest('.brand-orbit')&&!p.classList.contains('signature-rail')).forEach((p,i)=>{const n=p.getTotalLength();p.animate([{strokeDasharray:n+' '+n,strokeDashoffset:n},{strokeDasharray:n+' '+n,strokeDashoffset:0}],{duration:360,delay:i*55,easing:'ease-out',fill:'none'})})}
 
 function localImage(uri){return /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(uri||'')?'url("'+uri+'")':'none'}
 function contrastWallpaper(d,images,t){
@@ -78,13 +79,25 @@ function contrastWallpaper(d,images,t){
 let nativeMaterialTimer=null,nativeMaterialRequest=0,nativeMaterialKey='';
 function syncNativeGlass(d){
  if(document.documentElement.dataset.nativeBackdrop!=='true'||!window.pywebview?.api?.native_glass_preview)return;
- const key=JSON.stringify([d.background_mode,d.material,d.glass_blur,!!d.native_acrylic]);
+ const root=document.documentElement,dark=root.dataset.theme==='dark';
+ const args=[d.background_mode,d.material,d.glass_blur,!!d.native_acrylic];
+ const key=JSON.stringify([...args,dark]);
  if(key===nativeMaterialKey)return;
  nativeMaterialKey=key;const seq=++nativeMaterialRequest;clearTimeout(nativeMaterialTimer);
- nativeMaterialTimer=setTimeout(async()=>{try{const r=await window.pywebview.api.native_glass_preview(...JSON.parse(key),seq);if(seq!==nativeMaterialRequest)return;
- document.documentElement.dataset.nativeGlass=r.mode;
- const status=$('nativeMaterialStatus');if(status)status.textContent=r.mode==='acrylic'?tr('系统 Acrylic 模糊（固定级别）','System Acrylic blur (fixed level)'):r.mode==='clear'?tr('原生桌面透视','Native desktop view'):tr('应用内材质','In-app material');
- }catch(e){nativeMaterialKey=''}},80);
+ nativeMaterialTimer=setTimeout(async()=>{
+  let r;
+  try{r=await window.pywebview.api.native_glass_preview(...args,seq,dark)}
+  catch{r={mode:'opaque',fallback:true}}
+  if(seq!==nativeMaterialRequest||r.mode==='stale')return;
+  const solidFallback=r.fallback&&r.mode!=='clear';
+  if(r.fallback)nativeMaterialKey='';
+  root.dataset.nativeGlass=solidFallback?'fallback':r.mode;
+  const status=$('nativeMaterialStatus');
+  if(status)status.textContent=solidFallback?tr('桌面合成不可用，已使用实色','Desktop composition unavailable. Using solid colors.'):
+   r.fallback?tr('系统磨砂不可用，已使用透明材质','System blur unavailable. Using clear glass.'):
+   r.mode==='acrylic'?tr('系统 Acrylic 模糊（固定级别）','System Acrylic blur (fixed level)'):
+   r.mode==='clear'?tr('原生桌面透视','Native desktop view'):tr('应用内材质','In-app material');
+ },80);
 }
 let opticalState={available:false,state:'idle'},opticalPoll=null,opticalSettingKey='';
 function opticalEligible(d){return !!d&&d.background_mode==='default'&&d.material>=0&&d.material<100&&d.glass_refraction>0}

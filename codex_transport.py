@@ -24,6 +24,9 @@ from version_info import APP_VERSION
 # Signature and byte-level RPC compatibility checked together. The executable is
 # never redistributed. A different version requires a fresh capability check.
 WINDOWS_RUNTIMES = {
+    # OpenAI OpCo, LLC Authenticode valid. Both pins require real app-server
+    # negotiation and the same isolated, non-subscription protocol contract.
+    "354298e06c4272b6e5413bfd0554bc8f35e7862bc0dabe432909948964751beb": "0.180.0-alpha.5.1",
     "572ad2b9778a2ff7c793b82321290502dcc518dd933d9f24af27bf520535c024": "0.180.0-alpha.5",
 }
 PROVIDER = "openai_chatgpt_plan"

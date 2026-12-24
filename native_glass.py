@@ -18,18 +18,45 @@ def backdrop_mode(background_mode, material, blur, acrylic=None):
 class _Margins(ctypes.Structure):
     _fields_=[("left",ctypes.c_int),("right",ctypes.c_int),("top",ctypes.c_int),("bottom",ctypes.c_int)]
 
+def _apply(hwnd,mode,dark,dwm):
+    """Return what DWM accepted. No color key, opacity trick or desktop capture."""
+    if mode not in ("opaque","clear","acrylic","optical") or type(dark) is not bool:
+        raise ValueError("Invalid backdrop")
+    def put(attribute,value):
+        return dwm.DwmSetWindowAttribute(hwnd,attribute,ctypes.byref(ctypes.c_int(value)),4)==0
+    def extend(value):
+        margin=_Margins(value,value,value,value)
+        return dwm.DwmExtendFrameIntoClientArea(hwnd,ctypes.byref(margin))==0
+
+    # DWMWA_USE_IMMERSIVE_DARK_MODE is a frame hint. Older builds might not
+    # implement it or DWMWA_SYSTEMBACKDROP_TYPE, even when glass is available.
+    put(20,int(dark))
+    if mode=="acrylic" and put(17,1) and put(38,3) and extend(-1):
+        return {"mode":"acrylic"}
+    put(38,1)
+    put(17,0)
+    if mode!="opaque" and extend(-1):
+        if mode=="acrylic":return {"mode":"clear","fallback":True}
+        return {"mode":mode}
+    extend(0)
+    return {"mode":"opaque","fallback":True} if mode!="opaque" else {"mode":"opaque"}
+
+
+def apply_native_material(hwnd,mode,dark=False):
+    if sys.platform!="win32" or not hwnd:return {"mode":"opaque","fallback":True}
+    try:
+        dwm=ctypes.windll.dwmapi
+        dwm.DwmSetWindowAttribute.argtypes=[wintypes.HWND,wintypes.DWORD,ctypes.c_void_p,wintypes.DWORD]
+        dwm.DwmExtendFrameIntoClientArea.argtypes=[wintypes.HWND,ctypes.POINTER(_Margins)]
+        enabled=wintypes.BOOL()
+        if dwm.DwmIsCompositionEnabled(ctypes.byref(enabled))!=0 or not enabled.value:
+            return {"mode":"opaque","fallback":True}
+        return _apply(hwnd,mode,dark,dwm)
+    except (OSError,AttributeError):
+        return {"mode":"opaque","fallback":True}
+
+
 def set_native_backdrop(hwnd:int, enabled:bool)->bool:
-    if sys.platform!="win32" or not hwnd:return False
-    dwm=ctypes.windll.dwmapi
-    dwm.DwmSetWindowAttribute.argtypes=[wintypes.HWND,wintypes.DWORD,ctypes.c_void_p,wintypes.DWORD]
-    dwm.DwmExtendFrameIntoClientArea.argtypes=[wintypes.HWND,ctypes.POINTER(_Margins)]
-    host=ctypes.c_int(1 if enabled else 0);style=ctypes.c_int(3 if enabled else 1)
-    margin=_Margins(*([-1]*4 if enabled else [0]*4))
-    if enabled:
-        result=[dwm.DwmSetWindowAttribute(hwnd,17,ctypes.byref(host),4),dwm.DwmSetWindowAttribute(hwnd,38,ctypes.byref(style),4),dwm.DwmExtendFrameIntoClientArea(hwnd,ctypes.byref(margin))]
-        if not all(x==0 for x in result):
-            set_native_backdrop(hwnd,False)
-            return False
-    else:
-        result=[dwm.DwmSetWindowAttribute(hwnd,38,ctypes.byref(style),4),dwm.DwmSetWindowAttribute(hwnd,17,ctypes.byref(host),4),dwm.DwmExtendFrameIntoClientArea(hwnd,ctypes.byref(margin))]
-    return all(x==0 for x in result)
+    """Compatibility for helpers switching from acrylic to clear composition."""
+    mode="acrylic" if enabled else "clear"
+    return apply_native_material(hwnd,mode)["mode"]==mode

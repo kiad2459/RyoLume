@@ -12,9 +12,10 @@ function renderCodex(){
  if(codexTextModel&&codexTextModel!==key)codexTextModel=null;
  if(codexChoice&&JSON.stringify(scope)!==codexChoice.scope){codexChoice=null;quickKey=null;}
  const active=!!scope&&codexDefaultEnabled();
- b.hidden=!scope;b.disabled=state.running||terminal;
+ // Text-only mode remains explicit in Model settings, not a separate composer chip.
+ b.hidden=!scope||!active;b.disabled=state.running||terminal;
  b.setAttribute('aria-pressed',String(active));
- b.textContent=active?'Codex':tr('文本预览','Text preview');
+ b.textContent='Codex';
  b.title=active?tr('官方 Codex Agent · 设置','Official Codex Agent · settings'):tr('文本预览 · 切换到 Codex','Text preview · switch to Codex');
  b.setAttribute('aria-label',b.title);return active;
 }

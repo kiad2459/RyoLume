@@ -95,14 +95,15 @@ function renderUpdate(){
   $('updateTransfer').hidden=!(downloadBusy||(available&&downloadedVersion===s.version));$('updateProgress').setAttribute('aria-label',tr('下载进度','Download progress'));
   $('updateDownload').hidden=!available||!s.asset?.sha256||downloadedVersion===s.version;
   $('updateDownload').textContent=downloadError?tr('重试下载','Retry download'):switching?tr('下载正式版','Download stable version'):tr('下载更新','Download update');
-  $('updateDownload').disabled=downloadBusy||updateBusy;
+  if(s.auto_restart_available&&!switching)$('updateDownload').textContent=downloadError?tr('重试更新','Retry update'):tr('更新并重启','Update and restart');
+  $('updateDownload').disabled=downloadBusy||updateBusy||(s.auto_restart_available&&state.running);
   $('updateCancel').hidden=!downloadBusy;
   $('updateCancel').textContent=tr('取消下载','Cancel download');
   $('updateFolder').hidden=!available||downloadedVersion!==s.version;
   $('updateInstall').hidden=!available||downloadedVersion!==s.version||!s.auto_restart_available;
   $('updateInstall').disabled=downloadBusy||updateBusy||state.running;
   $('updateCheck').disabled=updateBusy||downloadBusy;
-  $('updateHint').textContent=switching?tr('正式版与 Beta 使用独立安装。从已校验的安装包手动安装，保留原 Beta 和现有正式版资料；不会自动降级或覆盖资料。','Stable and Beta install separately. Open the verified installer to switch manually; your Beta and existing stable data are retained. No automatic rollback or data overwrite.'):available?(s.asset?(s.asset.sha256?tr('校验成功后保存 MSI；请退出旧版再手动安装。','The verified MSI will be saved. Exit the old app before installing.') :tr('此安装包暂无 SHA-256 校验信息，请从官方发布页获取。','No SHA-256 digest is available; use the official release page.')):tr('源码已发布，安装包尚未就绪。','The release exists, but its installer is not available.')):'';
+  $('updateHint').textContent=s.auto_restart_available?tr('更新文件校验后自动替换并重启。请先结束正在运行的任务。','After verification, update and restart automatically. Finish active tasks first.'):switching?tr('正式版与 Beta 使用独立安装。从已校验的安装包手动安装，保留原 Beta 和现有正式版资料；不会自动降级或覆盖资料。','Stable and Beta install separately. Open the verified installer to switch manually; your Beta and existing stable data are retained. No automatic rollback or data overwrite.'):available?(s.asset?(s.asset.sha256?tr('校验成功后保存 MSI；请退出旧版再手动安装。','The verified MSI will be saved. Exit the old app before installing.') :tr('此安装包暂无 SHA-256 校验信息，请从官方发布页获取。','No SHA-256 digest is available; use the official release page.')):tr('源码已发布，安装包尚未就绪。','The release exists, but its installer is not available.')):'';
 }
 async function checkUpdates(force=false){
   if(updateBusy||downloadBusy)return;
@@ -121,6 +122,9 @@ $('updateCancel').onclick=async()=>{
 };
 $('updateDownload').onclick=async()=>{
   if(downloadBusy||!updateState?.asset?.sha256)return;
+  const requestedVersion=updateState.version, requestedChannel=selectedUpdateChannel(), autoInstall=updateState.auto_restart_available===true;
+  if(autoInstall&&state.running)return;
+  let installAfterDownload=false;
   downloadBusy=true;downloadCancelPending=false;downloadError=null;const epoch=++downloadEpoch;$('updateProgress').value=0;$('updatePercent').textContent='0%';$('updateSpeed').textContent='';renderUpdate();$('updateStatus').textContent=tr('正在下载并校验更新…','Downloading and verifying…');
   let polling=false,lastBytes=null,lastTime=performance.now();
   const progressTimer=setInterval(async()=>{
@@ -137,21 +141,26 @@ $('updateDownload').onclick=async()=>{
       }
     }catch{}finally{polling=false}
   },400);
-  try{const r=await window.pywebview.api.download_update(updateState.version);
+  try{const r=await window.pywebview.api.download_update(requestedVersion);
     if(!r.ok){if(r.error==='Download cancelled.'){showToast(tr('已取消下载','Download cancelled'));return;}downloadError=r.reason==='interrupted'?tr('下载连接中断；已保存进度，点击重试继续下载。','Connection interrupted. Retry to resume saved bytes.'):r.reason==='timeout'?tr('下载超时，请检查网络后重试。也可打开官方发布页下载。','Download timed out. Retry after checking your network, or use the official release page.'):tr('下载失败：','Download failed: ')+r.error;showToast(downloadError,'error');return;}
-    downloadedVersion=updateState.version;$('updateProgress').value=100;$('updatePercent').textContent='100%';$('updateSpeed').textContent=tr('校验通过','Verified');showToast(tr('安装包已下载并通过 SHA-256 校验','Installer downloaded and SHA-256 verified'));
+    downloadedVersion=requestedVersion;installAfterDownload=autoInstall;$('updateProgress').value=100;$('updatePercent').textContent='100%';$('updateSpeed').textContent=tr('校验通过','Verified');showToast(tr('安装包已下载并通过 SHA-256 校验','Installer downloaded and SHA-256 verified'));
   }catch{downloadError=tr('下载失败，请稍后重试。','Download failed. Try again later.');showToast(downloadError,'error');}
   finally{clearInterval(progressTimer);downloadBusy=false;downloadCancelPending=false;renderUpdate();}
+  if(installAfterDownload&&requestedChannel===selectedUpdateChannel()&&requestedVersion===updateState?.version){
+    if(state.running){showToast(tr("当前任务结束后可点击安装并重启","Finish the current task, then install and restart"));return;}
+    await installVerifiedUpdate(requestedVersion);
+  }
 };
 new MutationObserver(()=>{renderUpdate();renderReleaseNotice();renderUpdateNudge();}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 window.addEventListener('pywebviewready',()=>{setTimeout(()=>checkUpdates(false),2500);setInterval(()=>checkUpdates(false),1800000);});
 
-$('updateInstall').onclick=async()=>{
- if(updateBusy||downloadBusy||state.running||!updateState?.auto_restart_available||downloadedVersion!==updateState.version)return;
- updateBusy=true;renderUpdate();
+async function installVerifiedUpdate(version){
+ if(updateBusy||downloadBusy||state.running||!updateState?.auto_restart_available||downloadedVersion!==version||version!==updateState.version)return;
+ updateBusy=true;renderUpdate();$('updateStatus').textContent=tr('正在准备更新并重启…','Preparing update and restart…');
  try{
-   const r=await window.pywebview.api.install_update_and_restart(updateState.version);
+   const r=await window.pywebview.api.install_update_and_restart(version);
    if(!r.ok){downloadError=r.error||tr('安装失败','Installation failed');showToast(downloadError,'error',7000);}
  }catch(e){showToast(String(e),'error')}
  finally{updateBusy=false;renderUpdate();}
-};
+}
+$('updateInstall').onclick=()=>installVerifiedUpdate(downloadedVersion);

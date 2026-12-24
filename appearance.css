@@ -366,7 +366,9 @@ html[data-render-paused="true"] #sidebar .brand .beta-badge{animation:none!impor
 }
 @keyframes ryo-orbit-twinkle{0%,100%{opacity:.72}50%{opacity:1}}
 #startupVeil .brand-orbit{transition:opacity .22s ease}
-#startupVeil.ink-writing .brand-orbit{opacity:0}
+svg.brand-writing .orbit-flow{opacity:0!important}
+svg.brand-writing :is(.orbit-star,.orbit-spark){animation:none!important;opacity:0;transform-box:fill-box;transform-origin:center}
+svg.brand-writing.brand-stamping :is(.orbit-star,.orbit-spark){animation:none!important;transform-box:fill-box;transform-origin:center}
 html[data-render-paused="true"] .brand-orbit :is(.orbit-tone,.orbit-star,.orbit-spark){animation-play-state:paused}
 html[data-brand-motion="false"] .brand-orbit .orbit-flow{animation:none;opacity:0}
 html[data-brand-motion="false"] .brand-orbit :is(.orbit-tone,.orbit-star,.orbit-spark){animation:none;opacity:1}
@@ -384,3 +386,15 @@ html[data-signature-flow="false"] .signature-rail{stroke:currentColor}
  .signature-tone{animation:none!important}
  .signature-rail{stroke:currentColor!important}
 }
+
+/* Keep full opacity and composition fallback independent of the desktop. */
+html[data-wallpaper="desktop"][data-native-glass="fallback"] #app,
+html[data-wallpaper="desktop"][data-solid-material="true"] #app{background:var(--paper)!important}
+html[data-wallpaper="desktop"][data-solid-material="true"] :is(#composer,.message.agent .bubble,.settings-section .card){
+ border-color:color-mix(in srgb,var(--ink) 20%,var(--paper));
+ box-shadow:0 1px 2px #1c182309;
+}
+html[data-wallpaper="desktop"]:not([data-solid-material="true"]):not([data-pure-clear="true"]) :is(#composer,.settingsShell){
+ box-shadow:inset 0 1px 1px rgba(255,255,255,.32),inset 0 -1px 2px rgba(26,20,39,.1),0 5px 20px rgba(32,23,56,.1);
+}
+html[data-wallpaper="desktop"] #composer:focus-within{outline:2px solid var(--accent);outline-offset:1px}

@@ -1,5 +1,13 @@
 # RyoLume change log
 
+## 0.4.2.06beta · Practical Agent candidate
+
+- Explicit local text creation, named-file literal search, line lookup and directory listing without a model or API key; allowed local scope, permissions and verified readback remain.
+- Tools → Local quick tasks; no forced remote fallback. Existing drafts and attachments are protected.
+- Recovery entry in interrupted conversations, journal goal/scope checks and destination-fingerprint replay protection. A new user instruction is required before repeating prior mutations.
+- Optional idle tool engine prewarming; defaults off and increases memory usage. The measured local fixture shifts preparation before the task; no claim of faster provider inference.
+- No companion prototype or private character art is included in this practical build. Experimental, unsigned, separate Beta channel. Stable unchanged.
+
 ## 0.4.2.02beta · Local Windows x64 candidate
 
 - Narrow workspace requests can return files, lines and SHA-256 locally. Scoped evidence, cancellation and budgets remain active on model tasks. Local comparisons are in the [candidate report](docs/V04202BETA-CANDIDATE.md).

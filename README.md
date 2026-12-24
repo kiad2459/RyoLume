@@ -1,9 +1,13 @@
-<p align="center"><img src="assets/branding/ryolume/wordmark.svg" alt="RyoLume" width="220"></p>
+<p align="center"><img src="assets/branding/ryolume/wordmark.svg" alt="LumeGlide" width="220"></p>
+
+**LumeGlide (formerly RyoLume) / 原 RyoLume** — the name is drawn from *plume* (feather/quill) and *glide*. Existing repository, update channels, installation identities, data directories and personal settings stay compatible.
 
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
-> **0.4.2.02beta · Windows x64 · Local candidate · MIT**. The public 0.4.1 baseline remains available separately.
+> **0.4.2.06beta · Windows x64 · Practical Agent candidate · MIT**. The public stable 0.4.1 baseline remains available separately.
+
+New: [local quick tasks](docs/LOCAL-QUICK-TASKS.md), [exact file search](docs/LOCAL-EXACT-SEARCH.md), [literal text creation](docs/LOCAL-TEXT-TASKS.md) and [safe task recovery](docs/SAFE-RECOVERY.md). No private character assets are included; the desktop character is deferred.
 
 ### This candidate
 
@@ -44,7 +48,7 @@ The Beta MSI and ZIP use the separate RyoLumeBeta profile. Older packaged versio
 
 [Beta release notes](docs/V04103BETA-CANDIDATE.md). [Previous Beta release](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1.02beta) · [Previous public baseline](https://github.com/kiad2459/RyoLume/releases/tag/v0.4.1).
 
-RyoLume is a Windows-first personal agent built with Python, LangChain and WebView2. It brings model providers, local development tools, conversation history and user-controlled permissions into one application.
+LumeGlide (formerly RyoLume) is a Windows-first personal agent built with Python, LangChain and WebView2. It brings model providers, local development tools, conversation history and user-controlled permissions into one application.
 
 Built on the work of others, built for others to build upon.
 
@@ -101,16 +105,16 @@ RyoLume software is open source under the [MIT License](LICENSE). Copyright (c) 
 
 ## 中文简介
 
-**0.4.2.02beta 是 Windows x64 本地候选版。** 在工作区里输入「显示工作区「notes.txt」第 2 到 3 行」可以直接查阅。文档、脚本与批量整理结果支持核验后定位。视频在本机取三帧，确认接收方后再发送。设置中的个性化签名可关闭下划线流光。见[候选说明](docs/V04202BETA-CANDIDATE.md)与[变更记录](CHANGELOG.md)。
+**0.4.2.06beta 是 Windows x64 实用能力候选版。** 新增无需模型的本地快捷任务、指定文本搜索、精确创建及安全恢复入口；桌面角色暂缓，不包含私人素材。以下为此前 0.4.2.02beta 的功能基础。 在工作区里输入「显示工作区「notes.txt」第 2 到 3 行」可以直接查阅。文档、脚本与批量整理结果支持核验后定位。视频在本机取三帧，确认接收方后再发送。设置中的个性化签名可关闭下划线流光。见[候选说明](docs/V04202BETA-CANDIDATE.md)与[变更记录](CHANGELOG.md)。
 
 MSI 与便携版共用独立的 %LOCALAPPDATA%\RyoLumeBeta。旧打包版可能与正式版共用 RyoLume。首次使用时，请先退出旧版，再选择复制旧资料、独立开始或取消。保留原目录以便回退。新包未签名，不会替换正式版。
 
-**RyoLume** 是一个面向 Windows 的个人智能助手（Personal AI Agent），以 Python、LangChain 和 WebView2 构建。它不绑定某一家模型供应商，而是让用户以自己选择的 API 或兼容本地端点驱动助手，在可控权限下完成对话、文件分析、代码修改和实际工具执行。它希望成为一个能够被理解、修改和扩展的个人 Agent 基础，而不只是一个聊天界面。
+**LumeGlide（原 RyoLume）** 是一个面向 Windows 的个人智能助手（Personal AI Agent），以 Python、LangChain 和 WebView2 构建。它不绑定某一家模型供应商，而是让用户以自己选择的 API 或兼容本地端点驱动助手，在可控权限下完成对话、文件分析、代码修改和实际工具执行。它希望成为一个能够被理解、修改和扩展的个人 Agent 基础，而不只是一个聊天界面。
 
 > 沿着前人的道路走来，也为后来者留下一条路。
 > Built on the work of others, built for others to build upon.
 
-### 为什么开发 RyoLume？
+### 为什么开发 LumeGlide？
 
 - **自由选择模型**：按自己的需求配置供应商和模型，推理强度根据端点实际支持的能力显示，不强制绑定指定 API。
 - **面向真实任务**：通过本地文件工具与 PowerShell 完成分析、修改及验证；任务轨迹可以展开查看，而非只显示最终回答。

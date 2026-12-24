@@ -53,6 +53,15 @@ def frozen_head():
     return git("rev-parse","HEAD").decode().strip()
 
 
+def check_runtime(view,codex):
+    assert view["metrics"].get("official_cli","").startswith("PASS"),"Missing verified official app-server"
+    assert view["metrics"].get("cli_digest")==codex["digest"],"Codex binary changed during acceptance"
+    for key in ("codex_default_route_without_confirmation","codex_default_no_text_fallback",
+                "codex_probe_offline_and_private","codex_no_false_persistent_or_ultra","codex_uses_runtime_once",
+                "codex_ticket_consumed_and_usage","codex_no_credential_in_data"):
+        assert view["checks"].get(key,{}).get("ok"),key
+
+
 def require_tests(report):
     commit=frozen_head()
     assert (report/"commit.txt").read_text("utf-8-sig").strip()==commit,"Tested commit does not match HEAD"
@@ -78,6 +87,9 @@ def require_tests(report):
     assert pair["total"]["after"]["n"]==pair["total"]["after"]["complete"]>=60
     codex=json.loads((report/"codex.json").read_text("utf8"))
     assert codex["provider"]=="loopback only" and codex["live_subscription"]=="NOT_RUN"
+    from codex_transport import WINDOWS_RUNTIMES
+    assert codex.get("digest") in WINDOWS_RUNTIMES and WINDOWS_RUNTIMES[codex["digest"]]==codex.get("runtime")
+    check_runtime(view,codex)
     assert {item["scenario"] for item in codex["checks"] if item["status"]=="PASS"}>={
         "chat","tool","denied","outside","budget","token_limit","cancel","limit","drop","empty","fast"}
     print("Frozen HEAD",commit,flush=True)
@@ -184,7 +196,7 @@ def build(base,wix,runtime):
         print(p.name,p.stat().st_size,hashfile(p),flush=True)
 
 
-def verify(base,expected):
+def verify(base,expected,reports):
     msi=base/(PRODUCT+".msi")
     assert (base/"commit.txt").read_text("ascii").strip()==frozen_head()
     for path in (msi,base/(PRODUCT+"-portable.zip")):
@@ -217,6 +229,7 @@ def verify(base,expected):
     assert r.returncode==0 and v["status"]=="PASS" and len(v["checks"])>=expected
     assert v["checks"].get("optical_real_helper_idle_stop",{}).get("ok"),"Installer omitted or failed the native optical helper"
     assert v["metrics"]["initial"]["version"]==APP_VERSION
+    check_runtime(v,json.loads((reports/"codex.json").read_text("utf8")))
     for name in ("workspace_centered_on_menu","workspace_expands_below_titlebar","signature_original_rail_only",
                  "video_static_frame_extraction","workbook_on_disk","grouped_results_inert_code_and_moves"):
         assert v["checks"][name]["ok"],name
@@ -245,4 +258,4 @@ if __name__=="__main__":
     if args.step in ("build","all"):
         build(base,args.wix.resolve(),args.runtime)
     if args.step in ("verify","all"):
-        verify(base,expected)
+        verify(base,expected,args.reports)

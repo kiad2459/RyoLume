@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RyoLume</title>
+<title>LumeGlide</title>
 <style>
 :root{
   --paper:#FAF8F5; --sidebar:#F5F2ED; --ink:#252431; --accent:#6B5BA8; --accent-strong:#5C4D96;
@@ -367,14 +367,14 @@ body.maximized #resizeGrip{display:none}
 </style>
 </head>
 <body>
-<div id="startupVeil" role="status" aria-label="RyoLume__RYOLUME_BETA_ARIA__ loading">
+<div id="startupVeil" role="status" aria-label="LumeGlide__RYOLUME_BETA_ARIA__ loading">
   <div class="startup-card">
-    <svg id="startupInk" viewBox="8 15 424 165" role="img" aria-label="RyoLume" xmlns="http://www.w3.org/2000/svg">
+    <svg id="startupInk" viewBox="8 15 424 165" role="img" aria-label="LumeGlide" xmlns="http://www.w3.org/2000/svg">
       <g id="startupLetters" fill="none" stroke="currentColor" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M22 113 L39 43 Q45 31 62 34 Q87 37 82 57 Q76 75 41 76 L76 113"/><path d="M93 78 Q82 104 95 110 Q108 116 125 81 L111 125 Q105 141 91 136"/><path d="M135 98 Q139 77 153 79 Q170 82 163 102 Q154 117 141 110 Q132 105 135 98"/><path d="M183 36 Q174 83 168 111 Q194 98 211 110"/><path d="M222 80 Q209 110 225 113 Q243 114 253 81 L246 105 Q245 116 260 108"/><path d="M270 81 L262 111 Q276 79 290 82 Q301 83 294 107 Q309 80 323 84 Q333 87 326 107 Q327 115 340 107"/><path d="M350 97 Q373 94 374 84 Q375 74 363 79 Q348 83 346 99 Q344 117 366 112 Q379 109 388 102"/>
+        <path d="M38 35 Q29 71 20 109 Q39 99 60 110"/><path d="M75 80 Q64 110 77 113 Q91 114 102 81 L96 105 Q95 115 106 108"/><path d="M118 81 L110 111 Q122 80 133 82 Q142 85 135 108 Q148 80 159 83 Q168 86 161 108"/><path d="M174 97 Q192 95 192 85 Q192 75 181 80 Q168 86 170 101 Q172 116 191 109"/><path d="M234 37 C214 29 199 53 198 79 C195 108 208 116 224 108 Q236 100 243 78 L222 82"/><path d="M259 37 Q250 69 246 96 Q243 116 258 108"/><path d="M271 81 Q264 102 268 109 Q273 115 283 108"/><path d="M276 62 L277 59"/><path d="M309 82 Q292 73 287 99 Q285 114 299 112 Q315 108 325 37 L315 89 Q309 116 325 108"/><path d="M337 97 Q361 93 362 84 Q362 75 351 79 Q334 83 333 100 Q331 116 350 112 Q365 109 383 100"/>
       </g>
       __RYOLUME_ORBIT__
-      <g id="startupPen" transform="translate(22 113)"><g transform="scale(.48) translate(-10 -90)">__PLUME_INLINE_MARK__</g></g>
+      <g id="startupPen" transform="translate(38 35)"><g transform="scale(.48) translate(-10 -90)">__PLUME_INLINE_MARK__</g></g>
     </svg>
     <div class="startup-meta">__RYOLUME_BETA_BADGE__<span class="startup-loading">Loading<span class="startup-dots">…</span></span></div>
   </div>
@@ -398,6 +398,8 @@ function applyBrandAccent(value,dark){
 /*SIGNATURE_TRACK*/
 window.__PLUME_INK_READY__=new Promise(resolve=>{
  const letters=[...document.querySelectorAll('#startupLetters path:not(.signature-rail)')],pen=document.getElementById('startupPen'),veil=document.getElementById('startupVeil');
+ const svg=document.getElementById('startupInk');
+ if(svg?.querySelector('.brand-orbit')){veil.classList.add('ink-writing');animateBrandWordmark(svg,{duration:1980,pen}).finally(()=>{veil.classList.remove('ink-writing');resolve()});return;}
  const lengths=letters.map(p=>Math.max(1,p.getTotalLength())),total=lengths.reduce((a,b)=>a+b,0),duration=1850,animations=[];
  let done=false,penFrame=0;
  function finish(){if(done)return;done=true;cancelAnimationFrame(penFrame);animations.forEach(a=>a.cancel());letters.forEach(p=>p.style.strokeDashoffset=0);if(pen)pen.style.opacity='0';veil.classList.remove('ink-writing');resolve();}
@@ -441,6 +443,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
         <button class="menu-item" type="button" role="menuitem" data-menu-action="diagnostics">诊断与用量</button>
       </div></div>
       <div class="menu-root"><button class="menu-trigger" type="button" data-menu="tools" aria-haspopup="true" aria-expanded="false">Tools</button><div class="menu-popup" id="menu-tools" role="menu" hidden>
+        <button id="localTaskMenu" class="menu-item" type="button" role="menuitem" data-menu-action="local-task">本地快捷任务（免 API）</button>
         <button id="manual" class="menu-item" type="button" role="menuitem" data-menu-action="terminal-toggle" aria-pressed="false">本地终端</button>
       </div></div>
       <div class="menu-root"><button class="menu-trigger" type="button" data-menu="help" aria-haspopup="true" aria-expanded="false">Help</button><div class="menu-popup" id="menu-help" role="menu" hidden>
@@ -450,7 +453,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
     </nav>
     <button id="workspaceBtn" aria-expanded="false" class="chip" type="button" title="选择工作区"><span aria-hidden="true">▱</span><span id="workspaceName">选择工作区</span><span aria-hidden="true">▾</span></button>
     <div class="drag-zone pywebview-drag-region" id="dragZone">
-      <span class="titlebar-brand">RyoLume</span><span class="titlebar-slash">/</span><span class="titlebar-caption" id="titlebarCaption"></span>
+      <span class="titlebar-brand">LumeGlide</span><span class="titlebar-slash">/</span><span class="titlebar-caption" id="titlebarCaption"></span>
     </div>
     <div class="titlebar-tools">
       <button id="opticalStop" class="title-icon-btn" type="button" title="停止桌面折射" aria-label="停止桌面折射" hidden>◇</button>
@@ -466,7 +469,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
 
   <div id="shell">
     <aside id="sidebar" aria-label="导航">
-      <div class="brand" aria-label="RyoLume__RYOLUME_BETA_ARIA__">__RYOLUME_WORDMARK____RYOLUME_BETA_BADGE__</div>
+      <div class="brand" aria-label="LumeGlide__RYOLUME_BETA_ARIA__">__RYOLUME_WORDMARK____RYOLUME_BETA_BADGE__</div>
       <button id="newChat" class="primary new-chat" type="button">＋ <span>新建对话</span></button>
       <button id="extensions" class="text-button"></button>
       <div>
@@ -501,6 +504,10 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
           <div id="attachmentList" class="attachment-list" hidden></div>
           <div id="attachmentRange" class="range-strip" role="group" hidden></div>
           <input type="file" id="attachmentPicker" accept=".txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.html,.htm,.css,.js,.ts,.jsx,.tsx,.py,.c,.h,.cpp,.hpp,.java,.rs,.go,.sql,.log,.ini,.toml,.sh,.ps1,.rst,.tex,.v,.sv,.pat,.pdf,.docx,.xlsx,.png,.jpg,.jpeg,.webp" multiple hidden aria-hidden="true">
+          <section id="recoveryCard" hidden role="region" aria-label="任务恢复" style="display:flex;align-items:center;gap:10px;padding:8px 10px;margin:0 0 6px;border:1px solid var(--border);border-radius:12px;background:var(--accent-soft)">
+            <div style="flex:1;min-width:0"><strong id="recoveryTitle" style="font-size:.8rem"></strong><div id="recoveryDetail" class="form-note" style="margin:3px 0 0"></div></div>
+            <button id="resumeRecovery" class="secondary" type="button" style="flex-shrink:0"></button>
+          </section>
           <section id="approval" hidden role="region" aria-labelledby="approvalTitle">
             <div class="reviewHeading"><strong id="approvalTitle" aria-live="polite"></strong><small id="reviewScope"></small></div>
             <pre id="approvalText" tabindex="0" dir="ltr"></pre>
@@ -510,7 +517,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
               <button id="accept" class="primary" type="button"></button>
             </div>
           </section>
-          <textarea id="input" rows="2" placeholder="告诉 RyoLume 你想完成什么…" aria-label="任务输入"></textarea>
+          <textarea id="input" rows="2" placeholder="告诉 LumeGlide 你想完成什么…" aria-label="任务输入"></textarea>
           <div id="planComposer" class="form-note" hidden><span>使用 ChatGPT 订阅 · 文本预览</span> <button id="planComposerUsage" type="button" class="text-button">管理用量</button></div>
           <div class="composer-tools">
             <button id="attach" type="button" class="attachment-button" title="Add attachments" aria-label="Add attachments"><svg viewBox="-1.85 -0.5 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg></button>
@@ -571,7 +578,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
       <div class="settingsBody" id="settingsBody">
         <section class="settings-section" data-panel="general" id="panel-general">
           <h2>通用</h2>
-          <p class="sub">让 RyoLume 按你的节奏开始工作。这里只保存非敏感偏好。</p>
+          <p class="sub">让 LumeGlide 按你的节奏开始工作。这里只保存非敏感偏好。</p>
           <div class="card">
             <div class="settingRow">
               <div><strong>语言</strong><p>切换界面的显示语言；跟随系统使用 Windows 显示语言。</p></div>
@@ -582,8 +589,12 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
               <select id="prefDefaultWorkspace" aria-label="默认工作区"></select>
             </div>
             <div class="settingRow">
-              <div><strong>启动时</strong><p>下次打开 RyoLume 时新建对话，或继续上次的对话；历史不会被删除。</p></div>
+              <div><strong>启动时</strong><p>下次打开 LumeGlide 时新建对话，或继续上次的对话；历史不会被删除。</p></div>
               <select id="prefStartup" aria-label="启动行为"><option value="new_chat">新建对话</option><option value="resume_last">继续上次对话</option></select>
+            </div>
+            <div class="settingRow">
+              <div><strong id="closeBehaviorLabel">关闭窗口</strong><p id="closeBehaviorHint">关闭时询问、保留后台任务，或在空闲时完全退出。</p></div>
+              <select id="prefCloseBehavior" aria-label="关闭窗口"><option value="ask">每次询问</option><option value="tray">最小化到系统托盘</option><option value="exit">完全退出</option></select>
             </div>
             <div class="settingRow">
               <div><strong>界面字号</strong><p>与“外观”中的字号设置同步，范围 12–18 px。</p></div>
@@ -644,7 +655,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
                 <button id="pfDelete" class="secondary danger" type="button">删除供应商</button>
               </div>
               <div class="section-divider"><span>模型与能力</span></div>
-              <label class="field"><span>模型</span><input id="pfModel" type="text" spellcheck="false" placeholder="拉取后选择，或手动输入模型 ID"><datalist id="pfModelList"></datalist><small>拉取失败也可以手填模型 ID；RyoLume 不会猜测端点是否接受它。</small></label>
+              <label class="field"><span>模型</span><input id="pfModel" type="text" spellcheck="false" placeholder="拉取后选择，或手动输入模型 ID"><datalist id="pfModelList"></datalist><small>拉取失败也可以手填模型 ID；LumeGlide 不会猜测端点是否接受它。</small></label>
               <div id="pfCaps" class="capabilities"></div>
               <div class="form-grid-3">
                 <label class="field"><span>推理强度</span><select id="pfReasoning"><option value="low">低</option><option value="medium">中</option><option value="high">高</option><option value="max">最高</option><option value="none">关闭</option></select></label>
@@ -693,6 +704,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
               <summary>高级：任务预算与工具上限</summary>
               <p class="muted" id="teamHint">文字任务以 /team 开头可启用协作：规划者与审核者只读，执行者沿用当前权限，所有请求共享预算。</p>
               <div class="settingRow"><div><strong>每个任务最多调用工具次数</strong><p>适用于之后的新任务，默认 12，范围 1–30。</p></div><input id="prefMaxTools" type="number" min="1" max="30" step="1" value="12"></div>
+              <div class="settingRow"><div><strong>提前准备 Agent 执行引擎</strong><p>选开后在界面加载完成再预热本地工具依赖，可能增加约百兆内存，不调用模型或读取工作区。关闭后下次启动不预热。</p><small class="muted" id="warmRuntimeStatus" role="status">未启用</small></div><input id="prefWarmTools" type="checkbox" aria-label="提前准备 Agent 执行引擎"></div>
               <p class="form-note">预算按每个任务独立计算。达到任一上限会暂停后续模型调用与工具操作；在途的已批准命令会被停止。重试也计入实际 API 请求次数。</p>
               <div class="form-grid-3">
                 <label class="field"><span>模型请求上限（含重试）</span><input id="prefMaxRequests" type="number" min="1" max="100" step="1" value="12"></label>
@@ -790,7 +802,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
             <div class="settingRow"><span id="signatureStatus"></span><button id="signatureRemove" type="button" class="secondary">恢复原签名</button></div>
             <div class="settingRow"><label for="nickname">希望我如何称呼你？</label><input id="nickname" maxlength="40" placeholder="例如：纸谢"></div>
             <div id="backgroundPalette" class="appearance-palette" aria-label="推荐颜色"></div>
-            <div class="glass-preview" id="glassPreview" aria-label="材质实时预览"><div class="glass-preview-panel"><strong>RyoLume</strong><span>今天，想把什么变成现实？</span></div></div>
+            <div class="glass-preview" id="glassPreview" aria-label="材质实时预览"><div class="glass-preview-panel"><strong>LumeGlide</strong><span>今天，想把什么变成现实？</span></div></div>
 
             <div id="opticalControls" hidden>
               <div class="settingRow"><label for="opticalToggle">真实桌面折射（实验）</label><button id="opticalToggle" type="button" class="secondary">选择显示器并启用</button></div>
@@ -813,7 +825,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
           <h2>诊断与关于</h2>
           <p class="sub">可复现的本地环境信息，不包含 API Key、会话正文或私有文件内容。</p>
           <div class="card">
-            <div class="about-row"><img data-brand-image src="data:image/svg+xml;base64,__PLUME_ICON__" alt=""><div><strong>RyoLume</strong><p id="aboutVersion">0.3.0-alpha.1 · Your Personal Assistant</p></div></div>
+            <div class="about-row"><img data-brand-image src="data:image/svg+xml;base64,__PLUME_ICON__" alt=""><div><strong>LumeGlide</strong><p id="aboutVersion">0.3.0-alpha.1 · Your Personal Assistant</p></div></div>
             <p class="form-note">Built on the work of others, built for others to build upon. 沿着前人的道路走来，也为后来者留下一条路。</p>
             <dl id="aboutFacts" class="about-facts"></dl>
           </div>
@@ -829,7 +841,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
           </div>
           <div class="card">
             <h3>开源参考与许可</h3>
-            <p class="form-note">RyoLume 是独立的 Python 实现，不包含下列项目的界面代码或素材；仅参考公开设计与配置原则。详见仓库 ACKNOWLEDGEMENTS.md 与 docs/REFERENCES.md；项目代码采用 MIT 许可证；品牌权利另见 BRAND.md。</p>
+            <p class="form-note">LumeGlide 是独立的 Python 实现，不包含下列项目的界面代码或素材；仅参考公开设计与配置原则。详见仓库 ACKNOWLEDGEMENTS.md 与 docs/REFERENCES.md；项目代码采用 MIT 许可证；品牌权利另见 BRAND.md。</p>
             <ul class="ref-list">
               <li><a href="https://github.com/DeepSeek-ai/DeepSeek-Harness" target="_blank" rel="noopener noreferrer">DeepSeek Harness</a> · MIT · 插件优先与供应商配置分组</li>
               <li><a href="https://github.com/QwenLM/qwen-code" target="_blank" rel="noopener noreferrer">Qwen Code</a> · Apache-2.0 · 全局 / 工作区配置、审批与 MCP 分组</li>
@@ -852,6 +864,21 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
 <dialog id="confirmDialog" aria-labelledby="confirmTitle">
   <div class="dialogPadding"><div class="eyebrow">请确认</div><h2 id="confirmTitle" style="margin:2px 0 0;font-size:1.15rem">确认操作</h2><p id="confirmText"></p></div>
   <div class="modalFoot"><button id="confirmCancel" class="secondary" type="button">取消</button><button id="confirmOk" class="primary danger" type="button">确认</button></div>
+</dialog>
+<dialog id="closeWindowDialog" aria-labelledby="closeWindowTitle">
+  <div class="dialogPadding"><h2 id="closeWindowTitle" style="margin:0;font-size:1.15rem"></h2><p id="closeWindowHint" class="form-note"></p><div style="display:grid;gap:10px;margin:18px 0"><button id="closeToTray" class="primary" type="button"></button><button id="closeFully" class="secondary" type="button"></button></div><label style="display:flex;align-items:center;gap:8px"><input id="closeRemember" type="checkbox"><span id="closeRememberLabel"></span></label><p id="closeWindowError" class="form-note" role="alert"></p></div>
+  <div class="modalFoot"><button id="closeWindowCancel" class="secondary" type="button"></button></div>
+</dialog>
+<dialog id="localTaskDialog" aria-labelledby="localTaskTitle">
+  <div class="dialogPadding">
+    <h2 id="localTaskTitle" style="margin:2px 0;font-size:1.15rem"></h2>
+    <p id="localTaskHint" class="form-note"></p>
+    <label class="field"><span id="localTaskKindLabel"></span><select id="localTaskKind"></select></label>
+    <label class="field" id="localTaskPathField"><span id="localTaskPathLabel"></span><input id="localTaskPath" type="text" autocomplete="off" maxlength="120"></label>
+    <label class="field" id="localTaskValueField"><span id="localTaskValueLabel"></span><textarea id="localTaskValue" rows="3" maxlength="650"></textarea></label>
+    <p id="localTaskError" class="form-note" role="alert"></p>
+  </div>
+  <div class="modalFoot"><button id="localTaskCancel" class="secondary" type="button"></button><button id="localTaskRun" class="primary" type="button"></button></div>
 </dialog>
 <dialog id="usageDialog" aria-labelledby="usageTitle">
   <div class="dialogPadding"><div class="eyebrow">运行状态详情</div><h2 id="usageTitle" style="margin:2px 0 0;font-size:1.15rem">实际用量与预算</h2><p>仅展示模型实际报告的数据；未提供的指标为未知，不使用估算值冒充。</p></div>
@@ -889,11 +916,11 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
 </dialog>
 </div>
 <dialog id="releaseNoticeDialog" aria-labelledby="releaseNoticeTitle">
-  <div class="dialogPadding"><div class="eyebrow" id="releaseNoticeEyebrow">RyoLume</div><h2 id="releaseNoticeTitle" style="margin:2px 0 0;font-size:1.25rem">版本更新公告</h2><p id="releaseNoticeVersion"></p><ul id="releaseNoticeNotes"></ul></div>
+  <div class="dialogPadding"><div class="eyebrow" id="releaseNoticeEyebrow">LumeGlide</div><h2 id="releaseNoticeTitle" style="margin:2px 0 0;font-size:1.25rem">版本更新公告</h2><p id="releaseNoticeVersion"></p><ul id="releaseNoticeNotes"></ul></div>
   <div class="modalFoot update-actions"><button id="releaseNoticeDismiss" class="secondary" type="button">本版本不再提醒</button><button id="releaseNoticeClose" class="primary" type="button">知道了</button></div>
 </dialog>
 <dialog id="updateDialog" aria-labelledby="updateTitle">
-  <div class="dialogPadding"><div class="eyebrow">RyoLume</div><h2 id="updateTitle" style="margin:2px 0 0;font-size:1.15rem">软件更新</h2><div id="updateChannels" class="update-channels" role="group" aria-label="更新渠道"><button id="updateStable" class="secondary" type="button" aria-pressed="true">正式版</button><button id="updateBeta" class="secondary" type="button" aria-pressed="false">测试版</button></div><p id="updateChannelHint" class="update-channel-hint"></p><p id="updateStatus" role="status"></p><div id="updateTransfer" hidden><progress id="updateProgress" max="100" value="0" aria-label="下载进度"></progress><div id="updateTransferStats"><span id="updatePercent">0%</span><span id="updateSpeed"></span></div></div><div id="updateNotes" hidden></div><p id="updateHint"></p></div>
+  <div class="dialogPadding"><div class="eyebrow">LumeGlide</div><h2 id="updateTitle" style="margin:2px 0 0;font-size:1.15rem">软件更新</h2><div id="updateChannels" class="update-channels" role="group" aria-label="更新渠道"><button id="updateStable" class="secondary" type="button" aria-pressed="true">正式版</button><button id="updateBeta" class="secondary" type="button" aria-pressed="false">测试版</button></div><p id="updateChannelHint" class="update-channel-hint"></p><p id="updateStatus" role="status"></p><div id="updateTransfer" hidden><progress id="updateProgress" max="100" value="0" aria-label="下载进度"></progress><div id="updateTransferStats"><span id="updatePercent">0%</span><span id="updateSpeed"></span></div></div><div id="updateNotes" hidden></div><p id="updateHint"></p></div>
   <div class="modalFoot update-actions"><button id="updateClose" class="secondary" type="button">关闭</button><button id="updateCheck" class="secondary" type="button">检查更新</button><button id="updatePage" class="secondary" type="button">发布页</button><button id="updateDownload" class="primary" type="button" hidden>下载更新</button><button id="updateCancel" type="button" class="secondary" hidden>取消下载</button><button id="updateInstall" class="primary" type="button" hidden>安装并重启</button><button id="updateFolder" class="primary" type="button" hidden>打开安装包位置</button></div>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -925,7 +952,7 @@ const state = {
   editingProviderId:null, editingNew:false, previousTemplate:null, editorCaps:null,
   grants:[], audit:[], diagnostics:null, pollStarted:false, lastMetrics:null, lastOutcome:null
 };
-const I18N_EN = {"普通聊天直接发送给所选供应商。工作区数据授权按端点和工作区保存，可撤销；本地执行授权在退出后失效。":"Chat goes directly to the selected provider. Workspace data grants are scoped to the endpoint and workspace and can be revoked; execution grants end on exit.","个人智能助手":"Personal assistant","就绪":"Ready","新建对话":"New chat","工作区":"Workspace","选择工作区":"Choose workspace","会话记录":"Conversations","⚙ 设置":"⚙ Settings","当前对话":"Current conversation","新对话":"New chat","未配置供应商":"No provider configured","重命名":"Rename","删除":"Delete","正在准备任务…":"Preparing the task…","严格确认":"Strict confirmation","受信任工作区":"Trusted workspace","低打扰":"Low interruption","只读规划":"Read-only planning","终端":"Terminal","■ 停止":"■ Stop","用量：尚无模型调用 · 费用未估算":"Usage: no model calls yet · cost not estimated","Enter 发送 · Shift/Ctrl+Enter 换行":"Enter to send · Shift/Ctrl+Enter for a new line","← 返回对话":"← Back to chat","设置":"Settings","通用":"General","模型与供应商":"Models & providers","Agent 与权限":"Agent & permissions","工作区与会话":"Workspaces & chats","外观":"Appearance","诊断与关于":"Diagnostics & about","更改会立即保存到本机。":"Changes are saved locally right away.","API Key 不进入配置文件。":"API keys never enter the config file.","让 RyoLume 按你的节奏开始工作。这里只保存非敏感偏好。":"Let RyoLume start at your pace. Only non-sensitive preferences are stored here.","启动时":"On startup","下次打开 RyoLume 时新建对话，或继续上次的对话；历史不会被删除。":"Start a new chat or resume the last one; history is never deleted.","继续上次对话":"Resume last chat","快捷键":"Shortcuts","发送当前任务":"Send the current task","输入框中换行":"Insert a new line","聚焦历史搜索框":"Focus history search","执行期间点击“停止”":"Click Stop while running","终止当前任务":"Stop the current task","发送时采用输入框下方的权限档位；在设置中修改的默认档位会用于新的任务。":"Sending uses the permission mode below the composer. Changing the default here applies to new tasks.","恢复默认":"Restore defaults","恢复默认会重置偏好、供应商列表与当前窗口授权，并移除本机保存的供应商凭据。工作区文件与历史对话文件不会删除。":"Restoring defaults resets preferences, providers and window-session grants, and removes stored provider credentials. Workspace and conversation files are kept.","恢复默认设置":"Restore default settings","供应商相互隔离。切换或移除一个供应商不会改写其他供应商；未声明的能力不会显示为可用参数。":"Providers are isolated. Switching or removing one does not alter others, and undeclared capabilities are never shown as available.","供应商":"Providers","＋ 添加供应商":"＋ Add provider","编辑供应商":"Edit provider","收起":"Collapse","显示名称":"Display name","类型":"Type","API 地址":"API URL","API Key 保存方式":"API key storage","Windows 凭据管理器":"Windows Credential Manager","仅本次会话（内存）":"This session only (memory)","不使用 API Key":"No API key","Windows 模式不把密钥写入设置、历史或日志；会话模式关闭即清除。":"Windows mode never writes keys to settings, history or logs. Session mode clears on exit.","显示":"Show","留空会保留已保存的安全凭据。":"Leave blank to keep the saved secure credential.","保存供应商":"Save provider","拉取模型":"Fetch models","连接测试":"Connection test","设为当前":"Set active","移除已存密钥":"Forget stored key","删除供应商":"Delete provider","模型与能力":"Model & capabilities","模型":"Model","拉取失败也可以手填模型 ID；RyoLume 不会猜测端点是否接受它。":"If fetching fails, type a model ID manually. RyoLume will not guess whether the endpoint accepts it.","推理强度":"Reasoning effort","低":"Low","中":"Medium","高":"High","最大输出 tokens":"Max output tokens","请求超时（秒）":"Request timeout (s)","429 限流重试":"429 rate-limit retries","最多重试次数":"Max retries","Retry-After 等待上限（秒）":"Retry-After wait cap (s)","仅重试收到 429 的模型请求，不能重放已成功执行的写文件或命令。优先遵循 Retry-After；超过上限则停止重试，等待期间可停止任务。":"Only a 429 model request is retried; successful writes and commands are never replayed. Retry-After wins; exceeding the cap stops retrying, and waiting can be cancelled.","执行权限与远程数据授权分开确认、分开记录。工作区检查不是操作系统沙箱。":"Execution permission and remote-data consent are separate decisions and records. Workspace checks are not an OS sandbox.","新任务默认执行档位":"Default execution mode for new tasks","也可在对话输入框旁逐任务选择。只读模式不会写入或执行命令。":"You can also choose per task beside the composer. Read-only planning never writes or runs commands.","每次写文件与执行命令都需要逐项确认，显示差异预览与命令内容。":"Confirm every file write and command individually, with a diff preview and command text.","此窗口内允许当前工作区的文本文件写入；每条 PowerShell 命令仍须确认。":"Allow text-file writes in this workspace for this window; every PowerShell command still needs confirmation.","允许工作区文本写入与精确匹配的只读命令；其他命令仍须确认。":"Allow workspace text writes and an exact read-only command allowlist; other commands still need confirmation.","只可列目录与读取文件；写入与命令直接阻止，不提供批准入口。":"Only list directories and read files. Writes and commands are blocked, with no approval path.","本窗口会话授权":"Window-session grants","撤销全部":"Revoke all","普通聊天直接发送给所选供应商。工作区数据授权按端点和工作区保存，可撤销；本地执行授权在退出后失效。":"Remote-data and local-execution grants are independent; all window-session grants expire when RyoLume exits.","审批记录":"Approval log","展开后读取本机审批记录。":"Open to read local approval records.","高级：任务预算与工具上限":"Advanced: task budgets & tool limits","每个任务最多调用工具次数":"Max tool calls per task","适用于之后的新任务，默认 12，范围 1–30。":"Applies to later tasks. Default 12, range 1–30.","预算按每个任务独立计算。达到任一上限会暂停后续模型调用与工具操作；在途的已批准命令会被停止。重试也计入实际 API 请求次数。":"Budgets apply independently to each task. Reaching any limit pauses further model calls and tool actions; approved running commands are stopped. Retries count as real API calls.","模型请求上限（含重试）":"Model request cap (incl. retries)","总 Token 上限":"Total token cap","时长上限（秒）":"Time limit (s)","受保护路径包括 .env*、.git、.ssh、.aws、.codex、.agents、凭据目录与私钥文件。始终不提供任意 PowerShell 静默全权模式。":"Protected paths include .env*, .git, .ssh, .aws, .codex, .agents, credential folders and private keys. Silent unrestricted PowerShell is never offered.","每个工作区独立浏览历史。切换工作区不会把另一工作区的对话作为模型上下文发送。":"History is browsed per workspace. Switching workspaces never sends another workspace's chats as model context.","当前工作区":"Current workspace","尚未选择工作区":"No workspace selected","选择文件夹":"Choose folder","在此工作区新建对话":"New chat in this workspace","已保存的工作区":"Saved workspaces","本地数据":"Local data","非敏感偏好、历史对话与审批记录保存在本机应用数据目录，不写入项目仓库：":"Non-sensitive preferences, conversations and approval logs stay in the local app-data folder, not the project repository:","API Key 单独存入 Windows 凭据管理器，或仅保留在本次进程内存中；不会写入这里的 JSON 文件。":"API keys go to Windows Credential Manager or process memory only, never to these JSON files.","保持流畅、克制的阅读尺度。外观偏好会实时生效并保存。":"Keep reading comfortable and restrained. Appearance changes apply immediately and are saved.","主题":"Theme","跟随系统会使用 Windows 当前的浅色 / 深色设置。":"Follow system uses the current Windows light/dark setting.","跟随系统":"System","浅色":"Light","深色":"Dark","界面字号":"Interface font size","范围 12–18 px。影响消息、输入框与设置中的文字。":"Range 12–18 px. Applies to messages, the composer and settings.","文字预览":"Text preview","把想法变成可以运行的原型。":"Turn an idea into a working prototype.","已读取项目结构，正在等待下一步任务。日志默认收拢，只有需要时才展开。":"Project structure read. Waiting for the next task. Logs stay collapsed until needed.","可复现的本地环境信息，不包含 API Key、会话正文或私有文件内容。":"Reproducible local environment details, without API keys, conversation text or private files.","Built on the work of others, built for others to build upon. 沿着前人的道路走来，也为后来者留下一条路。":"Built on the work of others, built for others to build upon.","运行诊断":"Runtime diagnostics","刷新":"Refresh","复制":"Copy","最近任务用量":"Recent task usage","来自每次任务模型实际返回的 usage；缺失字段标为未知，不猜测数字。未填写明确单价时费用显示未知。":"From usage actually returned by the model; missing fields are unknown, never guessed. Cost is unknown until an explicit price is set.","打开此页或任务完成后可查看。":"Open this page or finish a task to inspect usage.","开源参考与许可":"Open-source references & licenses","RyoLume 是独立的 Python 实现，不包含下列项目的界面代码或素材；仅参考公开设计与配置原则。详见仓库 ACKNOWLEDGEMENTS.md 与 docs/REFERENCES.md；项目代码采用 MIT 许可证；品牌权利另见 BRAND.md。":"RyoLume is an independent Python implementation and includes no UI code or assets from these projects; only public design and configuration principles were referenced. See ACKNOWLEDGEMENTS.md and docs/REFERENCES.md; RyoLume code uses the MIT License; see BRAND.md for separate brand rights.","· MIT · 插件优先与供应商配置分组":"· MIT · plugin-first design and provider grouping","· Apache-2.0 · 全局 / 工作区配置、审批与 MCP 分组":"· Apache-2.0 · global/workspace config, approvals and MCP groups","· Apache-2.0 · 审批、工具调用与执行状态":"· Apache-2.0 · approvals, tool calls and execution state","需要你的决定":"Decision needed","确认操作":"Confirm action","当前窗口":"Current window","批准后继续；拒绝不会写入文件或执行命令。授权与审批在本机记录，可在“设置 → Agent 与权限”查看或撤销。":"Approve to continue; rejection writes no file and runs no command. Grants and approvals are logged locally and can be reviewed or revoked in Settings → Agent & permissions.","拒绝":"Reject","批准本次":"Approve once","重命名会话":"Rename chat","标题":"Title","取消":"Cancel","保存标题":"Save title","请确认":"Please confirm","确认":"Confirm","切换浅色 / 深色主题":"Toggle light / dark theme","切换浅色或深色主题":"Toggle light or dark theme","打开设置":"Open settings","最小化":"Minimize","最大化":"Maximize","最大化 / 还原":"Maximize / restore","关闭":"Close","关闭到系统托盘":"Close to system tray","导航":"Navigation","搜索当前工作区的历史":"Search history in this workspace","搜索历史会话":"Search conversation history","模型与供应商设置":"Model & provider settings","重命名当前会话":"Rename this chat","删除当前会话":"Delete this chat","告诉 RyoLume 你想完成什么…":"Tell RyoLume what you want to build…","任务输入":"Task input","执行权限档位":"Execution permission","把输入当作 PowerShell 命令；仍遵循当前权限与审批":"Run input as a PowerShell command; current permissions and approvals still apply","停止正在执行的任务":"Stop the running task","发送任务":"Send task","仅使用模型响应实际报告的数据":"Based only on data actually reported by the model","设置分类":"Settings categories","启动行为":"Startup behavior","例如：DeepSeek":"e.g. DeepSeek","留空则保留现有密钥":"Leave blank to keep the existing key","拉取后选择，或手动输入模型 ID":"Choose after fetching, or enter a model ID manually","默认执行权限":"Default execution permission","调整窗口大小":"Resize window","显示或隐藏侧栏":"Show or hide sidebar","应用菜单":"Application menu","退出":"Exit","重命名对话":"Rename chat","删除对话":"Delete chat","复制最后一条回复":"Copy last reply","全选输入":"Select input","显示 / 隐藏侧栏":"Show / hide sidebar","外观设置":"Appearance settings","切换浅色 / 深色":"Toggle light / dark","诊断与用量":"Diagnostics & usage","快捷键说明":"Keyboard shortcuts","项目主页（未发布）":"Project homepage (not published)","问题反馈（未发布）":"Issue tracker (not published)","语言":"Language","切换界面的显示语言；跟随系统使用 Windows 显示语言。":"Switch the interface language; System uses the Windows display language.","默认工作区":"Default workspace","启动时使用的本地文件夹；会话历史仍按工作区隔离。":"Local folder used on startup; conversation history stays isolated per workspace.","与“外观”中的字号设置同步，范围 12–18 px。":"Syncs with the font size in Appearance. Range 12–18 px.","布局密度":"Layout density","紧凑会缩小组件间距与留白，不改变文字与控件是否可用。":"Compact reduces spacing and padding without removing text or controls.","舒适":"Comfortable","紧凑":"Compact","侧栏":"Sidebar","默认是否显示左侧会话栏；标题栏左端的按钮可随时切换并记住。":"Whether the conversation sidebar is shown by default; the title-bar button toggles it and remembers the choice.","显示侧栏":"Show sidebar","运行状态":"Runtime status","任务":"Task","缓存命中":"Cache hit","速度":"Speed","上下文":"Context","费用":"Cost","详情":"Details","查看实际用量与预算详情":"View actual usage and budget details","Ctrl+, 设置":"Ctrl+, settings","运行状态详情":"Runtime details","实际用量与预算":"Actual usage & budgets","仅展示模型实际报告的数据；未提供的指标为未知，不使用估算值冒充。":"Shows only data actually reported by the model; unavailable metrics stay unknown.","构建标识":"Build ID","构建日期":"Build date","许可证":"License","贡献者":"Contributors","主要依赖":"Key dependencies","项目主页":"Project homepage","问题反馈":"Issue tracker","更新渠道":"Update channel","还原":"Restore","这个工作区还没有已保存的对话。":"No saved conversations in this workspace yet.","今天，想把什么变成现实？":"What will you bring to life today?","从一个想法到实际执行。RyoLume 会在你选择的工作区里查文件、写代码、跑测试；每次写入与命令都由你掌握。":"From an idea to real execution. RyoLume reads files, writes code and runs tests in your chosen workspace, while you stay in control of every write and command.","编写并验证":"Build & verify","从可运行的小程序开始":"Start with a runnable small program","帮我创建一个 Python 加法程序，并运行测试。":"Create a small Python addition program and run its tests.","读代码":"Read the code","先理解现有项目":"Understand an existing project first","检查当前工作区的项目结构，找出主要模块与潜在问题。":"Inspect this workspace's structure and identify the main modules and likely issues.","未知":"Unknown","简体中文":"Simplified Chinese","当前":"Current","尚未选择模型":"No model selected","未选模型":"No model selected","密钥：未保存":"Key: not saved","密钥：仅本次会话（内存）已保存":"Key: stored in memory for this session","密钥：Windows 凭据管理器已保存":"Key: saved in Windows Credential Manager","编辑":"Edit","OpenAI 兼容 API":"OpenAI-compatible API","自定义端点":"Custom endpoint","当前窗口没有可复用的会话授权。独立任务仍会逐项请求你的确认。":"No reusable window-session grants. Individual tasks will still ask for each confirmation.","还没有审批记录。":"No approval records yet.","切换":"Switch","移除":"Remove","尚未确定（待项目所有者选择）":"Not selected yet (project owner decision)","未发布（未配置）":"Not published (not configured)","未配置（仓库尚未发布）":"Not configured (repository not published)","应用版本":"App version","配置版本":"Config schema","任务预算":"Task budgets","系统":"System","凭据后端":"Credential backend","已存凭据":"Stored credentials","供应商 / 工作区":"Providers / workspaces","本机会话数":"Local conversations","本地数据目录":"Local data directory","配置文件":"Config file","加载提示":"Load warning","无":"None","还没有任务用量记录。":"No task usage records yet.","语言已更新":"Language updated","远程数据传输":"Remote data transfer","本地执行权限":"Local execution permission","完成":"Complete","失败":"Failed","已取消":"Cancelled","已暂停（防重复）":"Paused (loop guard)","已暂停（预算）":"Paused (budget)"};
+const I18N_EN = {"普通聊天直接发送给所选供应商。工作区数据授权按端点和工作区保存，可撤销；本地执行授权在退出后失效。":"Chat goes directly to the selected provider. Workspace data grants are scoped to the endpoint and workspace and can be revoked; execution grants end on exit.","个人智能助手":"Personal assistant","就绪":"Ready","新建对话":"New chat","工作区":"Workspace","选择工作区":"Choose workspace","会话记录":"Conversations","⚙ 设置":"⚙ Settings","当前对话":"Current conversation","新对话":"New chat","未配置供应商":"No provider configured","重命名":"Rename","删除":"Delete","正在准备任务…":"Preparing the task…","严格确认":"Strict confirmation","受信任工作区":"Trusted workspace","低打扰":"Low interruption","只读规划":"Read-only planning","终端":"Terminal","■ 停止":"■ Stop","用量：尚无模型调用 · 费用未估算":"Usage: no model calls yet · cost not estimated","Enter 发送 · Shift/Ctrl+Enter 换行":"Enter to send · Shift/Ctrl+Enter for a new line","← 返回对话":"← Back to chat","设置":"Settings","通用":"General","模型与供应商":"Models & providers","Agent 与权限":"Agent & permissions","工作区与会话":"Workspaces & chats","外观":"Appearance","诊断与关于":"Diagnostics & about","更改会立即保存到本机。":"Changes are saved locally right away.","API Key 不进入配置文件。":"API keys never enter the config file.","让 LumeGlide 按你的节奏开始工作。这里只保存非敏感偏好。":"Let LumeGlide start at your pace. Only non-sensitive preferences are stored here.","启动时":"On startup","下次打开 LumeGlide 时新建对话，或继续上次的对话；历史不会被删除。":"Start a new chat or resume the last one; history is never deleted.","继续上次对话":"Resume last chat","快捷键":"Shortcuts","发送当前任务":"Send the current task","输入框中换行":"Insert a new line","聚焦历史搜索框":"Focus history search","执行期间点击“停止”":"Click Stop while running","终止当前任务":"Stop the current task","发送时采用输入框下方的权限档位；在设置中修改的默认档位会用于新的任务。":"Sending uses the permission mode below the composer. Changing the default here applies to new tasks.","恢复默认":"Restore defaults","恢复默认会重置偏好、供应商列表与当前窗口授权，并移除本机保存的供应商凭据。工作区文件与历史对话文件不会删除。":"Restoring defaults resets preferences, providers and window-session grants, and removes stored provider credentials. Workspace and conversation files are kept.","恢复默认设置":"Restore default settings","供应商相互隔离。切换或移除一个供应商不会改写其他供应商；未声明的能力不会显示为可用参数。":"Providers are isolated. Switching or removing one does not alter others, and undeclared capabilities are never shown as available.","供应商":"Providers","＋ 添加供应商":"＋ Add provider","编辑供应商":"Edit provider","收起":"Collapse","显示名称":"Display name","类型":"Type","API 地址":"API URL","API Key 保存方式":"API key storage","Windows 凭据管理器":"Windows Credential Manager","仅本次会话（内存）":"This session only (memory)","不使用 API Key":"No API key","Windows 模式不把密钥写入设置、历史或日志；会话模式关闭即清除。":"Windows mode never writes keys to settings, history or logs. Session mode clears on exit.","显示":"Show","留空会保留已保存的安全凭据。":"Leave blank to keep the saved secure credential.","保存供应商":"Save provider","拉取模型":"Fetch models","连接测试":"Connection test","设为当前":"Set active","移除已存密钥":"Forget stored key","删除供应商":"Delete provider","模型与能力":"Model & capabilities","模型":"Model","拉取失败也可以手填模型 ID；LumeGlide 不会猜测端点是否接受它。":"If fetching fails, type a model ID manually. LumeGlide will not guess whether the endpoint accepts it.","推理强度":"Reasoning effort","低":"Low","中":"Medium","高":"High","最大输出 tokens":"Max output tokens","请求超时（秒）":"Request timeout (s)","429 限流重试":"429 rate-limit retries","最多重试次数":"Max retries","Retry-After 等待上限（秒）":"Retry-After wait cap (s)","仅重试收到 429 的模型请求，不能重放已成功执行的写文件或命令。优先遵循 Retry-After；超过上限则停止重试，等待期间可停止任务。":"Only a 429 model request is retried; successful writes and commands are never replayed. Retry-After wins; exceeding the cap stops retrying, and waiting can be cancelled.","执行权限与远程数据授权分开确认、分开记录。工作区检查不是操作系统沙箱。":"Execution permission and remote-data consent are separate decisions and records. Workspace checks are not an OS sandbox.","新任务默认执行档位":"Default execution mode for new tasks","也可在对话输入框旁逐任务选择。只读模式不会写入或执行命令。":"You can also choose per task beside the composer. Read-only planning never writes or runs commands.","每次写文件与执行命令都需要逐项确认，显示差异预览与命令内容。":"Confirm every file write and command individually, with a diff preview and command text.","此窗口内允许当前工作区的文本文件写入；每条 PowerShell 命令仍须确认。":"Allow text-file writes in this workspace for this window; every PowerShell command still needs confirmation.","允许工作区文本写入与精确匹配的只读命令；其他命令仍须确认。":"Allow workspace text writes and an exact read-only command allowlist; other commands still need confirmation.","只可列目录与读取文件；写入与命令直接阻止，不提供批准入口。":"Only list directories and read files. Writes and commands are blocked, with no approval path.","本窗口会话授权":"Window-session grants","撤销全部":"Revoke all","普通聊天直接发送给所选供应商。工作区数据授权按端点和工作区保存，可撤销；本地执行授权在退出后失效。":"Remote-data and local-execution grants are independent; all window-session grants expire when LumeGlide exits.","审批记录":"Approval log","展开后读取本机审批记录。":"Open to read local approval records.","高级：任务预算与工具上限":"Advanced: task budgets & tool limits","每个任务最多调用工具次数":"Max tool calls per task","适用于之后的新任务，默认 12，范围 1–30。":"Applies to later tasks. Default 12, range 1–30.","预算按每个任务独立计算。达到任一上限会暂停后续模型调用与工具操作；在途的已批准命令会被停止。重试也计入实际 API 请求次数。":"Budgets apply independently to each task. Reaching any limit pauses further model calls and tool actions; approved running commands are stopped. Retries count as real API calls.","模型请求上限（含重试）":"Model request cap (incl. retries)","总 Token 上限":"Total token cap","时长上限（秒）":"Time limit (s)","受保护路径包括 .env*、.git、.ssh、.aws、.codex、.agents、凭据目录与私钥文件。始终不提供任意 PowerShell 静默全权模式。":"Protected paths include .env*, .git, .ssh, .aws, .codex, .agents, credential folders and private keys. Silent unrestricted PowerShell is never offered.","每个工作区独立浏览历史。切换工作区不会把另一工作区的对话作为模型上下文发送。":"History is browsed per workspace. Switching workspaces never sends another workspace's chats as model context.","当前工作区":"Current workspace","尚未选择工作区":"No workspace selected","选择文件夹":"Choose folder","在此工作区新建对话":"New chat in this workspace","已保存的工作区":"Saved workspaces","本地数据":"Local data","非敏感偏好、历史对话与审批记录保存在本机应用数据目录，不写入项目仓库：":"Non-sensitive preferences, conversations and approval logs stay in the local app-data folder, not the project repository:","API Key 单独存入 Windows 凭据管理器，或仅保留在本次进程内存中；不会写入这里的 JSON 文件。":"API keys go to Windows Credential Manager or process memory only, never to these JSON files.","保持流畅、克制的阅读尺度。外观偏好会实时生效并保存。":"Keep reading comfortable and restrained. Appearance changes apply immediately and are saved.","主题":"Theme","跟随系统会使用 Windows 当前的浅色 / 深色设置。":"Follow system uses the current Windows light/dark setting.","跟随系统":"System","浅色":"Light","深色":"Dark","界面字号":"Interface font size","范围 12–18 px。影响消息、输入框与设置中的文字。":"Range 12–18 px. Applies to messages, the composer and settings.","文字预览":"Text preview","把想法变成可以运行的原型。":"Turn an idea into a working prototype.","已读取项目结构，正在等待下一步任务。日志默认收拢，只有需要时才展开。":"Project structure read. Waiting for the next task. Logs stay collapsed until needed.","可复现的本地环境信息，不包含 API Key、会话正文或私有文件内容。":"Reproducible local environment details, without API keys, conversation text or private files.","Built on the work of others, built for others to build upon. 沿着前人的道路走来，也为后来者留下一条路。":"Built on the work of others, built for others to build upon.","运行诊断":"Runtime diagnostics","刷新":"Refresh","复制":"Copy","最近任务用量":"Recent task usage","来自每次任务模型实际返回的 usage；缺失字段标为未知，不猜测数字。未填写明确单价时费用显示未知。":"From usage actually returned by the model; missing fields are unknown, never guessed. Cost is unknown until an explicit price is set.","打开此页或任务完成后可查看。":"Open this page or finish a task to inspect usage.","开源参考与许可":"Open-source references & licenses","LumeGlide 是独立的 Python 实现，不包含下列项目的界面代码或素材；仅参考公开设计与配置原则。详见仓库 ACKNOWLEDGEMENTS.md 与 docs/REFERENCES.md；项目代码采用 MIT 许可证；品牌权利另见 BRAND.md。":"LumeGlide is an independent Python implementation and includes no UI code or assets from these projects; only public design and configuration principles were referenced. See ACKNOWLEDGEMENTS.md and docs/REFERENCES.md; LumeGlide code uses the MIT License; see BRAND.md for separate brand rights.","· MIT · 插件优先与供应商配置分组":"· MIT · plugin-first design and provider grouping","· Apache-2.0 · 全局 / 工作区配置、审批与 MCP 分组":"· Apache-2.0 · global/workspace config, approvals and MCP groups","· Apache-2.0 · 审批、工具调用与执行状态":"· Apache-2.0 · approvals, tool calls and execution state","需要你的决定":"Decision needed","确认操作":"Confirm action","当前窗口":"Current window","批准后继续；拒绝不会写入文件或执行命令。授权与审批在本机记录，可在“设置 → Agent 与权限”查看或撤销。":"Approve to continue; rejection writes no file and runs no command. Grants and approvals are logged locally and can be reviewed or revoked in Settings → Agent & permissions.","拒绝":"Reject","批准本次":"Approve once","重命名会话":"Rename chat","标题":"Title","取消":"Cancel","保存标题":"Save title","请确认":"Please confirm","确认":"Confirm","切换浅色 / 深色主题":"Toggle light / dark theme","切换浅色或深色主题":"Toggle light or dark theme","打开设置":"Open settings","最小化":"Minimize","最大化":"Maximize","最大化 / 还原":"Maximize / restore","关闭":"Close","关闭到系统托盘":"Close to system tray","导航":"Navigation","搜索当前工作区的历史":"Search history in this workspace","搜索历史会话":"Search conversation history","模型与供应商设置":"Model & provider settings","重命名当前会话":"Rename this chat","删除当前会话":"Delete this chat","告诉 LumeGlide 你想完成什么…":"Tell LumeGlide what you want to build…","任务输入":"Task input","执行权限档位":"Execution permission","把输入当作 PowerShell 命令；仍遵循当前权限与审批":"Run input as a PowerShell command; current permissions and approvals still apply","停止正在执行的任务":"Stop the running task","发送任务":"Send task","仅使用模型响应实际报告的数据":"Based only on data actually reported by the model","设置分类":"Settings categories","启动行为":"Startup behavior","例如：DeepSeek":"e.g. DeepSeek","留空则保留现有密钥":"Leave blank to keep the existing key","拉取后选择，或手动输入模型 ID":"Choose after fetching, or enter a model ID manually","默认执行权限":"Default execution permission","调整窗口大小":"Resize window","显示或隐藏侧栏":"Show or hide sidebar","应用菜单":"Application menu","退出":"Exit","重命名对话":"Rename chat","删除对话":"Delete chat","复制最后一条回复":"Copy last reply","全选输入":"Select input","显示 / 隐藏侧栏":"Show / hide sidebar","外观设置":"Appearance settings","切换浅色 / 深色":"Toggle light / dark","诊断与用量":"Diagnostics & usage","快捷键说明":"Keyboard shortcuts","项目主页（未发布）":"Project homepage (not published)","问题反馈（未发布）":"Issue tracker (not published)","语言":"Language","切换界面的显示语言；跟随系统使用 Windows 显示语言。":"Switch the interface language; System uses the Windows display language.","默认工作区":"Default workspace","启动时使用的本地文件夹；会话历史仍按工作区隔离。":"Local folder used on startup; conversation history stays isolated per workspace.","与“外观”中的字号设置同步，范围 12–18 px。":"Syncs with the font size in Appearance. Range 12–18 px.","布局密度":"Layout density","紧凑会缩小组件间距与留白，不改变文字与控件是否可用。":"Compact reduces spacing and padding without removing text or controls.","舒适":"Comfortable","紧凑":"Compact","侧栏":"Sidebar","默认是否显示左侧会话栏；标题栏左端的按钮可随时切换并记住。":"Whether the conversation sidebar is shown by default; the title-bar button toggles it and remembers the choice.","显示侧栏":"Show sidebar","运行状态":"Runtime status","任务":"Task","缓存命中":"Cache hit","速度":"Speed","上下文":"Context","费用":"Cost","详情":"Details","查看实际用量与预算详情":"View actual usage and budget details","Ctrl+, 设置":"Ctrl+, settings","运行状态详情":"Runtime details","实际用量与预算":"Actual usage & budgets","仅展示模型实际报告的数据；未提供的指标为未知，不使用估算值冒充。":"Shows only data actually reported by the model; unavailable metrics stay unknown.","构建标识":"Build ID","构建日期":"Build date","许可证":"License","贡献者":"Contributors","主要依赖":"Key dependencies","项目主页":"Project homepage","问题反馈":"Issue tracker","更新渠道":"Update channel","还原":"Restore","这个工作区还没有已保存的对话。":"No saved conversations in this workspace yet.","今天，想把什么变成现实？":"What will you bring to life today?","从一个想法到实际执行。LumeGlide 会在你选择的工作区里查文件、写代码、跑测试；每次写入与命令都由你掌握。":"From an idea to real execution. LumeGlide reads files, writes code and runs tests in your chosen workspace, while you stay in control of every write and command.","编写并验证":"Build & verify","从可运行的小程序开始":"Start with a runnable small program","帮我创建一个 Python 加法程序，并运行测试。":"Create a small Python addition program and run its tests.","读代码":"Read the code","先理解现有项目":"Understand an existing project first","检查当前工作区的项目结构，找出主要模块与潜在问题。":"Inspect this workspace's structure and identify the main modules and likely issues.","未知":"Unknown","简体中文":"Simplified Chinese","当前":"Current","尚未选择模型":"No model selected","未选模型":"No model selected","密钥：未保存":"Key: not saved","密钥：仅本次会话（内存）已保存":"Key: stored in memory for this session","密钥：Windows 凭据管理器已保存":"Key: saved in Windows Credential Manager","编辑":"Edit","OpenAI 兼容 API":"OpenAI-compatible API","自定义端点":"Custom endpoint","当前窗口没有可复用的会话授权。独立任务仍会逐项请求你的确认。":"No reusable window-session grants. Individual tasks will still ask for each confirmation.","还没有审批记录。":"No approval records yet.","切换":"Switch","移除":"Remove","尚未确定（待项目所有者选择）":"Not selected yet (project owner decision)","未发布（未配置）":"Not published (not configured)","未配置（仓库尚未发布）":"Not configured (repository not published)","应用版本":"App version","配置版本":"Config schema","任务预算":"Task budgets","系统":"System","凭据后端":"Credential backend","已存凭据":"Stored credentials","供应商 / 工作区":"Providers / workspaces","本机会话数":"Local conversations","本地数据目录":"Local data directory","配置文件":"Config file","加载提示":"Load warning","无":"None","还没有任务用量记录。":"No task usage records yet.","语言已更新":"Language updated","远程数据传输":"Remote data transfer","本地执行权限":"Local execution permission","完成":"Complete","失败":"Failed","已取消":"Cancelled","已暂停（防重复）":"Paused (loop guard)","已暂停（预算）":"Paused (budget)"};
 
 function mk(tag,cls,text){ const node=document.createElement(tag); if(cls)node.className=cls; if(text!==undefined && text!==null)node.textContent=String(text); return node; }
 function add(parent){ for(let i=1;i<arguments.length;i++){ const child=arguments[i]; if(child===null||child===undefined)continue; if(typeof child==='string'||typeof child==='number')parent.append(document.createTextNode(String(child))); else parent.append(child); } return parent; }
@@ -946,6 +973,7 @@ function showToast(message,kind,timeout){
 
 const i18nOriginals=new WeakMap();const i18nAttrOriginals=new WeakMap();let i18nBusy=false,i18nTimer=null;
 function resolveLocale(){const lang=(state.config&&state.config.general&&state.config.general.language)||'zh-CN';if(lang==='en')return'en';if(lang==='zh-CN')return'zh-CN';const sys=String(navigator.language||'zh-CN').toLowerCase();return sys.indexOf('zh')===0?'zh-CN':'en';}
+Object.assign(I18N_EN,{"提前准备 Agent 执行引擎":"Warm the Agent tool engine","选开后在界面加载完成再预热本地工具依赖，可能增加约百兆内存，不调用模型或读取工作区。关闭后下次启动不预热。":"Warm local tool dependencies after the UI opens. May add about 100 MB of memory. No model or workspace access. Disabling takes effect at the next start.","未启用":"Disabled","尚未准备":"Not prepared","正在准备本地依赖":"Preparing local dependencies","执行引擎已准备":"Tool engine ready","预热失败，正常执行不受影响":"Warmup failed; normal execution remains available","本次运行已缓存":"Cached for this session"});
 Object.assign(I18N_EN,{"后台继续渲染动效":"Continue animations in background","玻璃模糊度":"Glass blur","玻璃折射强度":"Glass refraction","文档": "Documents", "表格": "Spreadsheets", "图片": "Images", "代码与文本": "Code & text", "视频关键帧": "Video keyframes", "全部支持文件": "All supported files", "个性外观 · Personal appearance": "Personal appearance", "背景布局": "Background layout", "默认": "Default", "全局连续图片": "Continuous wallpaper", "侧栏与对话区分开": "Separate sidebar and conversation", "启动页 · 默认": "Startup · Default", "启动页 · 已选图片": "Startup · Custom image", "侧栏 · 默认": "Sidebar · Default", "侧栏 · 已选图片": "Sidebar · Custom image", "全局 · 默认": "Global · Default", "全局 · 已选图片": "Global · Custom image", "对话区 · 默认": "Conversation · Default", "对话区 · 已选图片": "Conversation · Custom image", "选择图片": "Choose image", "图片方式": "Image fit", "填充": "Cover", "适应": "Contain", "居中": "Center", "水平位置": "Horizontal position", "垂直位置": "Vertical position", "背景遮罩": "Wallpaper shading", "玻璃质感": "Glass material", "液态玻璃　　磨砂　　实色": "Liquid glass · Frosted · Solid", "希望我如何称呼你？": "How should I address you?", "应用": "Apply", "恢复外观默认": "Reset appearance", "本地图片与取色，无 API 请求；玻璃预览使用局部矢量折射，低性能环境可保留基本透明效果。": "Local pictures and color extraction; no API calls. Preview uses local vector refraction with a lightweight fallback.", "语音输入": "Voice input", "例如：纸谢": "e.g. Ryo", "材质实时预览": "Live material preview", "推荐颜色": "Suggested accents", "停止语音输入": "Stop voice input", "正在聆听… 点击停止": "Listening… click to stop"});
 Object.assign(I18N_EN,{"正在准备任务": "Preparing task", "正在初始化执行环境与上下文": "Initializing execution and context", "正在核对模型连接": "Checking model connection", "等待授权运行环境就绪": "Waiting for the authorized runtime", "模型正在处理": "Model is working", "等待模型返回可见内容或工具调用": "Waiting for visible output or a tool call", "正在生成回答": "Generating response", "已收到模型文本，正在实时呈现": "Model text received and streaming", "Agent 正在执行": "Agent is working", "正在使用工具或读取所选资料": "Using tools or reading selected material", "等待操作确认": "Waiting for confirmation", "确认或拒绝后才能继续": "Approve or decline to continue", "模型服务暂时限流": "Provider rate limit", "正在等待可用的请求机会": "Waiting before the next request", "正在停止任务": "Stopping task", "正在结束当前执行": "Finishing cancellation"});
 function localize(text){const key=String(text);if(resolveLocale()==='en'&&Object.prototype.hasOwnProperty.call(I18N_EN,key))return I18N_EN[key];if(resolveLocale()==='en'){const comp=translateComposite(key);if(comp!==key)return comp;}return key;}
@@ -1050,13 +1078,35 @@ function renderWorkspacePrefOptions(){
   sel.disabled=false;rows.forEach(function(w){const o=mk('option',null,w);o.value=w;if(w===state.workspace)o.selected=true;sel.append(o);});
   if(state.workspace&&!rows.includes(state.workspace)){const o=mk('option',null,state.workspace);o.value=state.workspace;o.selected=true;sel.append(o);}
 }
+let warmStatusTimer=null,warmLast=null;
+async function refreshWarmRuntimeStatus(){
+ clearTimeout(warmStatusTimer);
+ if(!$('warmRuntimeStatus')||!window.pywebview?.api?.warm_runtime_info)return;
+ if(state.config?.general?.warm_tool_runtime!==true&&!warmLast){$('warmRuntimeStatus').textContent=tr('未启用','Disabled');return}
+ try{
+   const v=await window.pywebview.api.warm_runtime_info();warmLast=v;
+   const status=$('warmRuntimeStatus');
+   const names={idle:tr('尚未准备','Not prepared'),preparing:tr('正在准备本地依赖','Preparing local dependencies'),ready:tr('执行引擎已准备','Tool engine ready'),failed:tr('预热失败，正常执行不受影响','Warmup failed; normal execution remains available')};
+   status.textContent=(names[v.state]||names.idle)+(v.elapsed_ms!=null?' · '+(v.elapsed_ms/1000).toFixed(1)+'s':'');
+   if(!v.enabled)status.textContent=tr('未启用','Disabled')+(v.state==='ready'?' · '+tr('本次运行已缓存','Cached for this session'):'');
+   if(v.state==='preparing')warmStatusTimer=setTimeout(refreshWarmRuntimeStatus,600);
+ }catch{}
+}
+async function prepareWarmRuntime(){
+ if(!state.ready||state.running||state.config?.general?.warm_tool_runtime!==true)return;
+ try{await window.pywebview.api.prepare_tool_runtime();await refreshWarmRuntimeStatus()}catch{}
+}
 function syncPreferenceControls(){
   if(!state.config)return;
   $('prefLanguage').value=state.config.general.language||'zh-CN';
   $('prefStartup').value=state.config.general.startup;
+  const closePref=$('prefCloseBehavior');closePref.value=state.config.general.close_behavior||'ask';
+  $('closeBehaviorLabel').textContent=tr('关闭窗口','Closing the window');$('closeBehaviorHint').textContent=tr('关闭时询问、保留后台任务，或在空闲时完全退出。','Ask, keep tasks in the tray, or exit completely when idle.');closePref.setAttribute('aria-label',tr('关闭窗口','Closing the window'));
+  [['每次询问','Always ask'],['最小化到系统托盘','Minimize to system tray'],['完全退出','Exit completely']].forEach((v,i)=>closePref.options[i].textContent=tr(...v));
   if($('personaStyle')){$('personaStyle').value=state.config.general.personality||'natural';$('personaCustom').value=state.config.general.custom_style||'';}
   $('prefPermission').value=state.config.permissions.default_mode;
   $('prefMaxTools').value=String(state.config.general.max_tool_calls);
+  $('prefWarmTools').checked=state.config.general.warm_tool_runtime===true;refreshWarmRuntimeStatus();
   $('prefGeneralFont').value=String(state.config.appearance.font_size||14);
   $('prefDensity').value=state.config.appearance.density||'comfortable';
   $('prefSidebar').checked=state.config.appearance.sidebar_visible!==false;
@@ -1083,6 +1133,7 @@ async function savePrefsNow(patch,silent){
 
 function renderModelChip(){
   const p=currentProvider();
+  refreshRecovery();
   // Account type, limitations and usage are in the provider settings, not the composer.
   $('planComposer').hidden=true;
   renderCodex();
@@ -1295,7 +1346,7 @@ function renderChat(keepPosition=false){
 }
 function renderConversationHeader(){
   const conv=state.conversation; const title=(conv&&conv.title)||'新对话';
-  const shownTitle=displayTitle(title); $('convTitle').textContent=shownTitle; document.title=title==='新对话'?'RyoLume':title+' · RyoLume';
+  const shownTitle=displayTitle(title); $('convTitle').textContent=shownTitle; document.title=title==='新对话'?'LumeGlide':title+' · LumeGlide';
   const has=!!(conv&&conv.messages&&conv.messages.length);
   $('renameBtn').disabled=state.running||!has; $('deleteBtn').disabled=state.running||!has;
   $('titlebarCaption').textContent=title==='新对话'?'':title;
@@ -1328,6 +1379,7 @@ function updateManualState(){
 }
 function updateRunningControls(){
   const r=state.running; const hasWs=!!state.workspace;
+  if(r)$('recoveryCard').hidden=true;
   document.body.classList.toggle('is-running',r);
   $('send').disabled=r||!hasWs; $('stop').hidden=!r; $('stop').disabled=false;
   $('newChat').disabled=r; $('workspaceBtn').disabled=r; $('workspaceSidebarBtn').disabled=r; $('mode').disabled=r;
@@ -1497,9 +1549,57 @@ async function deleteCurrent(){
   }catch(err){showToast('删除失败：'+err,'error');}
 }
 
-Object.assign(I18N_EN,{'正在核对订阅':'Checking subscription','正在读取工作区':'Reading workspace'});
+Object.assign(I18N_EN,{'本地快捷任务（免 API）':'Local quick tasks (no API)','正在核对订阅':'Checking subscription','正在读取工作区':'Reading workspace'});
+let recoverySequence=0;
+function recoveryOptions(){
+  const p=currentProvider();
+  return {...taskOptions(false),provider_id:p?.id,model:p?.selected_model,mode:state.mode,workspace:state.workspace,
+          attachment_ids:activeAttachments().map(a=>a.id),manual:terminal};
+}
+async function refreshRecovery(force=false){
+  const sequence=++recoverySequence,conv=state.conversation,card=$('recoveryCard');
+  if(!state.ready||state.running||!conv?.messages?.length||!window.pywebview?.api){card.hidden=true;return;}
+  // Only open/checkpointed conversations and just-finished tasks need disk
+  // inspection. Ordinary completed chats never cause repeated journal reads.
+  if(!force&&!conv.checkpoint&&!conv.recoveryPending){card.hidden=true;return;}
+  const context=contextId(),opts=recoveryOptions();
+  try{
+    const info=await window.pywebview.api.recovery_info(conv.id,opts);
+    if(sequence!==recoverySequence||state.running||state.conversation?.id!==conv.id||context!==contextId())return;
+    conv.recoveryPending=!!info?.available;
+    if(!info?.available){conv.checkpoint=null;card.hidden=true;return;}
+    $('recoveryTitle').textContent=tr('上次任务未完成','Previous task unfinished');
+    $('resumeRecovery').textContent=tr('恢复任务','Resume task');
+    $('resumeRecovery').hidden=!info.can_resume;
+    let detail;
+    if(info.can_resume){
+      detail=tr('已记录 '+info.possible_effects+' 次可能的操作，'+info.unsettled_effects+' 次尚无确认结果。恢复前先核验，不重复执行。',
+        info.possible_effects+' prior possible effects, '+info.unsettled_effects+' without observed results. Verify before resuming; do not replay.');
+    }else if(info.reason==='scope'){
+      detail=tr('请切回原工作区、模型和权限模式，并移除附件或扩展。','Return to the original workspace, model and permissions; remove attachments or extensions.');
+    }else{
+      detail=tr('无法安全恢复。请先核对已有结果，再明确说明剩余任务。','Cannot safely resume. Inspect existing results and explicitly specify the remaining work.');
+    }
+    $('recoveryDetail').textContent=detail;card.hidden=false;
+  }catch{if(sequence===recoverySequence)card.hidden=true;}
+}
+async function resumeFromCard(){
+  const c=state.conversation;
+  if(!c||state.running||$('input').value.trim()||activeAttachments().length||terminal){
+    showToast(tr('请先处理当前草稿、附件或任务。','Finish the current draft, attachments or task first.'),'error');return;
+  }
+  const button=$('resumeRecovery'),before=contextId();button.disabled=true;
+  try{
+    const info=await window.pywebview.api.recovery_info(c.id,recoveryOptions());
+    if(state.conversation?.id!==c.id||before!==contextId()||$('input').value.trim()||activeAttachments().length)return;
+    if(!info?.can_resume){await refreshRecovery();showToast(tr('恢复条件已变化，未执行。','Recovery scope changed; nothing executed.'),'error');return;}
+    $('input').value='/resume';autoGrow();await send(false);
+    if($('input').value==='/resume'){$('input').value='';autoGrow();}
+  }catch{showToast(tr('无法验证恢复状态，未执行。','Recovery could not be verified. Nothing executed.'),'error')}
+  finally{button.disabled=false}
+}
 let checkingLocal=false;
-async function send(manual){
+async function send(manual,forceLocal=false){
   if(checkingLocal||!state.ready||state.running||switching||state.pendingApproval||attachmentBusy||mediaBusy||voiceActive)return;
   if(!$('attachmentRange').hidden){$('attachmentRange').querySelector('input')?.focus();return;}
   const input=$('input'); const files=activeAttachments(); const task=input.value.trim()||(!manual&&files.length?tr('请分析附件。','Please analyze the attachments.'): ''); if(!task)return;
@@ -1510,9 +1610,10 @@ async function send(manual){
   if(!state.workspace){showToast('请先选择工作区');openSettings('workspaces');return;}
   if(manual&&state.mode==='只读规划'){showToast('只读模式不允许执行命令','error');return;}
   let local=false;
-  // Skip provider setup and authentication only for an exact local read.
-  // Ordinary chat has no extra bridge round trip.
-  if(!manual&&!files.length&&/^(?:请|帮我|列出|显示|查看|读取|计算|统计|please |show |list |read |calculate )/i.test(task)&&/(?:工作区|workspace)/i.test(task)){
+  // The backend is the single source of truth. A cheap local bridge
+  // classification is not an API/model call, and keeps new local grammars
+  // accessible even when no model or subscription is configured.
+  if(!manual&&!files.length){
     const snapshot=()=>JSON.stringify([contextId(),taskOptions(false),input.value,terminal,activeAttachments().map(a=>a.id)]);
     const before=snapshot();
     checkingLocal=true;
@@ -1520,6 +1621,17 @@ async function send(manual){
     catch(err){showToast(tr('无法检查本地任务范围','Unable to check the local operation'),'error');return}
     finally{checkingLocal=false}
     if(before!==snapshot()||state.running||switching||attachmentBusy||mediaBusy||voiceActive||state.pendingApproval)return;
+  }
+  if(forceLocal&&!local){showToast(tr('不符合本地任务范围，未发送给模型。','Local scope did not match; nothing was sent to a model.'),'error');return;}
+  if(!manual&&/^(?:\/resume|恢复上次任务|恢复任务|resume the interrupted task)[。！!. ]*$/i.test(task)){
+    const before=contextId(),cid=state.conversation?.id;
+    checkingLocal=true;
+    try{
+      const info=cid?await window.pywebview.api.recovery_info(cid,recoveryOptions()):null;
+      if(before!==contextId()||input.value.trim()!==task||state.running||state.conversation?.id!==cid)return;
+      if(!info?.can_resume){showToast(tr('没有可安全恢复的任务，未发送给模型。','No safely resumable task. Nothing was sent.'),'error');return;}
+    }catch{showToast(tr('恢复状态核验失败，未发送。','Recovery verification failed. Nothing sent.'),'error');return;}
+    finally{checkingLocal=false}
   }
   if(!manual&&!local){
     const p=currentProvider();
@@ -1600,6 +1712,7 @@ async function answerApproval(approved,remember=false){
 }
 function handleEvent(e){
   if(!e||!e.kind)return;
+  if(e.kind==='close_choice'){openCloseChoice(e.value?.busy===true);return;}
   const conv=state.conversation; const same=conv&&e.conversation===conv.id;
   if(e.kind==='state'){
     if(same&&e.value==='preparing'){liveTask=e.task_id;reviewedRequests.clear();clearStream()}
@@ -1626,7 +1739,7 @@ function handleEvent(e){
     if(same||!conv){ state.lastOutcome=e.state; setRunning(false); if(e.state==='complete')setReadyStatus('已完成'); else if(e.state==='cancelled')setReadyStatus('已停止'); else if(e.state==='failed')setReadyStatus('任务失败'); else if(e.state==='paused')setReadyStatus('已暂停（防重复）'); else if(e.state==='budget_exceeded')setReadyStatus('已暂停（预算）'); else setReadyStatus('就绪'); }
     if(e.task_id===liveTask){clearStream();clearReview();liveTask=''}
     showPendingSavedFile(e.task_id);
-    refreshConversations(); refreshGrantsAndAudit(); if(state.settingsOpen&&state.settingsSection==='diagnostics')refreshTaskMetrics(true); return;
+    refreshConversations(); refreshGrantsAndAudit(); refreshRecovery(true); if(state.settingsOpen&&state.settingsSection==='diagnostics')refreshTaskMetrics(true); return;
   }
   if(!same)return;
   if(e.kind==='user'){
@@ -1681,6 +1794,7 @@ async function boot(){
     state.mode=init.config.permissions.default_mode; state.ready=true;
     populateStaticOptions(); syncPreferenceControls(); $('mode').value=state.mode;
     if(init.load_warning)showToast(init.load_warning,'error',7000);
+    if(init.config.general.warm_tool_runtime===true)setTimeout(prepareWarmRuntime,2200);
     if(init.config.general.startup==='resume_last'&&init.config.last_conversation){
       const resumed=await window.pywebview.api.get_conversation(init.config.last_conversation);
       if(resumed&&resumed.ok){ state.conversation=resumed.conversation; applyConfig(resumed.config); state.workspace=resumed.conversation.workspace||state.workspace; state.mode=state.config.permissions.default_mode; }
@@ -1689,7 +1803,7 @@ async function boot(){
     await refreshConversations(); await refreshGrantsAndAudit();
     renderAll(); syncPreferenceControls(); autoGrow();
     if(!state.pollStarted){state.pollStarted=true;pollLoop();}
-  }catch(err){ showToast('RyoLume 初始化失败：'+err,'error',7000); $('status').textContent='初始化失败'; }
+  }catch(err){ showToast('LumeGlide 初始化失败：'+err,'error',7000); $('status').textContent='初始化失败'; }
   finally {await window.__PLUME_INK_READY__; await new Promise(r=>{const fallback=setTimeout(r,120);requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(fallback);r()}))});const veil=$('startupVeil');if(veil){veil.classList.add('startup-done');veil.setAttribute('aria-hidden','true');requestAnimationFrame(()=>requestAnimationFrame(playStartupBrand));setTimeout(()=>{veil.hidden=true;showReleaseNotice();},240);}}
 }
 window.addEventListener('pywebviewready',boot);
@@ -1769,7 +1883,7 @@ async function refreshGrantsAndAudit(){
 function renderWorkspaces(){
   if(!state.config)return;
   const list=clear($('workspaceList')); const rows=state.config.workspaces||[];
-  if(!rows.length)list.append(mk('div','empty-line','还没有保存的工作区。选择本地文件夹后，RyoLume 会记住它。'));
+  if(!rows.length)list.append(mk('div','empty-line','还没有保存的工作区。选择本地文件夹后，LumeGlide 会记住它。'));
   rows.forEach(function(w){
     const row=mk('div','workspace-item'); const main=mk('div','workspace-main');
     main.append(mk('div','path-line',w));
@@ -1790,7 +1904,7 @@ function renderWorkspaces(){
 }
 async function removeWorkspace(path){
   if(state.running)return;
-  const yes=await askConfirm('从列表移除此工作区？','仅移除 RyoLume 记住的路径，不会删除文件夹、对话文件或其他工作区。关联历史仍保留在本机。','移除工作区');
+  const yes=await askConfirm('从列表移除此工作区？','仅移除 LumeGlide 记住的路径，不会删除文件夹、对话文件或其他工作区。关联历史仍保留在本机。','移除工作区');
   if(!yes)return;
   try{
     const r=await window.pywebview.api.remove_workspace(path);
@@ -1824,7 +1938,7 @@ async function copyDiagnostics(){
 
 async function resetAllSettings(){
   if(state.running)return;
-  const yes=await askConfirm('恢复 RyoLume 默认设置？','将重置非敏感偏好、供应商列表与当前窗口授权，并移除本机保存的供应商凭据。本机对话历史文件与工作区文件不会被删除。','恢复默认');
+  const yes=await askConfirm('恢复 LumeGlide 默认设置？','将重置非敏感偏好、供应商列表与当前窗口授权，并移除本机保存的供应商凭据。本机对话历史文件与工作区文件不会被删除。','恢复默认');
   if(!yes)return;
   try{
     const r=await window.pywebview.api.reset_settings();
@@ -1903,7 +2017,7 @@ function updateCredentialHint(){updateKeyEntry();
   input.disabled=mode==='none'; show.disabled=mode==='none';
   if(mode==='none'){input.value='';input.placeholder='不使用 API Key';$('pfSecretHint').textContent='本地或无需鉴权的端点可以选择此项。';}
   else if(mode==='windows'){input.placeholder=has?'已安全保存；留空则不修改':'输入 API Key，保存到 Windows 凭据管理器';$('pfSecretHint').textContent='不会回显已保存密钥；密钥只进入 Windows 凭据管理器，不写入配置文件、历史或日志。';}
-  else{input.placeholder=has?'本次会话已保存；留空则不修改':'输入 API Key，仅保留在本次进程内存';$('pfSecretHint').textContent='仅保存在当前 RyoLume 进程内，关闭后清除，重启后需要重新输入。';}
+  else{input.placeholder=has?'本次会话已保存；留空则不修改':'输入 API Key，仅保留在本次进程内存';$('pfSecretHint').textContent='仅保存在当前 LumeGlide 进程内，关闭后清除，重启后需要重新输入。';}
   $('pfForget').hidden=!id||!has; $('pfForget').disabled=!id||!has;
 }
 function fillProviderForm(p){
@@ -2078,6 +2192,60 @@ function toggleMenu(name){
 }
 async function toggleSidebar(){if(!state.config)return;await savePrefs({appearance:{sidebar_visible:!(state.config.appearance.sidebar_visible!==false)}},true);}
 async function toggleThemeQuick(){const dark=document.documentElement.dataset.theme==='dark';await savePrefs({appearance:{theme:dark?'light':'dark'}},true);}
+function localTaskFields(){
+  const kind=$('localTaskKind').value;
+  $('localTaskPathField').hidden=kind==='list';
+  $('localTaskValueField').hidden=kind==='list';
+  $('localTaskPathLabel').textContent=kind==='create'?tr('新文件名（如 note.txt）','New filename (e.g. note.txt)'):tr('相对文件路径','Relative file path');
+  $('localTaskValueLabel').textContent=kind==='create'?tr('原样写入的内容','Literal content to write'):tr('要搜索的关键词','Keyword to search');
+  $('localTaskValue').maxLength=kind==='search'?120:650;
+  $('localTaskError').textContent='';
+}
+function openLocalTask(){
+  if(!state.ready||state.running||state.pendingApproval||checkingLocal||attachmentBusy||activeAttachments().length||terminal||$('input').value.trim()){
+    showToast(tr('请先完成当前任务，清空输入草稿和附件，并切回对话模式。','Finish the current task, clear the draft and attachments, and return to chat first.'),'error');return;
+  }
+  if(!state.workspace){showToast(tr('请先选择工作区','Select a workspace first'));return;}
+  if(!$('settingsView').hidden){showToast(tr('请先返回对话界面。','Return to the conversation first.'));return;}
+  const d=$('localTaskDialog'),kind=$('localTaskKind');
+  $('localTaskTitle').textContent=tr('本地快捷任务','Local quick task');
+  $('localTaskHint').textContent=tr('在当前工作区运行，不使用模型。写入仍遵守权限模式。','Runs in the current workspace without a model. Writes still respect permission mode.');
+  $('localTaskKindLabel').textContent=tr('任务类型','Task type');
+  $('localTaskCancel').textContent=tr('取消','Cancel');
+  $('localTaskRun').textContent=tr('运行本地任务','Run locally');
+  kind.replaceChildren();
+  for(const [value,label] of [['list',tr('列出根目录文件','List workspace root')],['search',tr('精确搜索文本','Search a named text file')],['create',tr('创建新文本文件','Create a new text file')]]){
+    const op=document.createElement('option');op.value=value;op.textContent=label;kind.append(op);
+  }
+  $('localTaskPath').value='';$('localTaskValue').value='';localTaskFields();
+  if(!d.open)d.showModal();kind.focus();
+}
+async function submitLocalTask(){
+  const kind=$('localTaskKind').value,name=$('localTaskPath').value.trim(),value=$('localTaskValue').value;
+  const fail=message=>$('localTaskError').textContent=message;
+  if(state.running||state.pendingApproval||terminal||activeAttachments().length||$('input').value.trim()||checkingLocal)return fail(tr('范围已变化，请关闭后重试。','Scope changed. Close and try again.'));
+  if(kind!=='list'&&(!name||/["「」“”\r\n]/.test(name)))return fail(tr('请输入不含引号的工作区相对文件路径。','Enter a relative workspace path without quotes.'));
+  if(kind==='search'&&(!value.trim()||/["「」“”\r\n]/.test(value)))return fail(tr('关键词不能为空或包含引号、换行。','A keyword cannot be empty or contain quotes or newlines.'));
+  let prompt;
+  if(kind==='list')prompt=tr('列出工作区根目录的文件','list files in the workspace root');
+  else if(kind==='search')prompt=tr('在工作区文件「'+name+'」中搜索「'+value+'」','search workspace file "'+name+'" for "'+value+'"');
+  else if(kind==='create')prompt='create workspace text file "'+name+'" with content '+JSON.stringify(value);
+  else return;
+  if(prompt.length>1024)return fail(tr('内容过长，请缩短后重试。','Content is too long; shorten it first.'));
+  // Preflight before touching the draft; send() rechecks current scope and is
+  // forced local-only, even if settings change in the meantime.
+  const before=contextId(),button=$('localTaskRun');button.disabled=true;
+  try{
+    const valid=await window.pywebview.api.can_answer_locally(prompt,taskOptions(false));
+    if(before!==contextId()||!$('localTaskDialog').open||$('input').value.trim()||activeAttachments().length)return;
+    if(!valid)return fail(tr('本地任务不匹配或扩展已启用。未发送。','Local task is unsupported or extensions are active. Nothing sent.'));
+    $('localTaskDialog').close();$('input').value=prompt;autoGrow();await send(false,true);
+    // A failed local-only submission must not leave a generated draft that
+    // could subsequently be sent via the ordinary model route accidentally.
+    if($('input').value===prompt){$('input').value='';autoGrow();}
+  }catch{fail(tr('本地任务检查失败，未发送。','Local task check failed. Nothing sent.'))}
+  finally{button.disabled=false}
+}
 async function handleMenuAction(action){
   closeMenus();
   if(action==='new-chat'){startNewChat();return;}
@@ -2090,18 +2258,39 @@ async function handleMenuAction(action){
   if(action==='toggle-sidebar'){await toggleSidebar();return;}
   if(action==='appearance'){openSettings('appearance');return;}
   if(action==='theme-toggle'){await toggleThemeQuick();return;}
+  if(action==='local-task'){openLocalTask();return;}
   if(action==='terminal-toggle'){toggleTerminal();return;}
   if(action==='diagnostics'||action==='about'){openSettings('diagnostics');return;}
+}
+function openCloseChoice(busy){
+  const d=$('closeWindowDialog');if(d.open)return;
+  $('closeWindowTitle').textContent=tr('关闭窗口','Close window');
+  $('closeWindowHint').textContent=busy?tr('任务仍在运行。保留后台不会中断任务；完全退出前请先停止或等待完成。','A task is running. Minimize to keep it running, or stop/wait before exiting.'):tr('请选择保留后台还是完全退出。','Choose whether to stay in the system tray or exit.');
+  $('closeToTray').textContent=tr('最小化到系统托盘（保留后台）','Minimize to system tray');$('closeFully').textContent=tr('完全退出','Exit completely');$('closeFully').disabled=busy;
+  $('closeRemember').checked=false;$('closeRememberLabel').textContent=tr('记住我的选择','Remember my choice');$('closeWindowCancel').textContent=tr('取消','Cancel');$('closeWindowError').textContent='';d.showModal();
+}
+async function chooseClose(action){
+ const d=$('closeWindowDialog'),remember=$('closeRemember').checked;
+ try{const r=await window.pywebview.api.close_window(action,remember);
+ if(r?.ok){if(remember&&state.config){state.config.general.close_behavior=action;$('prefCloseBehavior').value=action;}d.close();}
+ else $('closeWindowError').textContent=r?.error||tr('关闭失败','Could not close');}
+ catch(e){$('closeWindowError').textContent=tr('关闭失败','Could not close');}
 }
 function bindEvents(){
   $('winMin').addEventListener('click',function(){if(window.pywebview&&window.pywebview.api)window.pywebview.api.minimize_window();});
   async function toggleMax(){ if(!window.pywebview||!window.pywebview.api)return; const r=await window.pywebview.api.toggle_maximize(); document.body.classList.toggle('maximized',!!r.maximized); $('winMax').setAttribute('aria-label',r.maximized?'还原':'最大化'); }
   $('winMax').addEventListener('click',toggleMax); $('dragZone').addEventListener('dblclick',toggleMax);
-  $('winClose').addEventListener('click',async function(){ try{const r=await window.pywebview.api.close_window(); if(r&&r.ok===false)showToast(r.error||'无法收起窗口');}catch(err){showToast('关闭窗口失败：'+err,'error');} });
+  $('winClose').addEventListener('click',async function(){try{const r=await window.pywebview.api.close_window();if(r?.choose)openCloseChoice(r.busy===true);else if(r?.ok===false)showToast(r.error||tr('无法收起窗口','Could not close window'));}catch(err){showToast(tr('关闭窗口失败','Could not close window'),'error');}});
+  $('closeToTray').addEventListener('click',()=>chooseClose('tray'));
+  $('closeFully').addEventListener('click',()=>chooseClose('exit'));
+  $('closeWindowCancel').addEventListener('click',()=>$('closeWindowDialog').close());
   $('themeQuick').addEventListener('click',toggleThemeQuick);
   $('sidebarToggle').addEventListener('click',toggleSidebar);
   $('statusDetailsBtn').addEventListener('click',openUsageDetails);
   $('usageDialogClose').addEventListener('click',function(){$('usageDialog').close();});
+  $('localTaskKind').addEventListener('change',localTaskFields);
+  $('localTaskCancel').addEventListener('click',()=>$('localTaskDialog').close());
+  $('localTaskRun').addEventListener('click',submitLocalTask);
   document.querySelectorAll('.menu-trigger').forEach(function(t){t.addEventListener('click',function(ev){ev.stopPropagation();toggleMenu(t.dataset.menu);});});
   document.querySelectorAll('.menu-item').forEach(function(item){item.addEventListener('click',function(){handleMenuAction(item.dataset.menuAction);});});
   document.addEventListener('click',function(ev){if(!ev.target.closest('.menu-root'))closeMenus();});
@@ -2116,7 +2305,8 @@ function bindEvents(){
   $('workspaceBtn').addEventListener('click',function(){workspaceMenu(this);});
   $('workspaceChoose').addEventListener('click',function(){chooseWorkspace(true);});
   $('workspaceNewChat').addEventListener('click',function(){ if(!state.workspace){showToast('请先选择工作区','error');return;} state.conversation=newDraft(state.workspace); closeSettings(); renderAll(); $('input').focus(); });
-  $('mode').addEventListener('change',function(){state.mode=$('mode').value;updateManualState();renderAttachments();});
+  $('mode').addEventListener('change',function(){state.mode=$('mode').value;updateManualState();renderAttachments();refreshRecovery();});
+  $('resumeRecovery').addEventListener('click',resumeFromCard);
   bindAttachments();bindPersonalAppearance();bindVoice();
   $('send').addEventListener('click',function(){send(terminal);});
   // Manual terminal is opened from Tools, not from the message composer.
@@ -2146,12 +2336,19 @@ function bindEvents(){
   });
 
   $('prefStartup').addEventListener('change',async function(){ await savePrefs({general:{startup:$('prefStartup').value}},true); showToast('启动行为已保存'); });
+  $('prefCloseBehavior').addEventListener('change',async()=>{if(!await savePrefs({general:{close_behavior:$('prefCloseBehavior').value}},false))syncPreferenceControls();});
   $('prefLanguage').addEventListener('change',async function(){await savePrefs({general:{language:$('prefLanguage').value}},true);applyLanguage();showToast('语言已更新');});
   $('prefDefaultWorkspace').addEventListener('change',async function(){const val=$('prefDefaultWorkspace').value;if(!val)return;await switchWorkspace(val,true);syncPreferenceControls();});
   $('prefGeneralFont').addEventListener('change',async function(){const fs=asInt($('prefGeneralFont').value,14);await savePrefs({appearance:{font_size:fs}},true);showToast('字号已保存');});
   $('prefDensity').addEventListener('change',async function(){const cfg=await savePrefs({appearance:{density:$('prefDensity').value}},true);if(cfg)showToast('布局密度已保存');});
   $('prefSidebar').addEventListener('change',async function(){await savePrefs({appearance:{sidebar_visible:$('prefSidebar').checked}},true);});
   $('prefPermission').addEventListener('change',async function(){ const val=$('prefPermission').value; const cfg=await savePrefs({permissions:{default_mode:val}},true); if(cfg){state.mode=cfg.permissions.default_mode;$('mode').value=state.mode;updateManualState();showToast('默认执行档位已保存');} });
+  $('prefWarmTools').addEventListener('change',async()=>{
+   const cfg=await savePrefs({general:{warm_tool_runtime:$('prefWarmTools').checked}},true);
+   if(!cfg){syncPreferenceControls();return}
+   if(cfg.general.warm_tool_runtime===true)setTimeout(prepareWarmRuntime,300);
+   else refreshWarmRuntimeStatus();
+  });
   $('prefMaxTools').addEventListener('change',async function(){ const cfg=await savePrefs({general:{max_tool_calls:asInt($('prefMaxTools').value,12)}},true); if(cfg){$('prefMaxTools').value=String(cfg.general.max_tool_calls);showToast('工具调用上限已保存');} });
   $('resetSettings').addEventListener('click',resetAllSettings);
   $('refreshTaskMetrics').addEventListener('click',function(){refreshTaskMetrics(false);});

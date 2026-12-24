@@ -38,10 +38,10 @@ class WindowsTray:
         from System.Windows.Forms import NotifyIcon, ContextMenuStrip, ToolStripMenuItem, ToolStripSeparator, ToolStripProfessionalRenderer, Padding, Timer, FormWindowState, CloseReason, SystemInformation
         self.Action=Action;self.form=form;self.bridge=bridge;self.gate=gate;self.test=test
         self.states=FormWindowState;self.reason=CloseReason;self.exiting=False;self.notice=False;self.last_approval=None
-        self.icon=NotifyIcon();self.icon.Icon=Icon(str(icon_path));self.icon.Text="RyoLume"
+        self.icon=NotifyIcon();self.icon.Icon=Icon(str(icon_path));self.icon.Text="LumeGlide"
         self.menu=ContextMenuStrip();self.menu.ShowImageMargin=False;self.menu.ShowCheckMargin=False
         self.menu.Font=Font("Segoe UI",10.0);self.menu.Padding=Padding(6,6,6,6)
-        self.show_item=ToolStripMenuItem("打开 RyoLume");self.show_item.Click+=lambda *_:self.restore()
+        self.show_item=ToolStripMenuItem("打开 LumeGlide");self.show_item.Click+=lambda *_:self.restore()
         self.state_item=ToolStripMenuItem("● 就绪");self.state_item.Enabled=False
         self.quit_item=ToolStripMenuItem("完全退出");self.quit_item.Click+=lambda *_:self.exit()
         for item in (self.show_item,self.state_item,self.quit_item):
@@ -54,9 +54,9 @@ class WindowsTray:
         def refresh(*_):
             bg,ink,soft,accent,border=palette();self.menu.BackColor=bg;self.menu.ForeColor=ink
             english=self.bridge._config.get("general",{}).get("language")=="en"
-            self.show_item.Text="Open RyoLume" if english else "打开 RyoLume"
+            self.show_item.Text="Open LumeGlide" if english else "打开 LumeGlide"
             self.state_item.Text=("● Working" if english else "● 运行中") if self.bridge._running else ("● Ready" if english else "● 就绪")
-            self.quit_item.Text="Exit RyoLume" if english else "完全退出"
+            self.quit_item.Text="Exit LumeGlide" if english else "完全退出"
             for item in (self.show_item,self.quit_item):item.BackColor=bg;item.ForeColor=ink
             self.state_item.BackColor=bg;self.state_item.ForeColor=accent
         renderer=ToolStripProfessionalRenderer()
@@ -82,7 +82,7 @@ class WindowsTray:
         else:fn()
     def ball(self,message):
         if self.test:return
-        self.icon.BalloonTipTitle="RyoLume";self.icon.BalloonTipText=message;self.icon.ShowBalloonTip(2500)
+        self.icon.BalloonTipTitle="LumeGlide";self.icon.BalloonTipText=message;self.icon.ShowBalloonTip(2500)
     def hide(self):
         def apply():
             self.form.Hide()
@@ -106,11 +106,11 @@ class WindowsTray:
         if self.gate and self.gate.requested():self.restore()
         approval=self.bridge._approval
         nonce=approval[0] if approval else None
-        if nonce and nonce!=self.last_approval and not self.form.Visible:self.ball("有任务等待你的批准，点击打开 RyoLume。")
+        if nonce and nonce!=self.last_approval and not self.form.Visible:self.ball("有任务等待你的批准，点击打开 LumeGlide。")
         self.last_approval=nonce
     def on_closing(self,sender,event):
         if not self.exiting and event.CloseReason==self.reason.UserClosing:
-            event.Cancel=True;self.form.BeginInvoke(self.Action(lambda:self.hide()))
+            event.Cancel=True;self.form.BeginInvoke(self.Action(self.bridge.native_close_requested))
     def dispose(self,*_):
         self.timer.Stop();self.timer.Dispose();self.icon.Visible=False;self.icon.Dispose();self.menu.Dispose()
     def test_cycle(self):

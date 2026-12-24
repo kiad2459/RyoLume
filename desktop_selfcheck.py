@@ -146,7 +146,7 @@ def _run_selfcheck(window,bridge):
         _wait(window,"document.getElementById('send').disabled===false",8,"composer ready")
         info=_get(window,"({title:document.title,version:document.getElementById('versionFoot').textContent,tabs:document.querySelectorAll('.settings-tab').length,panels:document.querySelectorAll('.settings-section').length,drag:!!document.querySelector('.pywebview-drag-region'),vector:Array.from(document.images).some(function(i){return (i.src||'').indexOf('data:image/svg+xml')>=0;}),dpr:window.devicePixelRatio,innerWidth:innerWidth,innerHeight:innerHeight})")
         metrics["initial"]=info
-        check("window_title",info.get("title")=="RyoLume",info.get("title"))
+        check("window_title",info.get("title")=="LumeGlide",info.get("title"))
         _wait(window,"document.getElementById('startupVeil').hidden",12,"startup ready")
         check("splash_releases_after_initialization",True)
         _wait(window,"$('releaseNoticeDialog').open",4,"version announcement")
@@ -230,12 +230,20 @@ def _run_selfcheck(window,bridge):
         _wait(window,"document.getElementById('attachmentList').hidden",8,"attachment remove")
         check("attachment_removed",window.evaluate_js("activeAttachments().length===0"))
         check("typing_keeps_same_centered_composer",window.evaluate_js("(()=>{const i=document.getElementById('input');i.value='draft check';i.dispatchEvent(new Event('input',{bubbles:true}));const ok=document.querySelector('main').classList.contains('new-draft')&&window.__draftComposer===document.getElementById('composerWrap');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));return ok})()"))
-        check("single_window_svg_ink",window.evaluate_js("document.querySelectorAll('#startupLetters path').length===7 && document.querySelector('#startupPen svg path')!==null && document.querySelector('#startupVeil img')===null && [...document.querySelectorAll('#startupLetters path')].every(p=>Number(p.style.strokeDashoffset)===0)"))
+        check("single_window_svg_ink",window.evaluate_js("document.querySelectorAll('#startupLetters path').length===10 && document.querySelector('#startupPen svg path')!==null && document.querySelector('#startupVeil img')===null && [...document.querySelectorAll('#startupLetters path')].every(p=>Number(p.style.strokeDashoffset)===0)"))
         check("sidebar_inline_vector",window.evaluate_js("document.querySelector('.brand svg path')!==null && document.querySelector('.brand img')===null && getComputedStyle(document.querySelector('.brand svg')).shapeRendering.toLowerCase()==='geometricprecision'"))
         check("personal_assistant_positioning",window.evaluate_js("document.getElementById('titlebarCaption').textContent===''"))
         check("six_settings_sections",info.get("tabs")==6 and info.get("panels")==6,info)
         check("same_handwritten_wordmark",window.evaluate_js("Array.from(document.querySelectorAll('.brand svg path')).filter(p=>!p.closest('.brand-orbit')).map(p=>p.getAttribute('d')).join()===Array.from(document.querySelectorAll('#startupLetters path')).map(p=>p.getAttribute('d')).join()"))
         check("startrack_startup_sidebar",window.evaluate_js("document.querySelectorAll('#startupInk .orbit-flow').length===2 && document.querySelectorAll('#sidebar .brand .orbit-flow').length===2"))
+        check("final_e_continuous_orbit_geometry",window.evaluate_js("(()=>{const svg=$('startupInk'),p=brandInkPaths(svg);if(p.length!==12)return false;const end=a=>a.getPointAtLength(a.getTotalLength()),start=a=>a.getPointAtLength(0),near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<.1;return near(end(p[9]),start(p[10]))&&near(end(p[10]),start(p[11]))&&p[11].getPointAtLength(p[11].getTotalLength()).x>p[11].getPointAtLength(0).x})()"))
+        window.evaluate_js("(()=>{const svg=document.querySelector('#sidebar .brand svg').cloneNode(true);svg.removeAttribute('id');svg.classList.remove('brand-writing','brand-stamping');svg.style.cssText='position:absolute;left:-600px;top:0;width:424px;height:165px;pointer-events:none';document.body.append(svg);window.__brandInkProbe=svg;window.__brandInkProbeDone=false;animateBrandWordmark(svg,{duration:520}).then(()=>window.__brandInkProbeDone=true);return true})()")
+        check("orbit_flow_and_stamp_wait_for_ink",window.evaluate_js("(()=>{const p=window.__brandInkProbe;return p.classList.contains('brand-writing')&&!p.classList.contains('brand-stamping')&&[...p.querySelectorAll('.orbit-flow,.orbit-star')].every(x=>Number(getComputedStyle(x).opacity)===0)})()"))
+        _wait(window,"window.__brandInkProbe.classList.contains('brand-stamping')",3,"independent star stamp after writing")
+        check("star_stamp_after_continuous_ink",window.evaluate_js("(()=>{const s=window.__brandInkProbe,ps=brandInkPaths(s);return ps.every(p=>Math.abs(parseFloat(getComputedStyle(p).strokeDashoffset))<.05)&&s.querySelector('.orbit-star-main').getAnimations().length>0})()"))
+        _wait(window,"window.__brandInkProbeDone && !window.__brandInkProbe.classList.contains('brand-writing')",3,"brand settled")
+        check("orbit_lighting_restored_after_stamp",window.evaluate_js("Number(getComputedStyle(window.__brandInkProbe.querySelector('.orbit-flow')).opacity)===1"))
+        window.evaluate_js("window.__brandInkProbe.remove();delete window.__brandInkProbe;true")
         check("startrack_infinite_animation",window.evaluate_js("Array.from(document.querySelectorAll('#sidebar .brand .orbit-tone')).length===22 && Array.from(document.querySelectorAll('#sidebar .brand .orbit-tone')).every(e=>getComputedStyle(e).animationIterationCount==='infinite') && Array.from(document.querySelectorAll('#sidebar .brand .orbit-flow')).every(e=>getComputedStyle(e).strokeDasharray==='none')"))
         check("full_access_is_opt_in",window.evaluate_js("!!Array.from(document.getElementById('mode').options).find(o=>o.value==='全机访问') && !Array.from(document.getElementById('prefPermission').options).find(o=>o.value==='全机访问') && document.getElementById('mode').value!=='全机访问'"))
         check("custom_titlebar_drag_region",info.get("drag") is True)
@@ -832,7 +840,7 @@ def _run_selfcheck(window,bridge):
         check("real_skill_import",True)
         window.evaluate_js("document.querySelector('#extPanel header button').click()")
         _wait(window,"!!document.getElementById('addMcp')",5)
-        window.evaluate_js("Array.from(document.querySelectorAll('#extPanel nav button')).find(b=>b.textContent==='RyoLume 插件').click()")
+        window.evaluate_js("Array.from(document.querySelectorAll('#extPanel nav button')).find(b=>b.textContent==='LumeGlide 插件').click()")
         _wait(window,"!!document.getElementById('localExtText')",5)
         window.evaluate_js("Array.from(document.querySelectorAll('#extPanel .actions button')).find(b=>b.textContent==='添加示例').click()")
         _wait(window,"document.querySelector('#extPanel section h3')?.textContent==='text-tools'",6)
@@ -1036,6 +1044,32 @@ def _run_selfcheck(window,bridge):
         check("trace_expands_on_demand",window.evaluate_js("document.querySelector('#chat .log-stack').innerText.includes('read_file')"))
         window.evaluate_js("document.querySelector('#chat details.log-group').open=false;delete window.__previousAnswer;true")
         capture("local-lines")
+        stage("local-literal-create")
+        click("newChat")
+        window.evaluate_js("(()=>{const m=$('mode');m.value='严格确认';m.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
+        local_file=Path(ws)/"verified-offline-note.txt"
+        set_value("input","在工作区创建文本文件「verified-offline-note.txt」，内容为「无需调用模型」")
+        click("send")
+        _wait(window,"!!state.pendingApproval && $('approvalText').textContent.includes('verified-offline-note.txt')",9,"local creation approval")
+        check("local_exact_approval_before_write",not local_file.exists())
+        click("accept")
+        _wait(window,"!state.running && state.lastOutcome==='complete' && !!$('chat').querySelector('.result-card')",10,"local verified result")
+        check("local_exact_create_no_model",local_file.read_text("utf8")=="无需调用模型" and window.evaluate_js("state.lastMetrics.route==='local' && state.lastMetrics.api_calls===0"))
+        check("local_exact_create_card",window.evaluate_js("$('chat').querySelector('.result-card').innerText.includes('verified-offline-note.txt')"))
+        click("newChat")
+        set_value("input","在工作区创建文本文件「declined-offline-note.txt」，内容为「拒绝写入」")
+        click("send")
+        _wait(window,"!!state.pendingApproval && $('approvalText').textContent.includes('declined-offline-note.txt')",9,"local creation approval for decline")
+        click("reject")
+        _wait(window,"!state.running && state.lastOutcome==='cancelled'",9,"local creation declined")
+        check("local_exact_decline_no_write",not (Path(ws)/"declined-offline-note.txt").exists() and window.evaluate_js("state.lastMetrics.api_calls===0"))
+        stage("local-exact-search")
+        click("newChat")
+        set_value("input","在工作区文件「ryolume-offline-lines.txt」和「verified-offline-note.txt」中搜索「Render locally」")
+        click("send")
+        _wait(window,"!state.running && state.lastOutcome==='complete' && $('chat').innerText.includes('ryolume-offline-lines.txt:2')",9,"named literal file search")
+        check("local_exact_search_no_api",window.evaluate_js("state.lastMetrics.route==='local' && state.lastMetrics.api_calls===0 && !state.pendingApproval"))
+        check("local_exact_search_actual_line",window.evaluate_js("document.querySelector('#chat .message.agent').innerText.includes('1 行匹配') && !document.querySelector('#chat .message.agent').innerText.includes('04 End')"))
         click("newChat")
         window.evaluate_js("""(()=>{const m=$('mode');m.value='严格确认';m.dispatchEvent(new Event('change',{bubbles:true}));return true})()""")
         window.evaluate_js(r"addAttachmentFiles([new File(['LINE_PRIVATE\nFIXTURE_TEXT\nLINE_PRIVATE'],'range.txt',{type:'text/plain'})]);true")
@@ -1191,6 +1225,11 @@ def _run_selfcheck(window,bridge):
         check("subscription_defaults_to_codex",_get(window,"codexDefaultEnabled() && $('codexPick').getAttribute('aria-pressed')==='true'"))
         window.evaluate_js("codexTextModel=codexModelKey();renderCodex();true")
         check("explicit_text_preview_route",_get(window,"!codexDefaultEnabled()"))
+        check("text_preview_chip_hidden",_get(window,"$('codexPick').hidden && getComputedStyle($('codexPick')).display==='none' && !$('composer').innerText.includes('文本预览')"))
+        click("modelChip")
+        _wait(window,"$('choice').matches(':popover-open')",4,"model menu route settings")
+        check("codex_settings_accessible_when_chat_only",_get(window,"Array.from($('choice').querySelectorAll('button')).some(b=>b.textContent.includes('Codex 设置')&&b.textContent.includes('当前仅对话'))"))
+        window.evaluate_js("dismiss();true")
 
 
         check("subscription_model_name_priority",window.evaluate_js("(()=>{const t=$('modelChipText'),b=$('modelChip');return t.textContent==='Two' && t.scrollWidth<=t.clientWidth+1 && b.title.startsWith('Two') && b.title.includes('Account BBBBBBBB') && !t.textContent.includes('@') && !b.title.includes('@') && !document.body.innerText.includes('long-account-visibility-regression')})()"))
@@ -1219,8 +1258,8 @@ def _run_selfcheck(window,bridge):
         if(window.evaluate_js("$('effortInline').dataset.expanded==='true'")):click("quickEffortPick")
         _wait(window,"$('effortInline').dataset.expanded==='false' && getComputedStyle($('effortSliderPanel')).visibility==='hidden'",5,"collapsed effort")
         check("collapsed_effort_pauses_animation",window.evaluate_js("$('effortSliderPanel').inert && getComputedStyle($('effortPulse').querySelector('svg')).animationPlayState==='paused'"))
-        _wait(window,"new DOMMatrix(getComputedStyle($('quickEffortPick').querySelector('.effort-chevron')).transform).b<-.95",4,"collapsed arrow up")
-        check("effort_collapsed_arrow_up",True)
+        _wait(window,"new DOMMatrix(getComputedStyle($('quickEffortPick').querySelector('.effort-chevron')).transform).b>.95",4,"collapsed arrow down")
+        check("effort_collapsed_arrow_down",True)
         capture("effort-collapsed")
         window.evaluate_js("""window.__effortLayout=()=>['modelChip','quickEffortPick','modePick','voiceInput','send'].flatMap(id=>{const r=$(id).getBoundingClientRect();return [r.x,r.y,r.width,r.height]});window.__beforeEffortLayout=window.__effortLayout();true""")
         click("quickEffortPick")
@@ -1228,8 +1267,8 @@ def _run_selfcheck(window,bridge):
         metrics["effort_expand_geometry"]=_get(window,"({expanded:$('effortInline').dataset.expanded,focus:document.activeElement.id,width:$('effortSliderPanel').getBoundingClientRect().width,visibility:getComputedStyle($('effortSliderPanel')).visibility,inert:$('effortSliderPanel').inert})")
         _wait(window,"!$('effortInline').hidden && $('effortSlider')===document.activeElement && $('effortSliderPanel').getBoundingClientRect().width>100",5,"inline effort slider")
         check("upward_expand_aria",window.evaluate_js("$('quickEffortPick').getAttribute('aria-expanded')==='true' && !$('effortSliderPanel').inert"))
-        _wait(window,"new DOMMatrix(getComputedStyle($('quickEffortPick').querySelector('.effort-chevron')).transform).b>.95",4,"expanded arrow down")
-        check("effort_expanded_arrow_down",True)
+        _wait(window,"new DOMMatrix(getComputedStyle($('quickEffortPick').querySelector('.effort-chevron')).transform).b<-.95",4,"expanded arrow up")
+        check("effort_expanded_arrow_up",True)
         check("effort_expand_above_without_shifting_controls",window.evaluate_js("""(()=>{
           const a=$('quickEffortPick').getBoundingClientRect(),p=$('effortSliderPanel').getBoundingClientRect();
           return p.bottom<=a.top-2 && p.left>=a.left-1 && window.__beforeEffortLayout.every((n,i)=>Math.abs(n-window.__effortLayout()[i])<.6)
@@ -1276,10 +1315,11 @@ def _run_selfcheck(window,bridge):
         from dataclasses import replace
         from benchmarks.codex_offline import loopback
         try:
-            codex_transport.locate()
+            metrics["cli_digest"]=codex_transport.locate()[2]
         except codex_transport.RuntimeUnavailable:
             metrics["official_cli"]="NOT_RUN · no compatible binary"
-            click("codexPick")
+            click("modelChip")
+            window.evaluate_js("Array.from($('choice').querySelectorAll('button')).find(b=>b.textContent.includes('Codex 设置')).click();true")
             _wait(window,"$('codexDialog').open && $('codexStatus').textContent.includes('No verified')",8,"missing CLI")
             check("unverified_runtime_not_enabled",window.evaluate_js("$('codexEnable').disabled"))
             click("codexCancel")
@@ -1333,6 +1373,39 @@ def _run_selfcheck(window,bridge):
             check("tray_hide_restore_preserves_task",cycle["hidden"] and cycle["restored"] and bridge._running,cycle)
             check("explicit_exit_refuses_running_task",bridge.exit_window()["ok"] is False and bridge._running)
         finally:bridge._running=False
+        class LocalVoiceFixture:
+            def __init__(self):self.status={"state":"idle"};self.finalized=False
+            def start(self,lang):self.status={"state":"recording","text":"hello","partial":"wor","level":36};return {"state":"starting"}
+            def poll(self):return self.status
+            def finish(self):self.finalized=True;self.status={"state":"done","text":"hello world"};return self.status
+            def cancel(self):self.status={"state":"idle"}
+        # The real browser/bridge protocol is exercised without opening a live microphone.
+        voice_fixture=LocalVoiceFixture();bridge._voice_session=voice_fixture
+        window.evaluate_js("$('input').value='';$('input').dispatchEvent(new Event('input'));$('voiceInput').click();true")
+        _wait(window,"$('voiceStatus').textContent.includes('36%') && $('voiceStatus').textContent.includes('wor')",5,"dictation activity feedback")
+        check("voice_partial_previews_without_changing_draft",window.evaluate_js("$('input').value===''"))
+        window.evaluate_js("$('voiceInput').click();true")
+        _wait(window,"$('input').value==='hello world' && $('voiceInput').getAttribute('aria-pressed')==='false'",5,"dictation finalizes into draft")
+        check("voice_click_finishes_without_auto_send",voice_fixture.finalized and not bridge._running)
+        window.evaluate_js("$('input').value='';$('input').dispatchEvent(new Event('input'));true")
+        del bridge._voice_session
+        window.evaluate_js("$('winClose').click();true")
+        _wait(window,"$('closeWindowDialog').open",5,"close choice dialog")
+        check("close_choice_default_and_cancel",window.evaluate_js("!$('closeRemember').checked && !$('closeFully').disabled && $('closeToTray').isConnected"))
+        window.evaluate_js("$('closeWindowCancel').click();true")
+        check("close_cancel_keeps_window",not window.evaluate_js("$('closeWindowDialog').open") and bridge._config["general"]["close_behavior"]=="ask")
+        bridge._running=True
+        try:
+            window.evaluate_js("$('winClose').click();true")
+            _wait(window,"$('closeWindowDialog').open && $('closeFully').disabled",5,"busy close choice")
+            check("close_busy_keeps_task",bridge._running and window.evaluate_js("!$('closeToTray').disabled"))
+            window.evaluate_js("$('closeWindowCancel').click();true")
+        finally:bridge._running=False
+        window.evaluate_js("showSection('general');$('prefCloseBehavior').value='tray';$('prefCloseBehavior').dispatchEvent(new Event('change'));true")
+        _wait(window,"state.config.general.close_behavior==='tray'",5,"saved close behavior")
+        check("close_preference_persists",bridge._config_store.load()["general"]["close_behavior"]=="tray")
+        window.evaluate_js("$('prefCloseBehavior').value='ask';$('prefCloseBehavior').dispatchEvent(new Event('change'));true")
+        _wait(window,"state.config.general.close_behavior==='ask'",5,"reset close behavior")
         report={"status":"PASS","checks":checks,"metrics":metrics}
         report=_scrub_report(report,bridge);report_path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     except Exception as exc:
