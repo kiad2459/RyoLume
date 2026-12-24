@@ -6,6 +6,19 @@ from PIL import Image, ImageOps
 SLOTS=("global","sidebar","main","startup")
 MAX_BYTES=16*1024*1024
 ID=re.compile(r"[0-9a-f]{64}")
+def signature_presets(raw, selected=""):
+    """Bounded private index; the empty ID is the built-in signature."""
+    rows=[];seen=set()
+    for item in raw[:128] if isinstance(raw,list) else []:
+        if not isinstance(item,dict):continue
+        ident=item.get("id");name=item.get("name")
+        if not isinstance(ident,str) or not ID.fullmatch(ident) or ident in seen:continue
+        name="".join(c for c in name if c.isprintable()).strip()[:60] if isinstance(name,str) else ""
+        rows.append({"id":ident,"name":name or "Imported signature",**({"builtin":True} if item.get("builtin") is True else {})});seen.add(ident)
+    if isinstance(selected,str) and selected and ID.fullmatch(selected) and selected not in seen:
+        rows=rows[:127]+[{"id":selected,"name":"Imported signature"}]
+    return rows
+
 def normalize_preferences(raw):
     raw=raw if isinstance(raw,dict) else {}
     mode=raw.get("background_mode","default")
@@ -27,7 +40,7 @@ def normalize_preferences(raw):
         acrylic=bool(blur>=75 or material>=35 and blur>=35)
     signature=raw.get("signature_id","")
     if not isinstance(signature,str) or not ID.fullmatch(signature):signature=""
-    return dict(signature_id=signature,signature_startup=raw.get("signature_startup",True) is True,signature_sidebar=raw.get("signature_sidebar",True) is True,signature_animate=raw.get("signature_animate",True) is True,
+    return dict(signature_id=signature,signature_presets=signature_presets(raw.get("signature_presets"),signature),signature_startup=raw.get("signature_startup",True) is True,signature_sidebar=raw.get("signature_sidebar",True) is True,signature_animate=raw.get("signature_animate",True) is True,
                 signature_flow=raw.get("signature_flow",raw.get("signature_animate",True)) is True,
                 background_mode=mode,backgrounds=ids,material=material,native_acrylic=acrylic,glass_scope=raw.get("glass_scope") if raw.get("glass_scope") in ("layered","uniform") else "layered",optical_profile=raw.get("optical_profile") if raw.get("optical_profile") in ("auto","performance","quality") else "auto",optical_target=raw.get("optical_target") if type(raw.get("optical_target")) is int and raw["optical_target"] in (0,30,60,120) else 0,
                 font_contrast=percent("font_contrast",72),background_shade=percent("background_shade",25),glass_blur=percent("glass_blur",50),glass_refraction=percent("glass_refraction",70),background_rendering=raw.get("background_rendering") is True,background_fit=fit,

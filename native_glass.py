@@ -31,6 +31,9 @@ def _apply(hwnd,mode,dark,dwm):
     # DWMWA_USE_IMMERSIVE_DARK_MODE is a frame hint. Older builds might not
     # implement it or DWMWA_SYSTEMBACKDROP_TYPE, even when glass is available.
     put(20,int(dark))
+    # Windows 11 DWMWA_BORDER_COLOR: preserve the rounded compositor geometry without a hard frame line.
+    # Older Windows ignores the optional attribute. The OS shadow/radius is retained.
+    put(34,-1 if mode=="opaque" else -2)
     if mode=="acrylic" and put(17,1) and put(38,3) and extend(-1):
         return {"mode":"acrylic"}
     put(38,1)
@@ -39,6 +42,7 @@ def _apply(hwnd,mode,dark,dwm):
         if mode=="acrylic":return {"mode":"clear","fallback":True}
         return {"mode":mode}
     extend(0)
+    put(34,-1)
     return {"mode":"opaque","fallback":True} if mode!="opaque" else {"mode":"opaque"}
 
 

@@ -109,7 +109,7 @@ main{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-hei
 .avatar{width:27px;height:27px;margin-top:4px;object-fit:contain;flex-shrink:0}
 .bubble{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:82%;line-height:1.75;padding:11px 15px;border-radius:18px;border:1px solid var(--border);background:var(--card);font-size:.93rem;min-width:0}
 .message.user .bubble{background:var(--user-bubble);color:var(--user-ink);border-color:transparent;border-radius:18px 18px 5px 18px}
-.message.agent .bubble{border-radius:5px 18px 18px 18px}
+.message.agent .bubble{border-radius:18px}
 .info-note{margin-left:36px;max-width:calc(100% - 36px);color:var(--muted);font-size:.77rem;line-height:1.65;background:var(--accent-soft);border:1px solid var(--border);border-radius:10px;padding:8px 11px}
 .log-group{margin-left:36px;max-width:calc(100% - 36px);min-width:0;border:1px solid var(--border);background:var(--log-bg);border-radius:10px;color:var(--muted);font-size:.76rem;overflow:hidden}
 .log-group summary{display:flex;align-items:center;gap:7px;cursor:pointer;padding:7px 10px;list-style:none;min-width:0}
@@ -456,6 +456,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
       <span class="titlebar-brand">LumeGlide</span><span class="titlebar-slash">/</span><span class="titlebar-caption" id="titlebarCaption"></span>
     </div>
     <div class="titlebar-tools">
+      <span id="opticalDemoBadge" class="optical-demo-badge" role="status" hidden>录屏演示 · 静态背景</span>
       <button id="opticalStop" class="title-icon-btn" type="button" title="停止桌面折射" aria-label="停止桌面折射" hidden>◇</button>
       <button id="announcementQuick" class="title-icon-btn" type="button" title="版本公告" aria-label="版本公告"></button>
       <button id="themeQuick" class="title-icon-btn" type="button" title="切换浅色 / 深色主题" aria-label="切换浅色或深色主题">☾</button>
@@ -786,7 +787,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
             <div class="settingRow"><label for="pureDesktop">主题预设</label><button id="pureDesktop" type="button" class="secondary">全透明 · 桌面</button></div>
             <div class="settingRow"><div><label for="nativeAcrylic">系统磨砂（固定）</label><p>系统磨砂独立开关；模糊滑条用于应用内材质和实验 GPU 折射。</p></div><input id="nativeAcrylic" type="checkbox"></div>
             <div class="settingRow"><label for="fontContrast">字体对比度 <output id="fontContrastValue">72%</output></label><input id="fontContrast" type="range" min="0" max="100" step="1" value="72" aria-label="字体对比度"></div>
-            <div class="settingRow"><label for="glassBlur">玻璃模糊度</label><input id="glassBlur" type="range" min="0" max="100" step="1" value="50"></div>
+            <div class="settingRow"><div><label for="glassBlur">玻璃模糊度</label><p id="glassBlurHint"></p></div><input id="glassBlur" type="range" min="0" max="100" step="1" value="50"></div>
             <div class="settingRow"><label for="glassRefraction">玻璃折射强度</label><input id="glassRefraction" type="range" min="0" max="100" step="1" value="70"></div>
             <div class="settingRow"><label for="backgroundRendering">后台继续渲染动效</label><input id="backgroundRendering" type="checkbox"></div>
             <div class="settingRow"><div><strong>个性签名</strong><p>导入本地 SVG 或清晰签名图片；图片近似矢量描线，笔画顺序为估计。原品牌图标保持不变。</p></div><button id="signaturePick" type="button" class="secondary">上传签名</button></div>
@@ -794,7 +795,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
             <div class="settingRow"><label>定制主题</label><div class="buttonRow"><button id="themePresetPick" type="button" class="secondary">导入主题文件</button><button id="bundledThemeApply" type="button" class="secondary" hidden>应用随包定制</button></div></div>
             <input id="themePresetFile" type="file" accept=".json,.ryolume-theme" hidden>
 
-            <div class="signature-preview-row"><button id="signaturePreview" type="button" title="点击重播签名动画" aria-label="签名预览，点击重播"><span id="signaturePreviewInk"></span><span class="signature-preview-caption">点击重播签名动画</span></button></div>
+            <div class="signature-library-heading"><strong>签名预设</strong><p>签名仅保存在本机，点击即可切换。</p></div><div id="signatureLibrary" class="signature-library"></div><div class="signature-preview-row"><button id="signaturePreview" type="button" title="点击重播签名动画" aria-label="签名预览，点击重播"><span id="signaturePreviewInk"></span><span class="signature-preview-caption">点击重播签名动画</span></button></div>
             <div class="settingRow"><label for="signatureStartup">启动签名</label><input id="signatureStartup" type="checkbox" checked></div>
             <div class="settingRow"><label for="signatureSidebar">侧栏签名</label><input id="signatureSidebar" type="checkbox" checked></div>
             <div class="settingRow"><label for="signatureAnimate">签名书写动画</label><input id="signatureAnimate" type="checkbox" checked></div>
@@ -806,7 +807,12 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
 
             <div id="opticalControls" hidden>
               <div class="settingRow"><label for="opticalToggle">真实桌面折射（实验）</label><button id="opticalToggle" type="button" class="secondary">选择显示器并启用</button></div>
-              <div class="settingRow"><div><label for="opticalProfile">GPU 渲染策略</label><p>自动识别 NVIDIA 等适配器；根据实际算力选择渲染比例。</p></div><select id="opticalProfile"><option value="auto">自动适配</option><option value="performance">性能优先</option><option value="quality">画质优先</option></select></div><div class="settingRow"><label for="opticalFps">折射刷新目标</label><select id="opticalFps"><option value="0">自动</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="120">120 FPS</option></select></div><p class="form-note" id="opticalHint">需系统选择整个显示器（单显示器预览）。画面只在本机 GPU 处理；不保存、不上传。启用时本软件暂时不出现在屏幕录制中，停止后恢复。</p>
+              <div class="settingRow"><div><label for="opticalRemember">显示器授权</label><p id="opticalRememberStatus">尚未记住显示器。</p></div><button id="opticalRemember" type="button" class="secondary">授权并记住此显示器</button></div>
+              <div class="settingRow" id="opticalForgetRow" hidden><button id="opticalSelectOnce" type="button" class="secondary">只用本次（系统选择）</button><button id="opticalForget" type="button" class="secondary">停止并忘记授权</button></div>
+              <div class="settingRow"><div><label for="opticalAuto">启动时恢复已授权显示器的玻璃效果</label><p>默认关闭；只恢复同一已授权显示器，显示器改变或 Windows 拒绝时停止。关闭当前折射将关闭此项。</p></div><input id="opticalAuto" type="checkbox" disabled></div>
+              <div class="settingRow"><div><label for="opticalProfile">GPU 渲染策略</label><p>自动识别 NVIDIA 等适配器；根据实际算力选择渲染比例。</p></div><select id="opticalProfile"><option value="auto">自动适配</option><option value="performance">性能优先</option><option value="quality">画质优先</option></select></div><div class="settingRow"><label for="opticalFps">折射刷新目标</label><select id="opticalFps"><option value="0">自动</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="120">120 FPS</option></select></div><p class="form-note" id="opticalHint">仅支持单显示器。一次性使用需系统选择；也可明确授权并记住此显示器。画面只在本机 GPU 处理，不保存、不上传、不发送给模型。Windows 捕获指示保持开启；启用时本软件暂时不出现在屏幕录制中，停止后恢复。</p>
+              <div class="settingRow"><div><label for="opticalDemo">录屏演示模式</label><p>主动启用后先停止实时桌面采集，仅在 GPU 中保留最后一帧；软件界面和动画仍动态，冻结的桌面背景可随玻璃参数重新渲染。开启前请确保桌面帧中无敏感内容。</p></div><button id="opticalDemo" type="button" class="secondary" disabled>进入录屏演示</button></div>
+              <p class="form-note" id="opticalDemoStatus" role="status"></p>
               <p class="form-note" id="opticalGpu"></p><p class="form-note" id="opticalMetrics"></p><p class="form-note" id="opticalStatus" role="status"></p>
             </div>
             <p class="form-note" id="materialSupport"></p><p class="form-note" id="nativeMaterialStatus" aria-live="polite"></p>
@@ -815,7 +821,7 @@ window.__PLUME_INK_READY__=new Promise(resolve=>{
             <h3>文字预览</h3>
             <div class="preview-thread" id="appearancePreview">
               <div class="message user"><div class="bubble">把想法变成可以运行的原型。</div></div>
-              <div class="message agent"><img class="avatar" data-brand-image src="data:image/svg+xml;base64,__PLUME_ICON__" alt=""><div class="bubble">已读取项目结构，正在等待下一步任务。日志默认收拢，只有需要时才展开。</div></div>
+              <div class="message agent"><div class="bubble">已读取项目结构，正在等待下一步任务。日志默认收拢，只有需要时才展开。</div></div>
             </div>
           </div>
           <div class="appearance-savebar"><span id="appearanceSaveState" role="status" aria-live="polite">已保存到本机</span><div class="appearance-save-actions"><button id="appearanceReset" class="secondary" type="button">恢复外观默认</button><button id="appearanceCancel" class="secondary" type="button">撤销未保存更改</button><button id="appearanceApply" class="primary" type="button">保存外观</button></div></div>
@@ -1812,14 +1818,16 @@ let lastSettingsFocus=null;
 function openSettings(section){
   if(!state.ready)return;
   lastSettingsFocus=document.activeElement;
-  state.settingsOpen=true; $('settingsView').hidden=false;
+  state.settingsOpen=true; if(typeof renderEffortSlider==='function')renderEffortSlider();
+  if(typeof dismiss==='function')dismiss(false); $('settingsView').hidden=false;
   showSection(section||'general');
 }
 async function closeSettings(){
   if(!state.settingsOpen)return;
   if(!await saveAppearanceDraft())return;
   discardAppearanceDraft();
-  state.settingsOpen=false; $('settingsView').hidden=true;
+  state.settingsOpen=false; $('settingsView').hidden=true; if(typeof renderEffortSlider==='function')renderEffortSlider();
+  if(materialDraft)syncNativeGlass(materialDraft,true);
   if(lastSettingsFocus&&typeof lastSettingsFocus.focus==='function')lastSettingsFocus.focus();
 }
 function showSection(name){

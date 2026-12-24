@@ -5,7 +5,7 @@
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
-> **0.4.2.06beta · Windows x64 · Practical Agent candidate · MIT**. The public stable 0.4.1 baseline remains available separately.
+> **0.4.2.07beta · Windows x64 · Installer appearance candidate · MIT**. The current stable 0.4.2 remains available separately.
 
 New: [local quick tasks](docs/LOCAL-QUICK-TASKS.md), [exact file search](docs/LOCAL-EXACT-SEARCH.md), [literal text creation](docs/LOCAL-TEXT-TASKS.md) and [safe task recovery](docs/SAFE-RECOVERY.md). No private character assets are included; the desktop character is deferred.
 

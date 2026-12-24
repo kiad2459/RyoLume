@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -18,32 +18,37 @@ namespace LumeGlideSetup {
   [DllImport("msi.dll")] internal static extern int MsiRecordGetInteger(uint record,uint field);
  }
  sealed class Wizard : Form {
-  readonly Color paper=Color.FromArgb(249,247,252),ink=Color.FromArgb(40,33,52),accent=Color.FromArgb(105,87,166);
-  readonly Label header,detail,phase,percentage;readonly TextBox directory;readonly Button browse,primary,secondary;
+  readonly Color paper=Visuals.Paper,ink=Visuals.Ink,accent=Visuals.Accent;
+  readonly Label header,detail,phase,percentage,pathTitle;readonly Panel page;readonly StageRail stageRail;readonly PageTransition transition;readonly BrandSurface brand;readonly TextBox directory;readonly Button browse,primary,secondary;
   readonly Panel line;readonly CheckBox accept;readonly bool upgrade;readonly string initialPath;
   volatile bool busy,cancel;bool cancelSent,done;long total,ticks,perAction;int direction=1,lastReported=-1;bool actionTicks;string verifiedTarget;
   Native.Handler handler;
   int displayed=-1;
   string RegisteredPath(){ using(var k=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64).OpenSubKey(Build.RegistryKey)) return k==null?null:k.GetValue("InstallFolder") as string; }
   public Wizard(){
-   Text="LumeGlide 安装向导";StartPosition=FormStartPosition.CenterScreen;Font=new Font("Segoe UI",10f);BackColor=paper;ForeColor=ink;ClientSize=new Size(700,430);MinimumSize=new Size(700,430);MaximizeBox=false;AutoScaleMode=AutoScaleMode.Dpi;FormBorderStyle=FormBorderStyle.FixedDialog;
-   var left=new Panel{BackColor=Color.FromArgb(43,34,68),Dock=DockStyle.Left,Width=188};Controls.Add(left);
-   var mark=new Label{Text="Lume\nGlide",ForeColor=Color.FromArgb(238,226,255),Font=new Font("Segoe UI Light",34f),AutoSize=false,Size=new Size(172,148),Location=new Point(14,30)};left.Controls.Add(mark);
-   left.Controls.Add(new Label{Text="让灵感轻盈落地\n\nWindows x64\n"+Build.Version,ForeColor=Color.FromArgb(204,194,223),AutoSize=false,Size=new Size(163,130),Location=new Point(18,188)});
-   header=new Label{Text="欢迎使用 LumeGlide",Font=new Font("Segoe UI",22f,FontStyle.Bold),AutoSize=false,Location=new Point(214,28),Size=new Size(462,45)};Controls.Add(header);
-   detail=new Label{Text="个人 AI Agent · 原 RyoLume\n选择安装位置。已有工作区和本地配置会保留。",AutoSize=false,Location=new Point(217,83),Size=new Size(454,61)};Controls.Add(detail);
+   Text="LumeGlide 安装向导";StartPosition=FormStartPosition.CenterScreen;Font=new Font("Microsoft YaHei UI",10f);BackColor=paper;ForeColor=ink;ClientSize=new Size(870,500);MinimumSize=new Size(870,500);MaximizeBox=false;AutoScaleMode=AutoScaleMode.Dpi;FormBorderStyle=FormBorderStyle.FixedDialog;
+   try{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch{}
+   brand=new BrandSurface{Dock=DockStyle.Left,Width=284};Controls.Add(brand);
+   page=new Panel{Location=new Point(284,0),Size=new Size(586,500),BackColor=paper,Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Bottom};Controls.Add(page);
+   stageRail=new StageRail{Location=new Point(32,28),Size=new Size(522,36),BackColor=paper};page.Controls.Add(stageRail);
+   header=new Label{Text="欢迎使用 LumeGlide",Font=new Font("Microsoft YaHei UI",22f,FontStyle.Bold),AutoSize=false,Location=new Point(31,95),Size=new Size(527,52)};page.Controls.Add(header);
+   detail=new Label{Text="轻盈的个人 AI Agent。安装程序将保留现有工作区和本地配置。",ForeColor=Visuals.Muted,AutoSize=false,Location=new Point(33,157),Size=new Size(522,45)};page.Controls.Add(detail);
    initialPath=RegisteredPath();upgrade=!String.IsNullOrWhiteSpace(initialPath);
-   directory=new TextBox{Location=new Point(217,158),Size=new Size(348,30),Text=upgrade?initialPath:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs",Build.Family),ReadOnly=true};Controls.Add(directory);
-   browse=Button("更改位置",new Point(573,155),94,false);browse.Enabled=!upgrade;Controls.Add(browse);browse.Click+=(s,e)=>{using(var dlg=new FolderBrowserDialog{Description="选择要安装 LumeGlide 的空目录",SelectedPath=directory.Text})if(dlg.ShowDialog(this)==DialogResult.OK)directory.Text=dlg.SelectedPath;};
-   accept=new CheckBox{Text="我了解此安装程序尚无可信发布者签名，并同意 MIT 许可。",AutoSize=false,Location=new Point(217,208),Size=new Size(455,48)};Controls.Add(accept);
-   phase=new Label{Text=upgrade?"将使用已安装位置，保留数据。":"安装后可直接启动。",AutoSize=false,Location=new Point(217,267),Size=new Size(450,36)};Controls.Add(phase);
-   line=new Panel{BackColor=Color.Transparent,Location=new Point(217,310),Size=new Size(428,8),Visible=false};line.Paint+=(s,e)=>{e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;using(var b=new SolidBrush(Color.FromArgb(227,220,240)))e.Graphics.FillRectangle(b,0,0,line.Width,line.Height);if(displayed>=0){using(var b=new SolidBrush(accent))e.Graphics.FillRectangle(b,0,0,(int)(line.Width*displayed/100.0),line.Height);}};Controls.Add(line);
-   percentage=new Label{Text="",AutoSize=false,Location=new Point(217,324),Size=new Size(430,25)};Controls.Add(percentage);
-   secondary=Button("取消",new Point(426,367),109,false);Controls.Add(secondary);secondary.Click+=(s,e)=>{if(busy)RequestCancel();else Close();};
-   primary=Button("安装",new Point(548,367),119,true);Controls.Add(primary);primary.Enabled=false;accept.CheckedChanged+=(s,e)=>{if(!busy&&!done)primary.Enabled=accept.Checked;};primary.Click+=(s,e)=>{if(done){if(primary.Text=="打开软件")Launch();else Close();}else BeginInstall();};
-   FormClosing+=(s,e)=>{if(busy){e.Cancel=true;RequestCancel();}};
+   pathTitle=new Label{Text=upgrade?"现有安装位置":"安装位置",Font=new Font("Microsoft YaHei UI",10f,FontStyle.Bold),AutoSize=false,Location=new Point(33,218),Size=new Size(522,25)};page.Controls.Add(pathTitle);
+   directory=new TextBox{Location=new Point(34,249),Size=new Size(406,33),Text=upgrade?initialPath:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs",Build.Family),ReadOnly=true,BackColor=Color.White,ForeColor=ink,BorderStyle=BorderStyle.FixedSingle};page.Controls.Add(directory);
+   browse=MakeButton("更改位置",new Point(451,243),104,false);browse.Enabled=!upgrade;page.Controls.Add(browse);browse.Click+=(s,e)=>{using(var dlg=new FolderBrowserDialog{Description="选择要安装 LumeGlide 的空目录",SelectedPath=directory.Text})if(dlg.ShowDialog(this)==DialogResult.OK)directory.Text=dlg.SelectedPath;};
+   accept=new CheckBox{Text="我了解此安装程序尚无可信发布者签名，并同意 MIT 许可。",AutoSize=false,Location=new Point(34,300),Size=new Size(522,42),ForeColor=ink};page.Controls.Add(accept);
+   phase=new Label{Text=upgrade?"将使用已安装位置，保留数据。":"安装后可直接启动。",ForeColor=Visuals.Muted,AutoSize=false,Location=new Point(35,353),Size=new Size(519,48)};page.Controls.Add(phase);
+   line=new Panel{BackColor=paper,Location=new Point(35,304),Size=new Size(518,13),Visible=false};line.Paint+=(s,e)=>{var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;using(var rail=Visuals.Round(new RectangleF(0,0,line.Width,line.Height),line.Height/2f))using(var fill=new SolidBrush(Visuals.Pale))g.FillPath(fill,rail);if(displayed>0){float width=line.Width*displayed/100f;using(var clip=Visuals.Round(new RectangleF(0,0,line.Width,line.Height),line.Height/2f)){g.SetClip(clip);using(var b=new LinearGradientBrush(new RectangleF(0,0,line.Width,line.Height),accent,Color.FromArgb(156,131,217),LinearGradientMode.Horizontal))using(var bar=Visuals.Round(new RectangleF(0,0,width,line.Height),line.Height/2f))g.FillPath(b,bar);g.ResetClip();}}};page.Controls.Add(line);
+   percentage=new Label{Text="",Font=new Font("Microsoft YaHei UI",11f,FontStyle.Bold),ForeColor=accent,AutoSize=false,Location=new Point(35,327),Size=new Size(517,25)};page.Controls.Add(percentage);
+   secondary=MakeButton("取消",new Point(303,436),104,false);page.Controls.Add(secondary);secondary.Click+=(s,e)=>{if(busy)RequestCancel();else Close();};
+   primary=MakeButton("安装",new Point(421,436),134,true);page.Controls.Add(primary);primary.Enabled=false;accept.CheckedChanged+=(s,e)=>{if(!busy&&!done)primary.Enabled=accept.Checked;};primary.Click+=(s,e)=>{if(done){if(primary.Text=="打开软件")Launch();else Close();}else BeginInstall();};
+   transition=new PageTransition();page.Controls.Add(transition);
+   Shown+=(s,e)=>{if(!upgrade)accept.Focus();else secondary.Focus();};FormClosing+=(s,e)=>{if(busy){e.Cancel=true;RequestCancel();}};
   }
-  Button Button(string label,Point p,int width,bool primary){var b=new Button{Text=label,Location=p,Size=new Size(width,36),FlatStyle=FlatStyle.Flat,BackColor=primary?accent:Color.White,ForeColor=primary?Color.White:ink};b.FlatAppearance.BorderColor=Color.FromArgb(197,186,222);return b;}
+  Button MakeButton(string label,Point p,int width,bool primary){return new SoftButton(primary){Text=label,Location=p,Size=new Size(width,42),Font=new Font("Microsoft YaHei UI",10f,primary?FontStyle.Bold:FontStyle.Regular)};}
+  void ShowStage(int stage,bool halted){stageRail.Stage=stage;stageRail.Halted=halted;stageRail.Invalidate();stageRail.AccessibleName=halted?"安装未完成":stage==0?"准备安装":stage==1?"正在安装":"安装完成";brand.Stage=stage;}
+  void HideWelcomeFields(){pathTitle.Visible=false;directory.Visible=false;browse.Visible=false;accept.Visible=false;}
   void RequestCancel(){if(cancel)return;if(MessageBox.Show(this,"确认取消安装？Windows Installer 将尝试回滚尚未提交的操作。","取消安装",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;cancel=true;secondary.Enabled=false;phase.Text="正在取消并等待 Windows Installer 回滚…";}
   static string SafeLocalPath(string value){
    if(String.IsNullOrWhiteSpace(value)||!Path.IsPathRooted(value)||value.IndexOf('"')>=0||value.StartsWith(@"\\"))throw new IOException("请选择本地磁盘上的非根目录。");
@@ -65,7 +70,8 @@ namespace LumeGlideSetup {
    if(exact&&!System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(Path.Combine(path,"version_info.py")),@"(?m)^APP_VERSION\s*=\s*"+System.Text.RegularExpressions.Regex.Escape("\""+Build.Version+"\"")+@"\s*$"))throw new IOException("未核实安装版本。");
   }
   string ValidateDestination(){string path=SafeLocalPath(directory.Text);if(upgrade){if(!SamePath(path,SafeLocalPath(initialPath)))throw new IOException("已有安装必须使用原位置。");InstalledFiles(path,false);}else if(Directory.Exists(path)&&Directory.GetFileSystemEntries(path).Length!=0)throw new IOException("首次安装须选择空目录，避免覆盖其他文件。");return path;}
-  void BeginInstall(){string target;try{target=ValidateDestination();}catch(Exception e){MessageBox.Show(this,e.Message);return;}busy=true;cancel=false;cancelSent=false;accept.Enabled=false;browse.Enabled=false;primary.Enabled=false;primary.Text="安装中";header.Text="正在安装 LumeGlide";phase.Text="正在核对内置安装包…";line.Visible=true;displayed=-1;lastReported=-1;verifiedTarget=null;line.Invalidate();new Thread(()=>Install(target)){IsBackground=true}.Start();}
+  void BeginInstall(){string target;try{target=ValidateDestination();}catch(Exception e){MessageBox.Show(this,e.Message);return;}
+   Bitmap old=transition.Snapshot(page);busy=true;cancel=false;cancelSent=false;accept.Enabled=false;browse.Enabled=false;primary.Enabled=false;primary.Text="安装中";header.Text="正在安装 LumeGlide";detail.Text="正在验证安装包，然后由 Windows Installer 完成安装。请保持此窗口打开。";HideWelcomeFields();ShowStage(1,false);phase.Text="正在核对内置安装包…";line.Visible=true;displayed=-1;lastReported=-1;verifiedTarget=null;percentage.Text="正在准备安装…";line.Invalidate();transition.Start(old,page);new Thread(()=>Install(target)){IsBackground=true}.Start();}
   void UI(Action action){try{if(!IsDisposed)BeginInvoke(action);}catch(InvalidOperationException){}}
   internal static int ProgressPercent(long total,long ticks,int direction){if(total<=0)return -1;double current=direction>0?(double)ticks:(double)total-ticks;return (int)Math.Max(0,Math.Min(99,Math.Floor(current/total*100.0)));}
   void UpdateProgress(){int pc=ProgressPercent(total,ticks,direction);if(pc<0||pc==lastReported)return;lastReported=pc;UI(()=>{if(done)return;displayed=pc;percentage.Text="安装进度 "+pc+"%";line.Invalidate();});}
@@ -85,7 +91,12 @@ namespace LumeGlideSetup {
    if(rc==0){var installed=SafeLocalPath(RegisteredPath());if(!SamePath(installed,target))throw new IOException("安装完成但未能核实位置。");InstalledFiles(installed,true);verifiedTarget=installed;}
 
   }catch(Exception e){failure=e.Message;if(rc==0)rc=1603;}finally{try{if(msi!=null&&File.Exists(msi))File.Delete(msi);if(folder!=null&&Directory.Exists(folder))Directory.Delete(folder,false);}catch{}uint code=rc;string message=failure;UI(()=>Finish(code,message));}}
-  void Finish(uint rc,string failure){busy=false;done=true;secondary.Enabled=true;secondary.Text="关闭";primary.Enabled=true;primary.Text="关闭";if(rc==0&&failure==null){header.Text="安装完成";phase.Text="已验证安装版本与路径。可以启动软件。";displayed=100;percentage.Text="安装进度 100%";primary.Text="打开软件";}else if(rc==1602){header.Text="安装已取消";phase.Text="Windows Installer 已返回取消。";}else if(rc==3010){header.Text="安装需要重启";phase.Text="Windows Installer 请求重启；请先保存其他工作，再自行重启。";}else{header.Text="安装未完成";phase.Text="错误代码 "+rc+(failure==null?"。请关闭运行中的旧版，再重新尝试。":" · "+failure);}line.Invalidate();}
+  void Finish(uint rc,string failure){Bitmap old=transition.Snapshot(page);busy=false;done=true;secondary.Enabled=true;secondary.Text="关闭";primary.Enabled=true;primary.Text="关闭";bool success=rc==0&&failure==null;ShowStage(success?2:1,!success);
+   if(success){header.Text="安装完成";detail.Text="LumeGlide 已准备就绪。既有个人配置和会话文件可继续使用。";phase.Text="已验证安装版本与路径。可以启动软件。";displayed=100;percentage.Text="安装进度 100%";primary.Text="打开软件";}
+   else if(rc==1602){header.Text="安装已取消";detail.Text="已结束本次安装，您可以关闭向导。";phase.Text="Windows Installer 已返回取消。";}
+   else if(rc==3010){header.Text="安装需要重启";detail.Text="请保存其他工作，重启后再启动软件。";phase.Text="Windows Installer 请求重启；请先保存其他工作，再自行重启。";}
+   else{header.Text="安装未完成";detail.Text="未验证安装成功，软件不会自动启动。";phase.Text="错误代码 "+rc+(failure==null?"。请关闭运行中的旧版，再重新尝试。":" · "+failure);}
+   if(!success){secondary.Visible=false;percentage.Text=displayed<0?"安装未完成":"最后报告进度 "+displayed+"%";}line.Invalidate();transition.Start(old,page);}
   void Launch(){try{var path=SafeLocalPath(RegisteredPath());if(verifiedTarget==null||!SamePath(path,verifiedTarget))throw new IOException("未核实安装位置。");InstalledFiles(path,true);System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo{FileName=Path.Combine(path,"runtime","pythonw.exe"),Arguments="-I -B \""+Path.Combine(path,"RyoLumeLauncher.pyw")+"\"",WorkingDirectory=path,UseShellExecute=false});Close();}catch(Exception ex){MessageBox.Show(this,ex.Message);}}
 
  }

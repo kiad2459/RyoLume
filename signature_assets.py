@@ -38,7 +38,7 @@ def store_signature(data_dir,data):
     data=validate_signature(data);raw=json.dumps(data,ensure_ascii=True,separators=(",",":")).encode("utf8")
     ident=hashlib.sha256(raw).hexdigest();root=_dir(data_dir);path=root/(ident+".json")
     if path.is_symlink() or path.resolve().parent!=root.resolve():raise ValueError("Invalid signature path")
-    if not path.exists():
+    if read_signature(data_dir,ident) is None:
         fd,tmp=tempfile.mkstemp(prefix="signature-",dir=root)
         try:
             with os.fdopen(fd,"wb") as f:f.write(raw)

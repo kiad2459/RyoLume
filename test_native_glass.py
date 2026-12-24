@@ -32,10 +32,10 @@ class NativeCompositionTests(unittest.TestCase):
         from native_glass import _apply
         dwm=self.FakeDwm()
         self.assertEqual(_apply(11,"clear",True,dwm),{"mode":"clear"})
-        self.assertIn((20,1),dwm.attributes); self.assertIn((38,1),dwm.attributes)
+        self.assertIn((20,1),dwm.attributes); self.assertIn((38,1),dwm.attributes); self.assertIn((34,-2),dwm.attributes)
         self.assertEqual(dwm.margins,[-1])
         self.assertEqual(_apply(11,"opaque",False,dwm),{"mode":"opaque"})
-        self.assertEqual(dwm.margins,[-1,0]); self.assertIn((20,0),dwm.attributes)
+        self.assertEqual(dwm.margins,[-1,0]); self.assertIn((20,0),dwm.attributes); self.assertIn((34,-1),dwm.attributes)
 
     def test_acrylic_falls_back_to_clear_then_readable_opaque(self):
         from native_glass import _apply
@@ -50,5 +50,5 @@ class NativeCompositionTests(unittest.TestCase):
         from native_glass import _apply
         dwm=self.FakeDwm()
         self.assertEqual(_apply(11,"acrylic",False,dwm),{"mode":"acrylic"})
-        self.assertEqual(dwm.attributes,[(20,0),(17,1),(38,3)])
+        self.assertEqual(dwm.attributes,[(20,0),(34,-2),(17,1),(38,3)])
         self.assertEqual(dwm.margins,[-1])

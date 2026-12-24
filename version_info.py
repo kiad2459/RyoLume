@@ -1,30 +1,35 @@
 """Honest build identity for UI diagnostics; not a release publication record."""
-APP_VERSION="0.4.2.06beta"
+APP_VERSION="0.4.2.08beta"
 # Notes belong to a specific installed version, not a network response.
-RELEASE_NOTICE_VERSION="0.4.2.06beta"
+RELEASE_NOTICE_VERSION="0.4.2.08beta"
 RELEASE_NOTICE={
     "zh-CN": [
-        "RyoLume 正式更名为 LumeGlide：原 GitHub 链接、更新渠道、工作区和个人配置保持兼容。",
-        "修复 Windows 透明材质和深浅色切换；关闭窗口可选择保留后台或完全退出。",
-        "同渠道验证后的便携包支持一键应用更新并重启。",
-        "明确的本地文件查找、文本创建与目录查看无需配置模型或消耗 API。",
-        "Tools 菜单新增本地快捷任务，强制本地执行并保留正常权限审批。",
-        "中断任务新增可见的恢复入口，先核验已记录的操作；同一目标即使改变路径写法或内容，也不自动重复修改。",
-        "设置中可选工具引擎提前预热，默认关闭，兼顾低内存设备。",
-        "本版为测试版，安装包尚未获得受信任的代码签名。"
+        "个性签名库：默认和官方示例永久保留；可导入、命名与预览多个本地签名，旧自定义签名自动纳入并保留选中状态、颜色和动画。",
+        "桌面光学效果支持记住明确授权的同一显示器、一次性选择及一键恢复；启动自动恢复默认关闭。",
+        "录屏演示模式先停止桌面采样并冻结 GPU 背景，再恢复软件可捕获性；退出时先恢复防递归保护。实际录屏兼容性仍待本人验证。",
+        "统一/分层玻璃和透明度拖动修复，独立模糊、柔化边界、隐藏对话头像与独立 Codex 按钮。",
+        "品牌升级：Lume 源自 Plume（羽毛、羽笔），Glide 寓意从灵感到行动的轻盈顺畅。去掉个人名 Ryo，是为了让每个人都能参与、定制和拥有这款开源助手。让灵感轻盈落地。",
+        "桌面与开始菜单中由安装程序或便携版管理的快捷方式迁移至 LumeGlide；旧安装标识、更新渠道、用户目录与配置保留。自定义名称、重名项和任务栏固定项不强制修改。",
+        "安装向导采用 LumeGlide 正式签名；连笔、双轨流光与星形压印相连。",
+        "安装准备、实际进度、完成页面使用平滑过渡，并尊重系统减少动画设置。",
+        "安装事务仍由 Windows Installer 执行；取消、回滚、版本和路径核验保持不变。",
+        "此版本为测试版，安装程序尚未获得可信发布者签名。"
     ],
     "en": [
-        "RyoLume is now LumeGlide: repository link, update channels, workspaces and personal settings remain compatible.",
-        "Repaired native glass and theme switching; closing the window can keep tasks in the tray or exit.",
-        "Verified same-channel portable updates can apply and restart with one click.",
-        "Exact local file search, text creation and directory listings work without a configured model or API requests.",
-        "New local quick tasks in Tools force local execution and preserve normal approval.",
-        "Visible recovery entry verifies prior tool effects and blocks repeat mutation of the same target.",
-        "Optional tool engine prewarming is off by default to conserve memory.",
+        "Local signature library: keep default and official examples, import, name, preview, switch and preserve an existing custom signature on upgrade.",
+        "Remember one explicitly authorised monitor; restore with one click, optional startup restore defaults off.",
+        "Recording demo stops capture, freezes the GPU backdrop, and restores app capture visibility. Live optics resume only after exclusion and monitor checks; actual recorder compatibility remains to be tested.",
+        "Brand evolution: Lume comes from Plume (feather or quill); Glide evokes a smooth, lightweight transition from inspiration to action. Removing the personal name Ryo opens the identity to everyone. Let inspiration land lightly.",
+        "Managed Desktop and Start menu shortcuts migrate to LumeGlide. The historical install identity, update channels, data paths and preferences remain; custom names, collisions and taskbar pins are not forcibly changed.",
+        "Setup uses the application's official handwritten signature, connected rails and star press.",
+        "Preparation, actual installation and completion now transition smoothly, respecting Windows reduced motion.",
+        "Windows Installer still performs the transaction; cancellation, rollback, and installed version/path checks remain unchanged.",
+        "Fixed the orphaned effort slider, glass scope persistence and native backing during rapid opacity changes. GPU blur is independent of refraction.",
+        "The separate Codex composer button is hidden; model-menu settings and execution are preserved.",
         "This is an unsigned Beta; no trusted publisher signature has been issued."
     ]
 }
-BUILD_ID="0.4.2.06beta+candidate"
+BUILD_ID="0.4.2.08beta+candidate"
 BUILD_DATE="2026-12-24"
 LICENSE_STATUS="MIT"
 PROJECT_HOMEPAGE="https://github.com/kiad2459/RyoLume"

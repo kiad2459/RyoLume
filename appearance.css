@@ -164,11 +164,13 @@ html[data-wallpaper="desktop"] .message.agent .bubble{
  color:var(--glass-ink,var(--ink));text-shadow:0 0 3px var(--paper);
 }
 
+#titlebar .optical-demo-badge:not([hidden]){display:inline-flex;align-items:center;white-space:nowrap;max-width:145px;overflow:hidden;text-overflow:ellipsis;font-size:.75rem;padding:4px 8px;border-radius:999px;color:var(--glass-ink,var(--ink));background:color-mix(in srgb,var(--accent) 16%,transparent)}
 #titlebar #opticalStop:not([hidden]){display:grid;place-items:center;border-radius:999px;color:var(--danger);font-weight:bold;border:1px solid color-mix(in srgb,var(--danger) 40%,transparent);margin:5px 4px;min-width:28px;height:28px}
 
 /* Settings is part of the same glass surface, not a separate opaque overlay.
    Hide the conversation visually behind the settings page to prevent ghost text. */
 #app:has(#settingsView:not([hidden])) #shell{visibility:hidden;pointer-events:none}
+#app:has(#settingsView:not([hidden])) #effortSliderPanel{display:none!important;visibility:hidden!important;pointer-events:none!important}
 html[data-wallpaper]:not([data-wallpaper="default"]) #settingsView{background:transparent}
 html[data-wallpaper]:not([data-wallpaper="default"]) :is(.settingsNav,.settingsBody){
  --ink:var(--glass-ink,#252431);--muted:var(--glass-muted,#555766);
@@ -388,7 +390,7 @@ html[data-signature-flow="false"] .signature-rail{stroke:currentColor}
 }
 
 /* Keep full opacity and composition fallback independent of the desktop. */
-html[data-wallpaper="desktop"][data-native-glass="fallback"] #app,
+html[data-wallpaper="desktop"]:not([data-native-glass="clear"]):not([data-native-glass="acrylic"]):not([data-native-glass="optical"]) #app,
 html[data-wallpaper="desktop"][data-solid-material="true"] #app{background:var(--paper)!important}
 html[data-wallpaper="desktop"][data-solid-material="true"] :is(#composer,.message.agent .bubble,.settings-section .card){
  border-color:color-mix(in srgb,var(--ink) 20%,var(--paper));
@@ -397,4 +399,24 @@ html[data-wallpaper="desktop"][data-solid-material="true"] :is(#composer,.messag
 html[data-wallpaper="desktop"]:not([data-solid-material="true"]):not([data-pure-clear="true"]) :is(#composer,.settingsShell){
  box-shadow:inset 0 1px 1px rgba(255,255,255,.32),inset 0 -1px 2px rgba(26,20,39,.1),0 5px 20px rgba(32,23,56,.1);
 }
-html[data-wallpaper="desktop"] #composer:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+/* In transparent mode the highlight follows the actual rounded lens, never a detached outline. */
+html[data-wallpaper="desktop"]:not([data-solid-material="true"]) #app #composer,
+html[data-wallpaper="desktop"]:not([data-solid-material="true"]) #app #composer:focus-within{
+ outline:none;border-color:transparent!important;box-shadow:inset 0 1px 1px rgba(255,255,255,.30),inset 0 -1px 2px rgba(26,20,39,.09),0 5px 18px rgba(32,23,56,.09)!important;
+}
+html[data-wallpaper="desktop"][data-pure-clear="true"] #app #composer{
+ box-shadow:inset 0 1px 1px rgba(255,255,255,.19),0 3px 14px rgba(32,23,56,.06)!important;
+}
+html[data-wallpaper="desktop"]:not([data-solid-material="true"]) #app #composer:focus-within{
+ box-shadow:inset 0 1px 2px rgba(255,255,255,.42),inset 0 -2px 4px color-mix(in srgb,var(--accent) 10%,transparent),0 5px 20px rgba(32,23,56,.10)!important;
+}
+html[data-wallpaper="desktop"][data-solid-material="true"] #composer:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+
+.signature-library-heading{margin:12px 0 8px}.signature-library-heading p{margin:4px 0;color:var(--muted);font-size:.82rem}
+.signature-library{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:12px;max-height:340px;overflow:auto;padding:4px}
+.signature-card{min-width:0;border-radius:14px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);overflow:hidden}
+.signature-card-main{display:flex;width:100%;min-height:104px;align-items:center;justify-content:center;flex-direction:column;gap:6px;border:0;border-radius:12px;background:transparent;color:inherit;padding:10px;cursor:pointer}
+.signature-card-main[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 16%,transparent);outline:2px solid var(--accent);outline-offset:-2px}
+.signature-card-ink{display:grid;place-items:center;width:100%;height:45px;color:var(--accent)}.signature-card-ink svg{width:100%;height:100%;max-width:160px}
+.signature-card-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.signature-card-selected{font-size:.74rem}
+.signature-card-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:5px}.signature-card-actions button{border:none;background:transparent;color:inherit;cursor:pointer;font-size:.74rem;padding:4px}.signature-card-actions input{width:100%;min-width:0;font-size:.85rem}

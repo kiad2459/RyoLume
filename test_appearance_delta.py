@@ -19,6 +19,19 @@ class AppearanceDeltaTests(unittest.TestCase):
             self.assertIn('data-theme="dark" data-initial-accent=',html)
             self.assertIn('--startup-alpha:0.0;',html)
             self.assertNotIn('__INITIAL_RESOLVED_THEME__',html)
+    def test_native_glass_reapplies_on_force_and_rejects_stale(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            b=Bridge(tmp,credential_backend=InMemoryCredentialStore(),seed_bundle=False)
+            b._window=SimpleNamespace(native=SimpleNamespace(Handle=SimpleNamespace(ToInt64=lambda:123)))
+            with patch("desktop_shell.sys.platform","win32"),patch("native_glass.apply_native_material",return_value={"mode":"acrylic"}) as apply:
+                self.assertEqual(b.native_glass_preview("default",0,50,True,1,False),{"mode":"acrylic"})
+                self.assertEqual(b.native_glass_preview("default",0,50,True,2,False),{"mode":"acrylic"})
+                self.assertEqual(apply.call_count,1)
+                self.assertEqual(b.native_glass_preview("default",0,90,True,3,False,True),{"mode":"acrylic"})
+                self.assertEqual(apply.call_count,2)
+                self.assertEqual(b.native_glass_preview("default",0,0,False,2,False,True),{"mode":"stale"})
+                self.assertEqual(apply.call_count,2)
     def test_key_route_allowlist(self):
         self.assertEqual(provider_key_page("deepseek","https://api.deepseek.com/v1"),"https://platform.deepseek.com/api_keys")
         self.assertEqual(provider_key_page("kimi","https://api.moonshot.cn/v1"),"https://platform.kimi.com/console/api-keys")

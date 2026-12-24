@@ -24,7 +24,7 @@ def stage_optical_runtime(root,base,stage):
     exe=output/"RyoLumeNativeGlass.exe"
     assert exe.is_file() and {x.name for x in output.iterdir()}=={exe.name}
     # Keep dependencies and native runtime self-contained: no hidden install or download.
-    for flag,success in (("--self-check-idle","idle_verified"),("--self-check-adapter","adapter_verified"),("--self-check-shader","shader_verified")):
+    for flag,success in (("--self-check-idle","idle_verified"),("--self-check-adapter","adapter_verified"),("--self-check-shader","shader_verified"),("--self-check-consent","consent_verified"),("--self-check-demo-policy","recording_demo_policy_verified"),("--self-check-demo","recording_demo_verified")):
         run=subprocess.run([str(exe),flag],capture_output=True,text=True,encoding="utf8",timeout=60,check=True)
         assert any(json.loads(line).get("eventName")==success for line in run.stdout.splitlines()),(flag,run.stdout)
     target=stage/"native/glass-runtime"

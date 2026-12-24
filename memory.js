@@ -236,8 +236,8 @@ function syncEffortFlowRate(strength){
 function renderEffortSlider(){
   const range=$('effortSlider'),values=quickCaps,select=$('quickEffort'),panel=$('effortSliderPanel');
   const inline=$('effortInline'),button=$('quickEffortPick');
-  inline.hidden=!values.length||terminal;
-  if(inline.hidden)effortExpanded=false;
+  inline.hidden=!values.length||terminal||state.settingsOpen;
+  if(inline.hidden){effortExpanded=false;effortDragging=false;range.step='1';}
   inline.dataset.expanded=String(effortExpanded);
   panel.inert=!effortExpanded;panel.setAttribute('aria-hidden',String(!effortExpanded));
   button.setAttribute('aria-expanded',String(effortExpanded));

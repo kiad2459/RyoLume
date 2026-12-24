@@ -22,7 +22,7 @@ if __name__=="__main__":
                 import tkinter as tk
                 from tkinter import messagebox
                 root=tk.Tk();root.withdraw()
-                messagebox.showerror("RyoLume 启动失败",str(exc)+"\n可使用 Launch.cmd 打开旧界面进行排错。")
+                messagebox.showerror("LumeGlide 启动失败",str(exc)+"\n可使用 Launch.cmd 打开旧界面进行排错。")
                 root.destroy()
             except Exception:pass
         sys.exit(1)

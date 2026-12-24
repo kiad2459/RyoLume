@@ -5,8 +5,9 @@ root=Path(sys.argv[1]).resolve()
 version=sys.argv[2]
 minor=".".join(version.split(".")[:2])
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from release_version import installer_version,installer_family,installer_registry_key
+from release_version import installer_version,installer_family,installer_registry_key,installer_display_family
 family=installer_family(version)
+display_family=installer_display_family(version)
 registry_key=installer_registry_key(version)
 msi_version=installer_version(version)
 payload=root/'payload'
@@ -53,7 +54,7 @@ prog=el(local,'Directory',{'Id':'LocalPrograms','Name':'Programs'})
 install=el(prog,'Directory',{'Id':'INSTALLFOLDER','Name':family})
 el(install,'Directory',{'Id':'GeneratedWorkspace','Name':'workspace'})
 menu=el(pkg,'StandardDirectory',{'Id':'ProgramMenuFolder'})
-el(menu,'Directory',{'Id':'RyoMenu','Name':family})
+el(menu,'Directory',{'Id':'RyoMenu','Name':display_family})
 el(pkg,'StandardDirectory',{'Id':'DesktopFolder'})
 files=sorted((f for f in payload.rglob('*') if f.is_file() and acceptable(f)),key=lambda p:p.as_posix().casefold())
 bydir={}
@@ -77,9 +78,9 @@ for d in sorted(bydir,key=lambda x:x.as_posix().casefold()):
  el(comp,'RegistryValue',{'Root':'HKCU','Key':registry_key+r'\Components','Name':c,'Type':'integer','Value':'1','KeyPath':'yes'})
  el(comp,'RemoveFolder',{'Id':hid('R',rel),'Directory':nodes[d].attrib['Id'],'On':'uninstall'})
 # Explicitly include a key path for non-advertised per-user shortcuts.
-c=el(install,'Component',{'Id':'Shortcuts','Guid':uid('shortcuts')})
+c=el(install,'Component',{'Id':'Shortcuts','Guid':uid('shortcuts-lumeglide')})
 for where,id in [('RyoMenu','MenuLaunch'),('DesktopFolder','DesktopLaunch')]:
- el(c,'Shortcut',{'Id':id,'Directory':where,'Name':family,'Target':'[#'+ids['runtime/pythonw.exe']+']','Arguments':'-I -B "[#'+ids['RyoLumeLauncher.pyw']+']"','WorkingDirectory':'INSTALLFOLDER','Icon':'DesktopWordmark' if where=='DesktopFolder' else 'AppIcon','Description':'RyoLume v'+version})
+ el(c,'Shortcut',{'Id':id,'Directory':where,'Name':display_family,'Target':'[#'+ids['runtime/pythonw.exe']+']','Arguments':'-I -B "[#'+ids['RyoLumeLauncher.pyw']+']"','WorkingDirectory':'INSTALLFOLDER','Icon':'DesktopWordmark' if where=='DesktopFolder' else 'AppIcon','Description':'LumeGlide v'+version})
 el(c,'RemoveFolder',{'Id':'RemoveMenu','Directory':'RyoMenu','On':'uninstall'})
 el(c,'RemoveFolder',{'Id':'RemoveEmptyWorkspace','Directory':'GeneratedWorkspace','On':'uninstall'})
 el(c,'RemoveFolder',{'Id':'RemoveEmptyInstallFolder','Directory':'INSTALLFOLDER','On':'uninstall'})

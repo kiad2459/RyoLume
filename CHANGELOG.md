@@ -1,4 +1,22 @@
-# RyoLume change log
+# LumeGlide change log (formerly RyoLume)
+
+## 0.4.2.08beta — Local personalization and recording compatibility
+
+- Includes previously unpublished .07 installer, UI and branding changes below; no .07 stable or beta release was published.
+- Explicit single-display optical authorization with local DPAPI-bound identity, one-click restoration, opt-in startup restoration off by default, revoke/forget and safe fallback on display changes or denial.
+- Explicit recording demo: stop capture and dispose frame pool, freeze the previous GPU texture, then restore the app's original display affinity; reapply exclusion and revalidate the retained display before capture resumes. Actual end-user recorder compatibility is not yet verified; isolated synthetic GPU proof only.
+- Local signature library with default and official logo examples, named local custom signatures, preview, selection, deduplication, and safe metadata removal. Existing active signed appearance migrates automatically without changing palette, animation or selection. No private signature is distributed.
+
+## 0.4.2.07beta · Installer appearance
+
+- Brand evolution: Lume derives from Plume (feather/quill), and Glide evokes a smooth, lightweight transition from inspiration to action. Removing the personal name Ryo opens the identity to everyone. 让灵感轻盈落地。
+- Windows MSI-created Desktop and Start menu shortcuts now use LumeGlide; the existing product upgrade identity, installation path, update feed and profile remain. Portable packages migrate only matching, verified legacy shortcuts after successful startup, without overwriting collisions or custom names.
+- First-install wizard now embeds the exact application wordmark SVG and renders its continuous signature, connected rails, star press and flowing light in native vector graphics.
+- Preparation, real installer progress and verified completion transition smoothly; Windows reduced-motion settings are respected.
+- Installation consent, actual Windows Installer progress, cancellation/rollback, path and version verification remain authoritative. No personal custom branding included.
+- Fix the reasoning-strength slider appearing through the Settings page; close it on navigation and retain selected reasoning.
+- Correct custom appearance dropdown persistence, keep the native Acrylic backing stable during rapid opacity changes, reapply composition when focus or window size changes, and show the real blur mode.
+- GPU optical mode permits adjustable blur without requiring refraction. Soften hard window/composer outlines with curvature-aligned highlights, and remove agent reply avatars without leaving a gutter. Hide the separate Codex composer button while retaining the selected model and model-menu settings entry.
 
 ## 0.4.2.06beta · Practical Agent candidate
 

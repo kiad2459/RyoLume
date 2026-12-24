@@ -17,10 +17,11 @@ import zipfile
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from version_info import APP_VERSION
-from release_version import installer_family,is_beta_build
+from release_version import installer_family,is_beta_build,installer_display_family
 
 BASE_SHA="b5e5dde5fa87d09060a21db623cef63d6f3623362b348385c7a42a843e9b27a8"
 FAMILY=installer_family(APP_VERSION)
+DISPLAY_FAMILY=installer_display_family(APP_VERSION)
 PRODUCT="RyoLume-v"+APP_VERSION+"-Windows-x64"
 
 
@@ -124,8 +125,8 @@ def prepare(runtime,stage):
             if rel=="RyoLumeLauncher.pyw":
                 data=package_launcher(data,APP_VERSION)
             if rel=="FIRST-RUN.txt":
-                text=data.decode("utf8").replace("0.3.0-alpha.2",APP_VERSION).replace("RyoLume (Alpha)",FAMILY)
-                text=text.replace("RyoLume Alpha",FAMILY).replace("早期 Alpha","开发预览版")
+                text=data.decode("utf8").replace("RyoLume v0.3.0-alpha.2","LumeGlide v"+APP_VERSION).replace("RyoLume (Alpha)",DISPLAY_FAMILY)
+                text=text.replace("RyoLume Alpha",DISPLAY_FAMILY).replace("早期 Alpha","开发预览版")
                 if is_beta_build(APP_VERSION):
                     text=text.replace(r"%LOCALAPPDATA%\RyoLume.",r"%LOCALAPPDATA%\RyoLumeBeta.")
                     text+="\n首次遇到旧版共用资料，请先退出旧版，再选择是否复制到独立 Beta 目录。可取消。密钥、登录凭证和权限授权不复制。\n"

@@ -71,6 +71,12 @@ class Bridge:
         self._config_store=ConfigStore(self.data_dir/"settings.json")
         fresh=not self._config_store.path.exists()
         self._config=self._config_store.load()
+        loaded_config=deepcopy(self._config)
+        self._repair_signature_preferences(self._config)
+        # Persist the migration and example only with a valid pre-existing profile.
+        if not fresh and not self._config_store.load_warning and self._config!=loaded_config:
+            self._config=self._config_store.save(self._config)
+
         # Bundled private theme applies only to a genuinely fresh profile. Existing
         # profiles retain everything and may explicitly apply the supplied preset.
         if fresh and seed_bundle:
@@ -78,6 +84,7 @@ class Bridge:
             preset=bundled_theme(ROOT)
             if preset:
                 theme=import_theme(self.data_dir,preset)
+                self._register_signature(self._config,theme["id"],theme["name"])
                 self._config["appearance"].update(accent_color=theme["accent_color"],signature_id=theme["id"],signature_startup=True,signature_sidebar=True,signature_animate=True)
                 if APP_VERSION.casefold().endswith("beta"):self._config["update_channel"]="beta"
                 self._config=self._config_store.save(self._config)
@@ -93,6 +100,7 @@ class Bridge:
                 digest=hashlib.sha256(raw).hexdigest();marker=self.data_dir/"personal-theme-applied.txt"
                 if not marker.exists() or marker.read_text("utf8").strip()!=digest:
                     theme=import_theme(self.data_dir,validate_theme(json.loads(raw)))
+                    self._register_signature(self._config,theme["id"],theme["name"])
                     self._config["appearance"].update(accent_color=theme["accent_color"],signature_id=theme["id"],signature_startup=True,signature_sidebar=True,signature_animate=True)
                     self._config=self._config_store.save(self._config)
                     marker.write_text(digest,encoding="utf8")
@@ -106,6 +114,9 @@ class Bridge:
             from release_version import is_beta_build
             self.creds=CredentialManager(WindowsCredentialStore("RyoLume/beta/api/")) if os.name=="nt" and is_beta_build(APP_VERSION) else CredentialManager()
         self._events=queue.Queue();self._lock=threading.RLock();self._stop=threading.Event()
+        from optical_consent import OpticalConsentStore
+        self._optical_grant=OpticalConsentStore(self.data_dir/"optical-consent.enc")
+        self._optical_control_lock=threading.RLock();self._optical_startup_checked=False
         self._running=False;self._approval=None;self._consent=SessionConsent(self.data_dir/'remote_grants.json')
         self._window=None;self._maximized=False;self._clipboard=None;self._saved_locations={};self._folder_opener=None
         self._current_key="";self._running_task_id=None;self._running_conversation=None
@@ -234,7 +245,36 @@ class Bridge:
             else:out[p["id"]]=self.creds.status(p["id"],p["credential_mode"])
         return out
 
+    @staticmethod
+    def _register_signature(cfg,ident,name):
+        from appearance_assets import signature_presets
+        ap=cfg["appearance"];rows=signature_presets(ap.get("signature_presets"),ap.get("signature_id",""))
+        if not any(row["id"]==ident for row in rows):
+            rows=signature_presets(rows[:127]+[{"id":ident,"name":name}])
+        ap["signature_presets"]=rows
+
+    def _repair_signature_preferences(self,cfg):
+        from signature_assets import read_signature,store_signature,parse_signature
+        from appearance_assets import signature_presets
+        ap=cfg["appearance"]
+        rows=signature_presets(ap.get("signature_presets"),ap.get("signature_id",""))
+        valid=[{"id":row["id"],"name":row["name"]} for row in rows if read_signature(self.data_dir,row["id"]) is not None]
+        try:
+            # Official plain wordmark, deliberately distinct from the animated star-track default.
+            official=store_signature(self.data_dir,parse_signature((BRAND/"wordmark.svg").read_bytes()))["id"]
+        except (OSError,ValueError):official=""
+        if official:
+            valid=[{"id":official,"name":"LumeGlide Official Signature Example","builtin":True}]+[row for row in valid if row["id"]!=official]
+        # Preserve an already chosen valid signature even at the migration capacity.
+        selected=next((row for row in valid if row["id"]==ap.get("signature_id")),None)
+        ap["signature_presets"]=valid[:128]
+        if selected and selected not in ap["signature_presets"]:
+            ap["signature_presets"][-1]=selected
+        if ap.get("signature_id") and not any(row["id"]==ap["signature_id"] for row in ap["signature_presets"]):
+            ap["signature_id"]=""
+
     def _save_config(self,cfg):
+        self._repair_signature_preferences(cfg)
         clean=self._config_store.save(cfg)
         if (clean["selected_provider"]!=self._config["selected_provider"] or
                 clean["providers"]!=self._config["providers"] or
@@ -266,7 +306,7 @@ class Bridge:
                     if "font_size" in appearance:cfg["appearance"]["font_size"]=appearance["font_size"]
                     if "density" in appearance:cfg["appearance"]["density"]=appearance["density"]
                     if "sidebar_visible" in appearance:cfg["appearance"]["sidebar_visible"]=appearance["sidebar_visible"]
-                    for k in ("signature_id","signature_startup","signature_sidebar","signature_animate","signature_flow","background_mode","backgrounds","material","native_acrylic","glass_scope","optical_profile","optical_target","background_shade","font_contrast","glass_blur","glass_refraction","background_rendering","background_fit","background_x","background_y","nickname"):
+                    for k in ("signature_id","signature_presets","signature_startup","signature_sidebar","signature_animate","signature_flow","background_mode","backgrounds","material","native_acrylic","glass_scope","optical_profile","optical_target","background_shade","font_contrast","glass_blur","glass_refraction","background_rendering","background_fit","background_x","background_y","nickname"):
                         if k in appearance:cfg["appearance"][k]=appearance[k]
                 permissions=payload.get("permissions")
                 if isinstance(permissions,dict) and "default_mode" in permissions:
@@ -321,49 +361,110 @@ class Bridge:
                 preset=json.loads(base64.b64decode(b64,validate=True))
             return import_theme(self.data_dir,preset)
         except Exception:return {"error":"Invalid LumeGlide theme file."}
-    def personal_signature(self):
+    def personal_signature(self, ident=None):
         from signature_assets import read_signature
-        ident=self._config.get("appearance",{}).get("signature_id")
+        ident=self._config.get("appearance",{}).get("signature_id") if ident is None else ident
         return read_signature(self.data_dir,ident)
     def optical_status(self):
         from optical_runtime import verified_helper
+        grant=self._optical_grant.status()
         session=getattr(self,"_optical_session",None)
-        if session:return {"available":True,**session.status()}
+        if session:return {"available":True,**session.status(),**grant}
         supported=sys.platform=="win32" and sys.getwindowsversion().build>=19041
         available=supported and verified_helper(ROOT) is not None
         detail="" if available else ("requires_windows_2004" if not supported else "helper_missing")
-        return {"available":available,"state":"idle","detail":detail}
+        return {"available":available,"state":"idle","detail":detail,**grant}
 
-    def optical_start(self,material,refraction,blur,background,target=0,profile="auto"):
+    def optical_start(self,material,refraction,blur,background,target=0,profile="auto",mode="picker"):
         from optical_runtime import OpticalSession,verified_helper
         from native_glass import apply_native_material
         try:
             if sys.platform!="win32" or sys.getwindowsversion().build<19041:return {"error":"Live desktop refraction requires Windows 10 2004 or newer."}
-            if any(type(x) not in (int,float) or not 0<=x<=100 for x in (material,refraction,blur)) or not 0<=material<100 or refraction<=0 or type(background) is not bool:
-                return {"error":"Choose desktop glass with refraction enabled."}
-            exe=verified_helper(ROOT)
-            if not exe:return {"error":"Verified native optical helper is unavailable."}
-            old=getattr(self,"_optical_session",None)
-            if old and old.status()["state"] in ("selecting","starting","active"):return old.status()
-            hwnd=self._window.native.Handle.ToInt64()
-            def before():
-                with self._lock:
-                    prior=getattr(self,"_material_key",None)
-                    self._material_key=None
-                    if getattr(self,"_native_glass_active",False):
-                        apply_native_material(hwnd,"clear",bool(prior and prior[-1]))
-                        self._native_glass_active=False
-            session=OpticalSession(exe,hwnd,target=target,profile=profile,before_exclude=before,diagnostics_path=self.data_dir/"optical-diagnostics.jsonl")
-            self._optical_session=session
-            import atexit
-            atexit.register(session.stop)
-            session.settings(refraction/100,blur/100,background)
-            return session.start()
+            if mode not in ("picker","remember","restore"):return {"error":"Invalid monitor permission mode."}
+            if any(type(x) not in (int,float) or not 0<=x<=100 for x in (material,refraction,blur)) or not 0<=material<100 or (refraction<=0 and blur<=0) or type(background) is not bool:
+                return {"error":"Choose desktop glass and enable blur or refraction."}
+            with self._optical_control_lock:
+                grant=self._optical_grant.read() if mode=="restore" else None
+                if mode=="restore" and not grant:return {"error":"Authorise one monitor before restoring its glass effect."}
+                if mode=="remember":self._optical_grant.set_auto(False)
+                exe=verified_helper(ROOT)
+                if not exe:return {"error":"Verified native optical helper is unavailable."}
+                old=getattr(self,"_optical_session",None)
+                if old and old.status()["state"] in ("selecting","starting","active"):return old.status()
+                if old:old.stop()
+                hwnd=self._window.native.Handle.ToInt64()
+                def before():
+                    with self._lock:
+                        prior=getattr(self,"_material_key",None)
+                        self._material_key=None
+                        if getattr(self,"_native_glass_active",False):
+                            apply_native_material(hwnd,"clear",bool(prior and prior[-1]))
+                            self._native_glass_active=False
+                session=OpticalSession(exe,hwnd,target=target,profile=profile,before_exclude=before,
+                    diagnostics_path=self.data_dir/"optical-diagnostics.jsonl",mode=mode,
+                    monitor_token=grant["monitor"] if grant else None,
+                    on_authorized=self._optical_grant.remember if mode=="remember" else None,
+                    on_failure=(lambda:self._optical_grant.set_auto(False)) if mode in ("remember","restore") else None)
+                self._optical_session=session
+                import atexit
+                atexit.register(session.stop)
+                session.settings(refraction/100,blur/100,background)
+                return session.start()
         except Exception as exc:return {"error":str(exc)[:250]}
 
-    def optical_stop(self):
-        session=getattr(self,"_optical_session",None)
-        return session.stop() if session else {"state":"idle"}
+    def optical_auto(self,enabled):
+        """Explicit local checkbox. No config/theme import can grant capture."""
+        try:
+            with self._optical_control_lock:
+                return {"ok":True,**self._optical_grant.set_auto(enabled)}
+        except Exception as exc:return {"error":str(exc)[:250]}
+
+    def optical_restore_startup(self):
+        """One attempt, only for a previously authorised monitor and saved appearance."""
+        with self._optical_control_lock:
+            if self._optical_startup_checked:return self.optical_status()
+            self._optical_startup_checked=True
+            grant=self._optical_grant.read()
+            if not grant or not grant["auto"]:return self.optical_status()
+            ap=self._config.get("appearance",{})
+            material,blur,refraction=ap.get("material",100),ap.get("glass_blur",0),ap.get("glass_refraction",0)
+            if ap.get("background_mode")!="default" or not 0<=material<100 or (blur<=0 and refraction<=0):
+                return self.optical_status()
+            result=self.optical_start(material,refraction,blur,bool(ap.get("background_rendering")),
+                ap.get("optical_target",0),ap.get("optical_profile","auto"),"restore")
+            if result.get("error"):
+                try:self._optical_grant.set_auto(False)
+                except Exception as exc:return {"error":str(exc)[:250]}
+            return result
+
+    def optical_stop(self,manual=True):
+        if type(manual) is not bool:return {"error":"Invalid stop request."}
+        with self._optical_control_lock:
+            consent_error=None
+            if manual:
+                # Stopping explicitly also prevents surprise capture next launch.
+                try:self._optical_grant.set_auto(False)
+                except Exception as exc:consent_error=str(exc)[:250]
+            session=getattr(self,"_optical_session",None)
+            result=session.stop() if session else {"state":"idle"}
+            return {**result,**self._optical_grant.status(),**({"error":consent_error} if consent_error else {})}
+
+    def optical_forget(self):
+        with self._optical_control_lock:
+            failure=None
+            try:self.optical_stop(False)
+            except Exception as exc:failure=str(exc)[:250]
+            try:self._optical_grant.forget()
+            except Exception as exc:return {"error":str(exc)[:250]}
+            return {"error":failure} if failure else {"ok":True,**self.optical_status()}
+
+    def optical_demo(self,enabled):
+        """Explicit, session-only frozen GPU recording mode; never persisted."""
+        if type(enabled) is not bool:return {"error":"Invalid recording demo request."}
+        with self._optical_control_lock:
+            session=getattr(self,"_optical_session",None)
+            if not session:return {"error":"Enable live desktop refraction first."}
+            return session.demo(enabled)
 
     def optical_settings(self,refraction,blur,background,surfaces=None,aspect=1):
         session=getattr(self,"_optical_session",None)
@@ -372,22 +473,23 @@ class Bridge:
             except (TypeError,ValueError):return {"error":"Invalid optical settings"}
         return {"ok":True}
 
-    def native_glass_preview(self, background_mode, material, blur, acrylic=None, sequence=0, dark=False):
+    def native_glass_preview(self, background_mode, material, blur, acrylic=None, sequence=0, dark=False, force=False):
         """Only this HWND participates in DWM composition. No screen sampling."""
         from native_glass import backdrop_mode,apply_native_material
         try:
             mode=backdrop_mode(background_mode,material,blur,acrylic)
-            if type(sequence) is not int or not 0<=sequence<=2**31-1 or type(dark) is not bool:
+            if type(sequence) is not int or not 0<=sequence<=2**31-1 or type(dark) is not bool or type(force) is not bool:
                 raise ValueError("Invalid material sequence")
             if sys.platform!="win32":return {"mode":"unsupported"}
+            optical=getattr(self,"_optical_session",None)
+            optical_active=bool(optical and optical.status()["state"]=="active")
             with self._lock:
                 if sequence<getattr(self,"_native_glass_seq",-1):return {"mode":"stale"}
                 self._native_glass_seq=sequence
                 hwnd=self._window.native.Handle.ToInt64()
-                optical=getattr(self,"_optical_session",None)
-                if optical and optical.status()["state"]=="active" and mode!="opaque":mode="optical"
+                if optical_active and mode!="opaque":mode="optical"
                 key=(hwnd,mode,dark)
-                if getattr(self,"_material_key",None)!=key:
+                if force or getattr(self,"_material_key",None)!=key:
                     result=apply_native_material(hwnd,mode,dark)
                     self._material_key=None if result.get("fallback") else key
                     self._material_result=result
@@ -445,12 +547,19 @@ class Bridge:
             with self._lock:
                 if any(p["kind"]=="chatgpt_plan" for p in self._config.get("providers",[])):
                     return {"error":"Sign out of ChatGPT accounts before resetting preferences."}
+            revoked=self.optical_forget()
+            if revoked.get("error"):return revoked
+            with self._lock:
                 for p in self._config.get("providers",[]):
                     try:self.creds.delete(p["id"])
                     except Exception:pass
                 self._consent.clear()
-                cfg=self._config_store.reset()
-                self._config=cfg
+                from config_store import default_config
+                cfg=default_config()
+                # Saved signature library is a local user asset, not a preference toggle.
+                cfg["appearance"]["signature_presets"]=self._config["appearance"].get("signature_presets",[])
+                self._repair_signature_preferences(cfg)
+                self._config=self._config_store.save(cfg)
             return {"ok":True,**self.initial()}
         except Exception as exc:return {"error":str(exc)}
 
@@ -1042,7 +1151,7 @@ class Bridge:
             if not candidate:raise RuntimeError("Only the selected, verified installer can be installed.")
             path,asset=candidate
             job=prepare(ROOT,APP_VERSION,version,path,asset,path.parent,profile=self.data_dir,workspaces=self._config.get("workspaces",()))
-            self.optical_stop()
+            self.optical_stop(False)
             self.voice_cancel()
             job.go()
             result=self.exit_window()
@@ -2061,7 +2170,12 @@ def main(self_check=False):
             cleanup.cleanup()
     else:
         try:
-            webview.start(gui="edgechromium",debug=False,private_mode=True,icon=str(BRAND/"plume.ico"))
+            def migrate_visible_brand():
+                try:
+                    from brand_shortcuts import migrate_after_ready
+                    migrate_after_ready(window,ROOT,APP_VERSION,bridge.data_dir)
+                except Exception:pass # cosmetic migration must never block the Agent
+            webview.start(migrate_visible_brand,gui="edgechromium",debug=False,private_mode=True,icon=str(BRAND/"plume.ico"))
         finally:
             if gate:gate.close()
 

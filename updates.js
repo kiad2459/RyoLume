@@ -22,7 +22,7 @@ function renderReleaseNotice(){
   const b=$('announcementQuick');b.title=tr('版本公告','Release notes');b.setAttribute('aria-label',b.title);
   const english=document.documentElement.lang.startsWith('en');
   $('releaseNoticeTitle').textContent=tr('版本更新公告','What’s new');
-  $('releaseNoticeVersion').textContent=info?"RyoLume "+info.version:"";
+  $('releaseNoticeVersion').textContent=info?"LumeGlide "+info.version:"";
   $('releaseNoticeClose').textContent=tr('知道了','Got it');
   $('releaseNoticeDismiss').textContent=tr('本版本不再提醒','Do not remind for this version');
   const rows=info?((info.notes||{})[english?"en":"zh-CN"]||[tr('你正在使用新版本，可在发布页查看具体更新信息。','You are using a new version. See the release page for details.')]):[];

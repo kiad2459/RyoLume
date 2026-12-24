@@ -102,7 +102,7 @@ class ConfigStoreTests(unittest.TestCase):
         self.assertEqual(cfg["schema_version"],2)
         self.assertEqual(cfg["general"]["startup"],"resume_last")
         self.assertEqual(cfg["general"]["max_tool_calls"],30)
-        self.assertEqual(cfg["appearance"],{"theme":"dark","font_size":18,"density":"comfortable","sidebar_visible":True,"accent_color":"#6B5BA8","signature_id":"","signature_startup":True,"signature_sidebar":True,"signature_animate":True,"signature_flow":True,"background_mode":"default","backgrounds":{},"material":50,"native_acrylic":True,"glass_scope":"layered","optical_profile":"auto","optical_target":0,"font_contrast":72,"background_shade":25,"glass_blur":50,"glass_refraction":70,"background_rendering":False,"background_fit":"cover","background_x":50,"background_y":50,"nickname":""})
+        self.assertEqual(cfg["appearance"],{"theme":"dark","font_size":18,"density":"comfortable","sidebar_visible":True,"accent_color":"#6B5BA8","signature_id":"","signature_presets":[],"signature_startup":True,"signature_sidebar":True,"signature_animate":True,"signature_flow":True,"background_mode":"default","backgrounds":{},"material":50,"native_acrylic":True,"glass_scope":"layered","optical_profile":"auto","optical_target":0,"font_contrast":72,"background_shade":25,"glass_blur":50,"glass_refraction":70,"background_rendering":False,"background_fit":"cover","background_x":50,"background_y":50,"nickname":""})
         self.assertEqual(cfg["permissions"]["default_mode"],"严格确认")
         self.assertEqual(len(cfg["providers"]),0)
     def test_new_language_density_and_sidebar_fields_are_validated(self):

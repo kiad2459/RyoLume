@@ -24,7 +24,7 @@ def build(msi,output,expected):
         source=Path(td)/'Build.cs'
         constants={'Version':APP_VERSION,'Sha':expected,'RegistryKey':installer_registry_key(APP_VERSION),'Family':installer_family(APP_VERSION)}
         source.write_text('namespace LumeGlideSetup { static class Build {'+''.join('internal const string '+k+'='+json.dumps(v,ensure_ascii=False)+';' for k,v in constants.items())+'}}',encoding='utf-8-sig')
-        subprocess.run([str(compiler),'/nologo','/target:winexe','/platform:x64','/optimize+','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/win32icon:'+str(ROOT/'assets/branding/ryolume/plume.ico'),'/resource:'+str(msi)+',LumeGlide.Payload','/out:'+str(output),str(HERE/'SetupWizard.cs'),str(source)],check=True,timeout=120)
+        subprocess.run([str(compiler),'/nologo','/target:winexe','/platform:x64','/optimize+','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/win32icon:'+str(ROOT/'assets/branding/ryolume/desktop-wordmark.ico'),'/resource:'+str(msi)+',LumeGlide.Payload','/resource:'+str(ROOT/'assets/branding/ryolume/wordmark-startrack.svg')+',LumeGlide.Wordmark','/out:'+str(output),str(HERE/'SetupWizard.cs'),str(HERE/'InstallerVisuals.cs'),str(source)],check=True,timeout=120)
     return {'version':APP_VERSION,'msi_sha256':expected,'setup_sha256':digest(output),'bytes':output.stat().st_size,'authenticode':'NOT_SIGNED'}
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--msi',type=Path,required=True);p.add_argument('--sha256',required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args();print(json.dumps(build(a.msi,a.output,a.sha256.lower()),indent=2))

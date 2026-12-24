@@ -4,6 +4,8 @@ The optional `Setup.exe` wraps the **same** versioned MSI used for legacy instal
 
 Build with `python tools/windows/modern_setup/build_setup.py --msi <verified-msi> --sha256 <verified-sha256> --output <new-setup-exe>`. Do not publish the wrapper until the exact payload has passed the standard package gate, the embedded bytes have been verified, and an isolated installation/cancellation/upgrade lifecycle has been tested. No trusted signature is claimed.
 
+The native wizard embeds the exact checked-in application wordmark SVG as a second resource. It traces the M/L/Q/C geometry in arc-length order (1950 ms), stamps the two stars only after completing both connected orbit strokes, then displays the moving rail highlight. Preparation, actual installation, cancellation and result controls are independent of these visuals. A 240 ms snapshot transition only interpolates the adjacent real UI; it does not synthesize progress or claim completion before Windows Installer and installed-file verification. Windows client-area animation preference disables signature writing, rail movement and page transitions. The controls retain native keyboard focus and are usable even during the brand animation.
+
 Implementation references (Windows Installer API, Microsoft Learn):
 - https://learn.microsoft.com/en-us/windows/win32/msi/parsing-windows-installer-messages
 - https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisetexternaluirecord

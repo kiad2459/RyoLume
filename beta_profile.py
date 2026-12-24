@@ -125,7 +125,7 @@ def windows_profile_setup():
             "不复制密钥、登录令牌、授权或插件。\n否  从空白配置开始。\n取消  本次退出，稍后再选。\n\n"
             "Copy settings, workspace references, chats, memory and active appearance from the shared profile? "
             "The original stays intact. No credentials, grants or plugins. No starts fresh. Cancel exits.",
-            "RyoLume Beta · 初次设置 / First run",0x123)
+            "LumeGlide Beta · 初次设置 / First run",0x123)
         return {6:"import",7:"fresh"}.get(answer,"cancel")
     try:
         return seed_beta(os.environ["LOCALAPPDATA"],ask)
@@ -133,5 +133,5 @@ def windows_profile_setup():
         ctypes.windll.user32.MessageBoxW(None,
             "没有导入旧资料。请退出旧版并检查资料完整性和剩余空间。可再次启动后选择独立配置。\n"
             "Import stopped. Close older versions and check profile integrity and disk space. Original files are unchanged.",
-            "RyoLume Beta",0x30)
+            "LumeGlide Beta",0x30)
         return "cancel"
