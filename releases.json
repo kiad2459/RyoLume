@@ -1,5 +1,41 @@
 [
   {
+    "tag_name": "v0.4.2.05beta",
+    "draft": false,
+    "prerelease": true,
+    "body": "RyoLume 0.4.2.05 Beta · Windows x64 普通测试版\n\n- 持久任务记录和明确范围的继续执行；真实产物检查，避免虚假完成。\n- 本地文件、文档范围读取和受控 Windows 应用操作；安全读取明确指定的公开 HTTPS 网页。\n- 更新支持断点续传、下载校验、实时进度和错误反馈。正式版与 Beta 独立选择；旧正式版只允许明确下载、独立安装，不自动降级。\n- 聊天内显示真实状态、动画和耗时；思考强度向上展开，模型与工作区切换不再挤动控件。\n- 核验：331 项单元测试、290 项真实 WebView2 检查、10/10 受控工作场景、60/60 离线配对任务、隔离 Windows Installer 升级/保留资料/拒绝降级实际测试。未调用付费 API；冷工具首次启动仍是性能优化对象。\n- Windows 安装包尚无可信代码签名，可能显示 SmartScreen 提示，请核对附带 SHA-256。光学桌面玻璃仍为实验功能，表现与硬件有关。\n\n不含个人定制素材、账户、聊天记录或未批准的角色立绘。正式版及历史发布不变。",
+    "assets": [
+      {
+        "name": "RyoLume-v0.4.2.05beta-Windows-x64-portable.zip",
+        "state": "uploaded",
+        "size": 107328562,
+        "digest": "sha256:c89ec9809eb42cb017b196935f07feaeb204f2886536eef4c31de002d8911aa4",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2.05beta/RyoLume-v0.4.2.05beta-Windows-x64-portable.zip"
+      },
+      {
+        "name": "RyoLume-v0.4.2.05beta-Windows-x64-portable.zip.sha256",
+        "state": "uploaded",
+        "size": 114,
+        "digest": "sha256:e2bb2c2eff56dc725777c9f671a32e4e679f26523f0b738d4197236aedff47ea",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2.05beta/RyoLume-v0.4.2.05beta-Windows-x64-portable.zip.sha256"
+      },
+      {
+        "name": "RyoLume-v0.4.2.05beta-Windows-x64.msi",
+        "state": "uploaded",
+        "size": 92595847,
+        "digest": "sha256:2bd17cc6d96d4efdf9587eb316c4ff00b6556f520c34fe750fa6aed99d545a95",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2.05beta/RyoLume-v0.4.2.05beta-Windows-x64.msi"
+      },
+      {
+        "name": "RyoLume-v0.4.2.05beta-Windows-x64.msi.sha256",
+        "state": "uploaded",
+        "size": 105,
+        "digest": "sha256:2305a49decf6a13795aa355fbd6a17d05796d3a8d1a8b1b454672b99c14779cc",
+        "browser_download_url": "https://github.com/kiad2459/RyoLume/releases/download/v0.4.2.05beta/RyoLume-v0.4.2.05beta-Windows-x64.msi.sha256"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.4.2.02beta",
     "draft": false,
     "prerelease": true,
