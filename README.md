@@ -2,7 +2,7 @@
 
 **LumeGlide (formerly RyoLume) / 原 RyoLume** — the name is drawn from *plume* (feather/quill) and *glide*. Existing repository, update channels, installation identities, data directories and personal settings stay compatible.
 
-0.4.3.13 Beta (development candidate, not a publication record) corrects document budget accounting and supports bounded DOCX synthesis and scoped recovery. Default scheduling adapts rather than stopping a progressing task; explicit hard limits and permissions remain enforced. See [budget and document recovery](docs/BUDGET-DOCX-RECOVERY.md).
+0.4.3.14 Beta (development candidate, not a publication record) adds bounded recovery for provider-confirmed output truncation on top of the .13 adaptive budget and selected-DOCX workflow. Automatic output policy uses declared model capabilities instead of a fixed software default; custom limits remain optional. It never treats a truncated reply as completed or blindly repeats an unchanged document request. Default scheduling adapts rather than stopping a progressing task; explicit hard limits and permissions remain enforced. See [budget and document recovery](docs/BUDGET-DOCX-RECOVERY.md).
 
 0.4.3.12 Beta includes the optional Lume / 露弥 desktop companion with eight bundled original character states and a logo fallback. It reuses the current Agent, task state and permission flow; dropping files onto it stages attachments for explicit review/send in the main chat. Local custom image and state packs remain private. On Windows, the packaged native LumeGlide.exe host integrates the Python runtime and retains legacy update compatibility. [Companion guide](docs/COMPANION-PACKS.md).
 

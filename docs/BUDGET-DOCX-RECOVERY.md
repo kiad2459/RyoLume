@@ -21,3 +21,12 @@ Run `python -m unittest -v test_budget_04313 test_docx_budget_04313 test_documen
 ## Migration and rollback
 
 The Windows installer version advances from 0.4.26 to 0.4.27 without changing the Beta upgrade family. Existing config/chat/profile paths remain. Back up the local Beta profile before downgrading; the older binary does not implement the new document checkpoint format and can misinterpret interrupted task state. End or complete active document work before switching. Do not delete existing user data or roll back to .12 as an ordinary update.
+
+
+## Output-cap recovery (0.4.3.14 Beta)
+
+Confirmed length stops are different from transport, safety and budget failures. A truncated direct response switches to partitioned analysis, a truncated map splits only the unverified span, and final synthesis retries once with concise output guidance. The scheduler counts bounded adaptations and stops identical requests after persistent output-cap failure. It never treats partial replies as verified coverage. Existing .13 incomplete direct checkpoints can be resumed with a new partition. When all source spans are verified but the final synthesis remains incomplete, local partition summaries are shown as non-final evidence. Explicit hard budgets, permission constraints and provider safety refusals remain enforced. No provider capability or actual billing is inferred from the mock fixtures. Run `python -m unittest -v test_docx_output_04314`; Windows MSI ProductVersion 0.4.28 retains the Beta family.
+
+### Adaptive output policy
+
+The legacy provider default `max_output_tokens=4096` is migrated to `max_output_policy=adaptive`; prior non-default settings are preserved as fixed. New provider settings allow explicit fixed mode, including fixed 4096. When a model advertises `max_output_tokens`, adaptive requests use the declared allowance bounded by the actual known model context and the shared explicit hard budget. The allowance is not billed or predicted use. An unknown-provider fallback starts conservatively and document output-cap recovery adapts the workflow instead of stopping the task at that request limit. No unsupported output field is sent to the subscription text interface. A default batch wall-time threshold does not cancel an in-flight model response; configured transport idle timeouts, cancellation, explicit wall-time budgets and no-progress safeguards remain. No live API request is used by the tests. See `test_adaptive_output_04314.py`.

@@ -224,6 +224,12 @@ class DocumentStore:
         elif warning and limited:reason="usage_unknown"
         elif field and b["granted"]:reason="already_extended"
         elif error=="provider_refusal":reason="provider_refusal"
+        elif error=="output_limit" and state["data"].get("output_blocked"):
+            from model_capabilities import capabilities_for,effective_output
+            meta=(provider.get("model_metadata") or {}).get(scope["model"],{})
+            caps=capabilities_for(provider["kind"],scope["model"],meta,provider.get("base_url",""))
+            cap=effective_output(provider,caps) or 4096
+            if cap<=state["data"]["output_blocked"]["cap"]:reason="output_limit"
         info={"available":True,"document":True,"state":cp["state"],
               "can_resume":not reason,"reason":reason,"ticket":state["ticket"],
               "actual":b["observed_total_tokens"],"estimated":b["estimated_tokens"],

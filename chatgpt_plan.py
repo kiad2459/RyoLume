@@ -29,8 +29,10 @@ CALLBACK_PATH = "/auth/callback"
 
 class PlanError(RuntimeError):
     """Public error messages are intentionally redacted."""
-    def __init__(self,message,status=None):
+    def __init__(self,message,status=None,*,code=None,usage=None):
         self.status=status
+        self.code=code
+        self.usage=usage
         super().__init__(message)
 
 
@@ -263,6 +265,12 @@ class PlanProtocol:
                         parts.append(text)
                         if not stopped():emit(text)
                     elif kind in ("response.failed","response.incomplete","error"):
+                        data=e.get("response")
+                        if kind=="response.incomplete" and isinstance(data,dict):
+                            details=data.get("incomplete_details")
+                            if isinstance(details,dict) and details.get("reason")=="max_output_tokens":
+                                usage=data.get("usage") if isinstance(data.get("usage"),dict) else None
+                                raise PlanError("OpenAI response output limit",200,code="output_limit",usage=usage)
                         raise PlanError("OpenAI response failed or incomplete")
                     elif kind=="response.completed":
                         data=e.get("response",{})

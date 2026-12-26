@@ -19,11 +19,11 @@ class CompanionTests(unittest.TestCase):
     def test_milestone_keeps_same_beta_installer_identity(self):
         from release_version import installer_family,installer_registry_key,installer_version,version_key
         from version_info import APP_VERSION
-        self.assertEqual(APP_VERSION,"0.4.3.13beta")
+        self.assertEqual(APP_VERSION,"0.4.3.14beta")
         self.assertGreater(version_key(APP_VERSION),version_key("0.4.2.08beta"))
         self.assertEqual(installer_family(APP_VERSION),installer_family("0.4.2.08beta"))
         self.assertEqual(installer_registry_key(APP_VERSION),installer_registry_key("0.4.2.08beta"))
-        self.assertEqual(installer_version(APP_VERSION),"0.4.27")
+        self.assertEqual(installer_version(APP_VERSION),"0.4.28")
 
     def test_phase_minimal_state_and_no_private_output(self):
         self.host.observe("state","preparing","task1")

@@ -1,5 +1,12 @@
 # LumeGlide change log (formerly RyoLume)
 
+## 0.4.3.14beta — Bounded document output-cap recovery (candidate)
+
+- Default output policy follows model-declared output/context capacity, not the legacy 4096 value. Fixed non-default user settings and the newly explicit fixed mode remain enforced. The shared ledger reserves explicit budgets without treating maximum allowed output as predicted cost. Soft batch time does not interrupt an in-flight response.
+- Provider-confirmed output truncation triggers a smaller unverified source partition; final synthesis gets one compact retry. Explicit budget limits and authorization stay enforced.
+- Resume old incomplete direct document checkpoints through partitioned analysis, instead of re-sending the full document. A persistently failing output cap disables identical continuation until the cap is raised; verified section evidence remains available.
+- DeepSeek streamed Chat Completions and mocked subscription Responses regressions cover actual usage accounting, no partial text promotion, and gap-free coverage. Live provider output quality is not yet verified.
+
 ## 0.4.3.13beta — Adaptive budget and Word recovery (candidate)
 
 - Separate explicit hard spend/request/token constraints from adaptive scheduling and physical context windows. Attempt-level usage reservations and settlement distinguish measured provider usage from an estimate.

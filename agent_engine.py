@@ -52,6 +52,10 @@ class IncompleteAnswer(RuntimeError):
     """Only public assistant content can be a completed answer."""
 
 
+class OutputTruncated(IncompleteAnswer):
+    """Provider-confirmed output cap, not a transport error or refusal."""
+
+
 def final_answer(message):
     if getattr(message,"type",None)!="ai" or getattr(message,"tool_calls",None):
         raise IncompleteAnswer("本轮停在工具步骤，尚未收到回答。")
@@ -72,7 +76,7 @@ def final_answer(message):
         body=extra.get("refusal") or ""
     if not isinstance(body,str):body=""
     if reason in ("length","max_tokens","max_output_tokens"):
-        raise IncompleteAnswer((body.strip()+"\n\n" if body.strip() else "")+
+        raise OutputTruncated((body.strip()+"\n\n" if body.strip() else "")+
             "回复达到模型的输出上限。可以缩小问题范围，或在供应商设置中检查输出上限。")
     if reason in ("content_filter","safety"):
         raise IncompleteAnswer("模型服务拦截了这次回复。请调整问题后再试。")
@@ -219,7 +223,10 @@ def agent_run(task,endpoint,tools,log,stopped=lambda:False,max_steps=12,*,provid
                     txt=msg.get("content") if isinstance(msg.get("content"),str) else ""
                     fr=str(ch.get("finish_reason") or "")
                     is_final=(not has_tc and fr in ("stop","end_turn","completed") and bool(txt.strip()))
-                    guard.record_model_turn(has_tool_calls=has_tc,text=txt,is_final=is_final)
+                    # The document scheduler owns bounded length recovery. These
+                    # known truncations are not generic tool-less idle turns.
+                    if not (getattr(tools,"document_job",None) is not None and fr in ("length","max_tokens","max_output_tokens")):
+                        guard.record_model_turn(has_tool_calls=has_tc,text=txt,is_final=is_final)
         except Exception:governance.fail_open()
     def failed(exc):
         meter.after_transport_error(exc,attempt)
@@ -254,27 +261,29 @@ def agent_run(task,endpoint,tools,log,stopped=lambda:False,max_steps=12,*,provid
                     used.update(extract_usage([message]))
                     result=final_answer(message)
                 else:
-                    from document_workflow import DocumentPause
+                    from document_workflow import DocumentPause, DocumentOutputLimit
                     caps=capabilities_for(endpoint.kind,endpoint.model,endpoint.model_metadata,endpoint.base)
-                    limit=cfg.get("max_output_tokens",4096)
-                    declared=endpoint.model_metadata.get("max_output_tokens")
-                    if type(declared) is int and declared>0:limit=min(limit,declared)
+                    from model_capabilities import effective_output,output_policy
+                    limit=effective_output(cfg,caps) or 4096
+                    wire_adaptive=output_policy(cfg)=="adaptive" and type(caps.get("max_output",{}).get("limit")) is int
                     def invoke_document(text,output,final):
                         nonlocal team_stage
-                        team_stage="executor" if final else "evidence"
+                        team_stage="evidence"  # Never stream an unverified document attempt into the final answer.
                         if stop_model():raise AgentCancelled("Cancelled")
                         try:
-                            message=request_chat(endpoint,client,{**cfg,"max_output_tokens":output},system,text)
+                            message=request_chat(endpoint,client,{**cfg,"max_output_tokens":output,"max_output_policy":"fixed"},system,text)
                             if message.additional_kwargs.get("refusal"):
                                 raise DocumentPause("provider_refusal","模型拒绝处理此段内容，未继续发送。")
                             answer=final_answer(message)
+                        except OutputTruncated:
+                            raise DocumentOutputLimit() from None
                         except IncompleteAnswer:
                             raise DocumentPause("incomplete","本段没有收到完整正文，已停止后续处理。") from None
                         if endpoint.key and endpoint.key in answer:
                             answer=answer.replace(endpoint.key,"[REDACTED]")
                         return answer
                     document.stop=stop_model
-                    result=document.run(invoke_document,task,system,endpoint.model,caps.get("context_length"),limit,meter.budget)
+                    result=document.run(invoke_document,task,system,endpoint.model,caps.get("context_length"),limit,meter.budget,wire_adaptive=wire_adaptive)
                     used.update(meter.conversation_usage())
             else:
                 def room(n):

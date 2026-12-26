@@ -24,7 +24,7 @@ import uuid
 import webview
 from mcp_hub import Hub
 from context_pack import Context
-from document_workflow import DocumentJob, DocumentPause, eligible as document_eligible, select_sources
+from document_workflow import DocumentJob, DocumentPause, DocumentOutputLimit, eligible as document_eligible, select_sources
 from document_resume import DocumentStore, CannotResume
 from conversation_flow import route, StreamRedactor, visible_text
 from local_memory import Memory
@@ -767,17 +767,21 @@ class Bridge:
                     candidate=deepcopy(PROVIDER_TEMPLATES[kind])
                     candidate["id"]=pid or ("p-"+_secrets.token_hex(6))
                     candidate.update({"id":candidate["id"],"kind":kind})
-                    for k in ("name","base_url","credential_mode","selected_model","reasoning_effort","max_output_tokens","request_timeout","rate_limit_retries","rate_limit_max_wait"):
+                    for k in ("name","base_url","credential_mode","selected_model","reasoning_effort","max_output_tokens","max_output_policy","request_timeout","rate_limit_retries","rate_limit_max_wait"):
                         if k in payload:candidate[k]=payload[k]
                     candidate["models"]=[];candidate["model_metadata"]={}
                 else:
                     candidate=deepcopy(old)
                     candidate.update({"id":old["id"]})
-                    for k in ("name","kind","base_url","credential_mode","selected_model","reasoning_effort","max_output_tokens","request_timeout","rate_limit_retries","rate_limit_max_wait"):
+                    for k in ("name","kind","base_url","credential_mode","selected_model","reasoning_effort","max_output_tokens","max_output_policy","request_timeout","rate_limit_retries","rate_limit_max_wait"):
                         if k in payload:candidate[k]=payload[k]
                     if candidate.get("kind")!=old.get("kind") or candidate.get("base_url")!=old.get("base_url"):
                         candidate["models"]=[];candidate["model_metadata"]={}
                         # A manually entered model is still allowed; stale autocomplete is not.
+                # Legacy API callers changing a numeric cap mean fixed.
+                if "max_output_policy" not in payload and "max_output_tokens" in payload:
+                    if payload["max_output_tokens"]!=(old or {}).get("max_output_tokens",4096):
+                        candidate["max_output_policy"]="fixed"
                 normalized=normalize_provider(candidate,old)
                 new_mode=normalized["credential_mode"];old_mode=old["credential_mode"] if old else None
                 pid=normalized["id"]
@@ -2170,16 +2174,20 @@ class Bridge:
                                         nonlocal attempt
                                         attempt=metrics.before_attempt(payload=payload)
                                     def emit_plan(piece):
-                                        if final:metrics.on_text(piece);redactor.feed(piece)
+                                        if final:
+                                            metrics.on_text(piece)
+                                            if not document:redactor.feed(piece)
                                     try:
                                         result=protocol.text(plan_session,model_name,text,emit_plan,execution_stopped,
                                             instructions=instructions,reasoning_effort=plan_effort,before_send=reserve_request)
                                         metrics.after_response(httpx.Response(200,json={"usage":result["usage"],"output":result["text"]}),attempt)
                                     except PlanError as exc:
                                         if attempt is not None:
-                                            if exc.status is not None:metrics.after_response(httpx.Response(exc.status),attempt)
+                                            if exc.code=="output_limit":metrics.after_response(httpx.Response(200,json={"usage":exc.usage}),attempt)
+                                            elif exc.status is not None:metrics.after_response(httpx.Response(exc.status),attempt)
                                             else:metrics.after_transport_error(exc,attempt)
                                         if execution_stopped():raise AgentCancelled("Cancelled") from None
+                                        if document and exc.code=="output_limit":raise DocumentOutputLimit() from None
                                         raise IncompleteAnswer(str(exc)) from None
                                     return result["text"].replace(key,"[REDACTED]") if key else result["text"]
                                 if document:
@@ -2226,6 +2234,8 @@ class Bridge:
                                 result_text+="\n\n尚未生成文件。"
                             else:
                                 result_text="本轮没有可核验的文件。请检查目标位置、格式或执行记录后再继续。"
+                    if final_state=="complete" and not document and metrics.successful_responses>0:
+                        budget.verified_progress()  # validated visible result, not a claim of semantic accuracy
                     if epoch!=self._grant_epoch:final_state="cancelled";result_text="授权已撤销，已拒绝待执行操作，任务已取消。"
                     elif self._stop.is_set():final_state="cancelled";result_text="任务已停止。"
                     elif refused:final_state="cancelled";result_text="用户拒绝授权，任务已取消。"
@@ -2291,8 +2301,17 @@ class Bridge:
                     if budget.requests_started:
                         result_text+=f" 已发出 {budget.requests_started} 次请求。"
                         if coverage["done"] and document.state["frontier"]:
-                            note=document.state["frontier"][-1]["data"]["summary"].strip()
-                            result_text+="\n\n最近已核验部分的摘要摘录（非全文）\n"+self._clean(note[:500],key)
+                            if document.done==document.total and why=="output_limit":
+                                # All source ranges were verified, but synthesis was
+                                # not. Return local evidence rather than a blank pause.
+                                note="\n".join(document.reference(document.state["spans"][n["a"]])+" — "+
+                                    document.reference(document.state["spans"][n["z"]-1])+"\n"+n["data"]["summary"]
+                                    for n in document.state["frontier"])
+                                result_text+="\n\n已核验分段摘要（非最终综合结论）\n"+self._clean(note[:8000],key)
+                                if len(note)>8000:result_text+="\n其余分段摘要已保存在本地进度。"
+                            else:
+                                note=document.state["frontier"][-1]["data"]["summary"].strip()
+                                result_text+="\n\n最近已核验部分的摘要摘录（非全文）\n"+self._clean(note[:500],key)
                     else:result_text+=" 尚未向模型发送。"
                 if result_text is not None:
                     try:

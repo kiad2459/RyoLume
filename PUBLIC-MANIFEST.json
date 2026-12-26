@@ -26,8 +26,8 @@
   },
   {
     "path": "agent_engine.py",
-    "sha256": "8bf8fc613f20dc41e997182faf8d321978c3e79d21fe0febf0ef52cd5a94af89",
-    "bytes": 24560
+    "sha256": "6d43db4c3776c377a778e11ebac2f7af165a0dac4cd04f1033bc1ae9eb09b3d0",
+    "bytes": 25256
   },
   {
     "path": "agent_governance.py",
@@ -381,8 +381,8 @@
   },
   {
     "path": "CHANGELOG.md",
-    "sha256": "8a4716ccbb09ce3162e1d18285347d4d13cadfb94cb4a0b739556088ef9fca46",
-    "bytes": 6518
+    "sha256": "9dc60590c4f526ec25c11234abecaba893b543b2d52dbe3e6c054a5075079565",
+    "bytes": 7588
   },
   {
     "path": "chat_stream.py",
@@ -391,8 +391,8 @@
   },
   {
     "path": "chatgpt_plan.py",
-    "sha256": "1468dffd673eebcbcda960985cad8ebab49200d670b3ee0b0785f140ec02df4b",
-    "bytes": 14117
+    "sha256": "8ff74ba16e83572392351c0374e53d0b9b168e9c67b7b19557635d943298044d",
+    "bytes": 14716
   },
   {
     "path": "clipboard_text.py",
@@ -441,8 +441,8 @@
   },
   {
     "path": "config_store.py",
-    "sha256": "597cf7d5e597e1e47576923fc0aff751f88765a77b18149b9c37edf571fe96e2",
-    "bytes": 19577
+    "sha256": "f449ca2cca95134fd69d4c77fee5cee6c57868a6b6a6b0df4f6ec0032735221a",
+    "bytes": 20011
   },
   {
     "path": "context_pack.py",
@@ -496,18 +496,18 @@
   },
   {
     "path": "desktop_selfcheck.py",
-    "sha256": "470065cb0a7b533994685a377987f1c0105b2bd264397f897da1d4b93475b350",
-    "bytes": 148417
+    "sha256": "73c68529733ca4f6d5dd692e649428d43da36dd80b00214581b3c7dacf13d058",
+    "bytes": 149013
   },
   {
     "path": "desktop_shell.py",
-    "sha256": "aeecd278993aec0e6f04ed3a12e8c9bfc91d0b701aebb4f413e5040fac903e46",
-    "bytes": 170705
+    "sha256": "3b61600ff835f62eebbbfe92a1f618b4927368e4cd5acb55298bc7a3e78815a7",
+    "bytes": 172517
   },
   {
     "path": "desktop_ui.html",
-    "sha256": "7b7f1de6a12b757497bcf00d7147f55d41c9a620d27079db9c38dacc66cb2539",
-    "bytes": 240504
+    "sha256": "da7757e04bdce3b70267bcc18567ab7b8b80be5dcbdb9a1e65a16f355e22dfde",
+    "bytes": 242098
   },
   {
     "path": "DEVELOPMENT_LOG.md",
@@ -541,8 +541,8 @@
   },
   {
     "path": "docs/BUDGET-DOCX-RECOVERY.md",
-    "sha256": "8bbff125ac1e2fa4b797714592df2a8f5219c533fd1e30aeee6e6de7ea3763e4",
-    "bytes": 4091
+    "sha256": "513b2ca00828e7f0a3ca4a5091388cfd412643fe08089d265e6644833814bc71",
+    "bytes": 6011
   },
   {
     "path": "docs/CANDIDATE-DECISIONS.md",
@@ -776,13 +776,13 @@
   },
   {
     "path": "document_resume.py",
-    "sha256": "426a69a0b9a15b4c41a1798cf2e80ec4591dad10448c0ee0374842c140928f4d",
-    "bytes": 12379
+    "sha256": "f6f84f977901588e8f2c9c33377f0898f57b415e87325a6da8f860994b0e2876",
+    "bytes": 12848
   },
   {
     "path": "document_workflow.py",
-    "sha256": "db2c31a1178b91ddf4e599598a6fdfd57f9c6230f6dbbb0687393623dc300550",
-    "bytes": 22754
+    "sha256": "9ac3f38fa51c08d80cc2e771545a28b4540686e133cf06ba914dd299bc2f2f61",
+    "bytes": 28582
   },
   {
     "path": "example_plugins/__init__.py",
@@ -901,13 +901,13 @@
   },
   {
     "path": "model_capabilities.py",
-    "sha256": "e63fbcfa1447a16b8da12b67abdbedbbfc50a5c9be198e55532e66a186d0a2da",
-    "bytes": 11193
+    "sha256": "b7f3a6b4c2e9c49ec0551a1629ce51aec3d6d314900b5225d50afa9f71c1c761",
+    "bytes": 12847
   },
   {
     "path": "model_provider.py",
-    "sha256": "a820af401722882d179c5e12cebc22f1826a22e40811a89d2a4958242c218d1f",
-    "bytes": 6593
+    "sha256": "b171734b2ae6ea90bd982bc54a79cd72bff9730457072f84a39c8d0e1eeca724",
+    "bytes": 7046
   },
   {
     "path": "multi_agent_scheduler.py",
@@ -1006,8 +1006,8 @@
   },
   {
     "path": "README.md",
-    "sha256": "072dfde94031b69803c4de29432f047badd94cf9e5c265e97de2ffbc8cd28b90",
-    "bytes": 21811
+    "sha256": "2ca8e3231eaa15374bec02ac20d6123c0e400c508b5ebd49443e26c186fde066",
+    "bytes": 22065
   },
   {
     "path": "recovery_selfcheck.py",
@@ -1026,8 +1026,8 @@
   },
   {
     "path": "release_version.py",
-    "sha256": "627a5981fb4070ac02170b11c6a51c610052fd025085a35d1e2354efb11ec3e1",
-    "bytes": 3657
+    "sha256": "9ac1174eda76d7267ca2c20f40c6d2203cbe1df4f50285f11f3a6f4d299678fc",
+    "bytes": 3683
   },
   {
     "path": "request_dedup.py",
@@ -1121,8 +1121,8 @@
   },
   {
     "path": "task_metrics.py",
-    "sha256": "68fc125db761917c3b3ebfe479db34c56d8f0c6d9091ec896890052ace9655bc",
-    "bytes": 36667
+    "sha256": "0d1327f34335ab5ba7edacb799d4460e250d9b08d9811980caca4d47f37bdf28",
+    "bytes": 37120
   },
   {
     "path": "task_routes.py",
@@ -1138,6 +1138,11 @@
     "path": "test_aci_and_governance_04309.py",
     "sha256": "7f79d89b035721019fcaf11d08abcd5d1a2c67d08be0dfc10190a876370850bb",
     "bytes": 7361
+  },
+  {
+    "path": "test_adaptive_output_04314.py",
+    "sha256": "ac2d8b5c0b607b94370c48a764d756d6d7d1023128aeaec14d1846e8e0f9e520",
+    "bytes": 6024
   },
   {
     "path": "test_agent.py",
@@ -1251,7 +1256,7 @@
   },
   {
     "path": "test_desktop_companion.py",
-    "sha256": "c62adb3ed37772c6584fa9927ceb75dd1a6683e8fdafdf26774226415fd274be",
+    "sha256": "0ca0340a8d251fc0729b62ef875aed630c656416792f0062054cf7225a9470c6",
     "bytes": 15932
   },
   {
@@ -1278,6 +1283,11 @@
     "path": "test_docx_budget_04313.py",
     "sha256": "cc24ecf3c9ca88d9cc25f3883af9bc7bcfaea275549831baeb23f4c96b5f0a22",
     "bytes": 7300
+  },
+  {
+    "path": "test_docx_output_04314.py",
+    "sha256": "760803cf114332d6a80e6664d9988613f6c804adb00eed221c93db80352f75e0",
+    "bytes": 10862
   },
   {
     "path": "test_efficiency.py",
@@ -1711,8 +1721,8 @@
   },
   {
     "path": "version_info.py",
-    "sha256": "7223b4e3df84ddc1f40978fa897644f9b9f35da0c702591cd11d571bf647bb22",
-    "bytes": 2813
+    "sha256": "cdd2817483de9174ee81486aca8e97d67274191e2982b7eb4cd3ee248fc60b2c",
+    "bytes": 4288
   },
   {
     "path": "video_test_fixture.py",

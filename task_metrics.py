@@ -200,6 +200,11 @@ class TaskBudget:
             self.warn_if_close()
             if self.exceeded:return True
             if not self.remaining_seconds():
+                # A soft batch scheduling threshold must not interrupt an
+                # in-flight response. Transport idle timeout and cancellation
+                # still apply; explicit wall-time limits remain hard.
+                if "max_seconds" not in self.hard and any(p["sent"] for p in self.pending.values()):
+                    return False
                 self._adapt()
                 if not self.remaining_seconds():
                     self._mark("time_budget",f"达到本批任务时长上限（{self.max_seconds:g} 秒）")
@@ -233,6 +238,7 @@ class TaskBudget:
             self.warn_if_close()
 
     def constrain_request(self,request):
+        if "max_seconds" not in self.hard:return
         remaining=self.remaining_seconds()
         ext=request.extensions.get("timeout")
         if isinstance(ext,dict):
@@ -272,7 +278,7 @@ class TaskBudget:
         with self.lock:
             self.ensure_next_request()
             self.phase="PLAN"
-            self._adapt(incoming+requested)
+            self._adapt(incoming)  # A transport ceiling is not forecast consumption.
             room=self._room(incoming)
             if payload is not None and room is not None and (not field or requested>room):
                 if not field or not adjustable or room<min(requested,64):

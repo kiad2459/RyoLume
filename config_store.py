@@ -68,7 +68,7 @@ def _provider(kind):
     p.update({
         "id":kind if kind in {"deepseek","kimi","ollama"} else _new_provider_id(),
         "models":[], "model_metadata":{}, "selected_model":"",
-        "reasoning_effort":"medium", "max_output_tokens":4096,
+        "reasoning_effort":"medium", "max_output_tokens":4096, "max_output_policy":"adaptive",
         "request_timeout":90, "rate_limit_retries":2, "rate_limit_max_wait":60,
     })
     return p
@@ -186,12 +186,18 @@ def normalize_provider(raw,existing=None):
             if isinstance(rm.get(m),dict):metas[m]=_meta(rm[m])
     effort=_text(raw.get("reasoning_effort"),"medium",20)
     if effort not in {"none","minimal","low","medium","high","xhigh","max","ultra"}:effort="medium"
+    # Legacy default 4096 had no provenance; only non-default values imply a
+    # fixed preference. Explicit fixed 4096 remains fixed.
+    output_policy=raw.get("max_output_policy")
+    max_output=_int(raw.get("max_output_tokens"),4096,64,100_000_000 if output_policy=="fixed" else 65536)
+    if output_policy not in ("adaptive","fixed"):
+        output_policy="adaptive" if max_output==4096 else "fixed"
     return {
         "id":pid,"name":name,"kind":kind,"base_url":base,
         "credential_mode":mode,"models":models,"model_metadata":metas,
         "selected_model":_text(raw.get("selected_model"),"",240),
         "reasoning_effort":effort,
-        "max_output_tokens":_int(raw.get("max_output_tokens"),4096,64,65536),
+        "max_output_tokens":max_output,"max_output_policy":output_policy,
         "request_timeout":_int(raw.get("request_timeout"),90,5,300),
         "rate_limit_retries":_int(raw.get("rate_limit_retries"),2,0,5),
         "rate_limit_max_wait":_int(raw.get("rate_limit_max_wait"),60,1,300),

@@ -135,11 +135,46 @@ def capabilities_for(kind,model,metadata=None,base_url=""):
         "stream":{"supported":stream,"include_usage":stream_usage},
         "model":model,"kind":kind,
         "reasoning":{"supported":bool(adjustable),"adjustable":bool(adjustable),"values":levels,"default":default_level,"reason":effort_reason,"hinted":bool(reasoning_hint or adjustable)},
-        "max_output":{"supported":bool(max_supported),"reason":max_reason},
+        "max_output":{"supported":bool(max_supported),"reason":max_reason,
+            "limit":explicit_max if type(explicit_max) is int and explicit_max>0 else None},
         "timeout":{"supported":True,"reason":"请求超时由 RyoLume HTTP 客户端执行。"},
         "tool_calling":{"declared":bool(tool_explicit),"reason":tool_reason},
         "context_length":context_length,"context_source":context_source,
     }
+
+def output_policy(provider):
+    p=provider if isinstance(provider,dict) else {}
+    mode=p.get("max_output_policy")
+    if mode in ("adaptive","fixed"):return mode
+    try:return "adaptive" if int(p.get("max_output_tokens",4096))==4096 else "fixed"
+    except (TypeError,ValueError):return "adaptive"
+
+
+def effective_output(provider,capabilities):
+    """Return the explicit or provider-declared transport allowance, not a spend estimate."""
+    p=provider if isinstance(provider,dict) else {}
+    caps=capabilities if isinstance(capabilities,dict) else {}
+    maximum=caps.get("max_output",{})
+    if not maximum.get("supported"):return None
+    declared=maximum.get("limit")
+    if type(declared) is not int or declared<1:declared=None
+    if output_policy(p)=="adaptive":
+        return declared if declared is not None else 4096  # unknown-provider initial allowance, not a task cap
+    try:fixed=max(64,min(100_000_000 if p.get("max_output_policy")=="fixed" else 65536,int(p.get("max_output_tokens",4096))))
+    except (TypeError,ValueError):fixed=4096
+    return min(fixed,declared) if declared is not None else fixed
+
+
+def fit_output_context(payload,model,capacity):
+    """Respect a known physical context window using the actual request payload."""
+    if type(capacity) is not int or capacity<=0:return payload
+    field=next((k for k in ("max_completion_tokens","max_tokens") if type(payload.get(k)) is int and payload[k]>0),None)
+    if field:
+        from token_estimation import estimate_request
+        incoming=estimate_request(payload,model)[0]
+        payload[field]=min(payload[field],max(1,capacity-incoming-32))
+    return payload
+
 
 def effective_controls(provider,capabilities):
     """Return only parameters the capability gate allows us to send."""
@@ -153,7 +188,6 @@ def effective_controls(provider,capabilities):
         v=str(p.get("reasoning_effort","medium"))
         levels=caps["reasoning"]["values"]
         out["reasoning_effort"]=v if v in levels else caps["reasoning"].get("default",levels[0])
-    if caps.get("max_output",{}).get("supported"):
-        try:out["max_output_tokens"]=max(64,min(65536,int(p.get("max_output_tokens",4096))))
-        except (TypeError,ValueError):out["max_output_tokens"]=4096
+    cap=effective_output(p,caps)
+    if cap is not None:out["max_output_tokens"]=cap
     return out

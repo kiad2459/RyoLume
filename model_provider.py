@@ -3,7 +3,7 @@
 This is a public extension point: adapters receive the validated Endpoint, a
 configured httpx client, and an optional normalized provider dictionary.
 """
-from model_capabilities import capabilities_for,effective_controls
+from model_capabilities import capabilities_for,effective_controls,fit_output_context
 
 def _controls(endpoint, provider):
     cfg=provider if isinstance(provider,dict) else {}
@@ -14,7 +14,7 @@ def _controls(endpoint, provider):
     caps=capabilities_for(kind,endpoint.model,metadata,endpoint.base)
     controls=effective_controls(cfg or {"request_timeout":getattr(endpoint,"request_timeout",90)},caps)
     deepseek=kind=="deepseek" or endpoint.base.startswith("https://api.deepseek.com/") or endpoint.base=="https://api.deepseek.com"
-    return deepseek, controls, metadata
+    return deepseek, controls, metadata, caps
 
 
 
@@ -58,7 +58,7 @@ def request_chat(endpoint, client, provider, system, task):
     if endpoint.kind=="chatgpt_plan":raise ValueError("Use the official plan Responses adapter, not Chat Completions")
     from types import SimpleNamespace
     from agent_engine import IncompleteAnswer
-    deepseek, controls, meta = _controls(endpoint, provider)
+    deepseek, controls, meta, caps = _controls(endpoint, provider)
     params=meta.get("supported_parameters") or ()
     if isinstance(task,list) and task and all(isinstance(m,dict) and isinstance(m.get("role"),str) for m in task):
         chat_messages=[{"role":"system","content":system},*task]
@@ -72,6 +72,7 @@ def request_chat(endpoint, client, provider, system, task):
         request["reasoning_effort"]=controls["reasoning_effort"]
     if deepseek:
         request.update(_thinking(controls))
+    fit_output_context(request,endpoint.model,caps.get("context_length"))
     headers={"Authorization":"Bearer "+endpoint.key} if endpoint.key else {}
     res=client.post(endpoint.base+"/chat/completions", headers=headers, json=request)
     res.raise_for_status()
@@ -91,7 +92,7 @@ def request_chat(endpoint, client, provider, system, task):
 def make_model(endpoint, client, provider=None):
     if endpoint.kind=="chatgpt_plan":raise ValueError("Plan tool execution is not yet available")
     from langchain_openai import ChatOpenAI
-    deepseek, controls, _ = _controls(endpoint,provider)
+    deepseek, controls, _, caps = _controls(endpoint,provider)
     common={"model":endpoint.model,"base_url":endpoint.base,
             "api_key":endpoint.key or "local-no-key","timeout":controls["request_timeout"],"max_retries":0,
             "http_client":client}
@@ -110,6 +111,10 @@ def make_model(endpoint, client, provider=None):
                 is_reasoner="reasoner" in (getattr(endpoint,"model","") or "").lower()
                 keep_current=bool(payload.get("tools")) and ((effort not in (None,"none")) or (is_reasoner and effort!="none"))
                 trim_deepseek_reasoning_messages(source,target,keep_current_turn=keep_current)
-                return payload
+                return fit_output_context(payload,endpoint.model,caps.get("context_length"))
         return PlumeDeepSeek(**common,use_responses_api=False)
-    return ChatOpenAI(**common,use_responses_api=False)
+    class LumeChatOpenAI(ChatOpenAI):
+        def _get_request_payload(self,input_,*,stop=None,**kwargs):
+            payload=super()._get_request_payload(input_,stop=stop,**kwargs)
+            return fit_output_context(payload,endpoint.model,caps.get("context_length"))
+    return LumeChatOpenAI(**common,use_responses_api=False)

@@ -49,6 +49,12 @@ class DocumentPause(RuntimeError):
         super().__init__(message)
 
 
+class DocumentOutputLimit(DocumentPause):
+    """Only a provider-confirmed length stop may drive automatic replanning."""
+    def __init__(self):
+        super().__init__("output_limit","模型输出达到单次上限。")
+
+
 def compact(data):
     return json.dumps(data,ensure_ascii=False,separators=(",",":"),allow_nan=False)
 
@@ -194,10 +200,17 @@ class DocumentJob:
         return part
 
     def _map_prompt(self,span,index,total):
-        return MAP+"\nObjective: "+self.goal+f"\nVerified parts: {index}. Next: {index+1}/{total}.\n"+compact(self._piece(span))
+        return MAP+self._compact_instruction(self.map_output, "map")+"\nObjective: "+self.goal+f"\nVerified parts: {index}. Next: {index+1}/{total}.\n"+compact(self._piece(span))
 
     def _direct_prompt(self,prompt,spans):
-        return DIRECT+"\n"+prompt+"\n"+compact([self._piece(s) for s in spans])
+        return DIRECT+self._compact_instruction(self.final_output,"direct")+"\n"+prompt+"\n"+compact([self._piece(s) for s in spans])
+
+    def _compact_instruction(self,output,stage):
+        if stage not in self.state.get("compact_stages",[]):return ""
+        target=max(32,min(1200,output//3))
+        return (f"\nOutput-cap recovery: prioritize the user objective, use a compact complete answer (about {target} tokens), "
+                "preserve key facts and citations; do not expand background or repeat statements. "
+                "Finish all required fields and close any JSON object before the output limit.")
 
     def _fits(self,text,output):
         req={"messages":[{"role":"system","content":self.system},{"role":"user","content":text}]}
@@ -325,20 +338,21 @@ class DocumentJob:
 
     def _aggregate(self,prompt):
         nodes=self.state["frontier"]
-        prefix=FINAL+"\n"+prompt+f"\nVerified parts: {self.done}/{self.total}.\n"
+        prefix=FINAL+self._compact_instruction(self.final_output,"final")+"\n"+prompt+f"\nVerified parts: {self.done}/{self.total}.\n"
         cost=sum(estimate_tokens(n["data"]) for n in nodes)
         if cost<self.window*2:
             text=prefix+self._pack(nodes)
             if self._fits(text,self.final_output):return text,len(nodes),True
         if len(nodes)<2:
             raise DocumentPause("context","最终摘要连同任务约束超出单次窗口，已保留分段证据。")
-        prefix=MERGE+"\nObjective: "+self.goal+"\n"
+        prefix=MERGE+self._compact_instruction(self.map_output,"merge")+"\nObjective: "+self.goal+"\n"
         count=2
         text=prefix+self._pack(nodes[:count])
         if not self._fits(text,self.map_output):
             raise DocumentPause("context","两段证据无法同时放入当前窗口，请调整上下文窗口后继续。")
-        while count<len(nodes):
-            attempt=min(count*2,len(nodes))
+        ceiling=min(len(nodes),max(2,self.state.get("merge_cap",len(nodes))))
+        while count<ceiling:
+            attempt=min(count*2,ceiling)
             wider=prefix+self._pack(nodes[:attempt])
             if not self._fits(wider,self.map_output):break
             text,count=wider,attempt
@@ -402,20 +416,89 @@ class DocumentJob:
         ledger.verified_progress()
         self.save()
 
+    def _output_pause(self):
+        return DocumentPause("output_limit","模型输出上限仍不足；已保留已核验的文档进度。请调整供应商输出上限后继续，或更换模型/思考强度并重新开始，避免重复发送同一内容。")
+
+    def _recover_output(self,stage,ledger,count=0):
+        """Change the next request before retrying; never mark truncated data verified."""
+        marker=f"{stage}:{self.done}:{self.state['merges']}"
+        retry=self.state.get("output_retry",{})
+        attempts=retry.get("count",0) if retry.get("marker")==marker else 0
+        if attempts>=4:
+            self.state["output_blocked"]={"marker":marker,"cap":self.state["limits"]["max_output"]}
+            self.save()
+            raise self._output_pause()
+        compact_stages=self.state.setdefault("compact_stages",[])
+        changed=False
+        if stage=="direct":
+            old=self.state["spans"]
+            if len(old)>1:
+                self.state.update(stage="map",spans=[p for s in old for p in self._partition(s)])
+                changed=True
+            elif old[0][2]-old[0][1]>1:
+                left,right=self._split(old[0])
+                self.state.update(stage="map",spans=[p for s in (left,right) for p in self._partition(s)])
+                changed=True
+            elif "direct" not in compact_stages:
+                compact_stages.append("direct");changed=True
+            if self.state["stage"]=="map" and "map" not in compact_stages:compact_stages.append("map")
+        elif stage=="map":
+            span=self.state["spans"][self.done]
+            if span[2]-span[1]>1:
+                left,right=self._split(span)
+                self.state["spans"][self.done:self.done+1]=[left,right]
+                changed=True
+            elif "map" not in compact_stages:changed=True
+            if "map" not in compact_stages:compact_stages.append("map")
+        elif stage=="merge" and count>2:
+            self.state["merge_cap"]=max(2,count//2);changed=True
+        elif stage in ("merge","final") and stage not in compact_stages:
+            compact_stages.append(stage);changed=True
+        if not changed:
+            self.state["output_blocked"]={"marker":marker,"cap":self.state["limits"]["max_output"]}
+            self.save()
+            raise self._output_pause()
+        self.state["output_retry"]={"marker":marker,"count":attempts+1}
+        self.state["output_replans"]=self.state.get("output_replans",0)+1
+        self.verify()
+        self.save()
+        self.notify(stage,self.metrics(),ledger.snapshot())
+
+    def _invoke(self,invoke,text,output,final,stage,ledger,count=0):
+        if self.wire_adaptive:
+            # Keep a light partition plan, but do not translate its target
+            # into a hard wire output limit. The declared and physical context
+            # limits are the only automatic ceilings. The shared ledger can
+            # further constrain explicit hard budgets.
+            output=self.output_allowance
+            physical=self.capacity
+            if self.state.get("window"):
+                physical=min(physical or self.state["window"],self.state["window"])
+            if physical:
+                req={"messages":[{"role":"system","content":self.system},{"role":"user","content":text}]}
+                output=min(output,max(1,physical-estimate_request(req,self.model)[0]-32))
+        try:return invoke(text,output,final)
+        except DocumentOutputLimit:
+            self._recover_output(stage,ledger,count)
+            return None
+
     def _run(self,invoke,prompt,ledger):
         while True:
             self._check()
             spans=self.state["spans"]
             if self.state["stage"]=="direct":
                 self._progress("direct",ledger)
-                result=invoke(self._direct_prompt(prompt,spans),self.final_output,True)
+                result=self._invoke(invoke,self._direct_prompt(prompt,spans),self.final_output,True,"direct",ledger)
+                if result is None:continue
                 self.state.update(receipts=[self._receipt(s) for s in spans],stage="complete")
                 break
             if self.done<self.total:
                 span=spans[self.done]
                 self._progress("map",ledger)
                 part=self._map_prompt(span,self.done,self.total)
-                block=evidence(invoke(part,self.map_output,False))
+                answer=self._invoke(invoke,part,self.map_output,False,"map",ledger)
+                if answer is None:continue
+                block=evidence(answer)
                 self.state["frontier"].append(self._node(self.done,self.done+1,block))
                 self.state["receipts"].append(self._receipt(span))
                 if self.done==self.total:self.state["stage"]="reduce"
@@ -424,7 +507,8 @@ class DocumentJob:
             self.verify(complete=True)
             text,count,final=self._aggregate(prompt)
             self._progress("final" if final else "merge",ledger)
-            result=invoke(text,self.final_output if final else self.map_output,final)
+            result=self._invoke(invoke,text,self.final_output if final else self.map_output,final,"final" if final else "merge",ledger,count)
+            if result is None:continue
             if final:
                 self.state["stage"]="complete"
                 break
@@ -442,17 +526,35 @@ class DocumentJob:
         self.save()
         return result
 
-    def run(self,invoke,prompt,system,model,capacity,max_output,ledger):
+    def run(self,invoke,prompt,system,model,capacity,max_output,ledger,*,wire_adaptive=False):
         from loop_guard import LoopGuard
         import httpx
         self.system=system
         self.model=model
+        self.capacity=capacity
+        self.output_allowance=max_output
+        self.wire_adaptive=wire_adaptive
+        old_limit=self.state.get("limits",{}).get("max_output",0)
+        previous_reason=self.state.get("stop_reason","")
+        blocked=self.state.get("output_blocked")
+        if blocked and max_output<=blocked.get("cap",0):
+            raise self._output_pause()
+        if blocked:
+            self.state.pop("output_blocked",None)
+            self.state.pop("output_retry",None)
         self.state["stop_reason"]=""
         self.state["limits"]={"context_length":capacity,"max_output":max_output}
         self._limits(capacity,max_output,ledger)
+        # .13 stored all incomplete direct attempts under one generic code. An
+        # explicit resume may not rerun that exact full-document request.
+        legacy=(previous_reason=="incomplete" and self.state["stage"]=="direct" and not self.done
+                and not (wire_adaptive and max_output>old_limit))
         while True:
             self._check()
             self._plan(prompt)
+            if legacy and self.state["stage"]=="direct":
+                self._recover_output("direct",ledger)
+            legacy=False
             self.save()
             try:
                 return self._run(invoke,prompt,ledger)
@@ -478,6 +580,6 @@ class DocumentJob:
                 "covered_chars":sum(s[2]-s[1] for s in spans[:self.done]),
                 "selected_chars":sum(len(s["text"]) for s in self.sources),
                 "profile":self.profile,"parallelism":1,"merges":self.state["merges"],
-                "replans":self.state["replans"],"stop_reason":self.state["stop_reason"],
+                "replans":self.state["replans"],"output_replans":self.state.get("output_replans",0),"stop_reason":self.state["stop_reason"],
                 "last_source":fragments[-1]["source"] if fragments else None,
                 "next_source":self.reference(spans[self.done]) if self.done<len(spans) else None}

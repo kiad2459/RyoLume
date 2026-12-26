@@ -572,7 +572,10 @@ def _run_selfcheck(window,bridge):
         caps=_get(window,"({model:document.getElementById('pfModel').value,reasoningDisabled:document.getElementById('pfReasoning').disabled,maxOutDisabled:document.getElementById('pfMaxOut').disabled,caps:document.getElementById('pfCaps').innerText})")
         metrics["provider_capabilities"]=caps
         check("capability_gate_disables_reasoning",caps["reasoningDisabled"] is True and "已禁用" in caps["caps"])
-        check("capability_gate_allows_output",caps["maxOutDisabled"] is False)
+        check("adaptive_output_policy_default",caps["maxOutDisabled"] is True and window.evaluate_js("document.getElementById('pfOutputPolicy').value==='adaptive' && !document.getElementById('pfOutputPolicy').disabled"))
+        window.evaluate_js("document.getElementById('pfOutputPolicy').value='fixed';document.getElementById('pfOutputPolicy').dispatchEvent(new Event('change'));true")
+        check("capability_gate_allows_output",window.evaluate_js("!document.getElementById('pfMaxOut').disabled"))
+        window.evaluate_js("document.getElementById('pfOutputPolicy').value='adaptive';document.getElementById('pfOutputPolicy').dispatchEvent(new Event('change'));true")
         check('first_saved_provider_active',bool(bridge._config['selected_provider']))
         _wait(window,"document.getElementById('modelChipText').textContent==='ui-test-model'",8,"select provider")
         check("provider_card_visible",window.evaluate_js("document.getElementById('providerList').innerText.indexOf('当前')>=0"))
