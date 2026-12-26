@@ -24,6 +24,14 @@ MAX_EXTRACTED=2_000_000
 MAX_PAGES=300
 
 
+class IndexedWord(str):
+    """Keep the string API for read_document and attach immutable source metadata."""
+    def __new__(cls,text,index):
+        value=super().__new__(cls,text)
+        value.word_index=index
+        return value
+
+
 class ParseCache:
     """Profile-local volatile reuse, independent from grant and attachment IDs."""
     def __init__(self, capacity=10, ttl=900, clock=time.monotonic):
@@ -63,7 +71,9 @@ class ParseCache:
                 if generation!=self._generation:raise ValueError("解析已取消 / Parsing cancelled")
                 self.rows[ident]=(self.clock()+self.ttl,value)
                 def used():
-                    return sum(len(v["_png"]) if isinstance(v,dict) else len(v)*4 for _,v in self.rows.values())
+                    return sum(len(v["_png"]) if isinstance(v,dict) else
+                               len(v)*4+sum(128*len(items) for items in getattr(v,"word_index",{}).values())
+                               for _,v in self.rows.values())
                 while self.rows and (len(self.rows)>self.capacity or used()>32*1024*1024):
                     self.rows.popitem(last=False)
             return (dict(value) if isinstance(value,dict) else value),False
@@ -119,6 +129,7 @@ def parse_attachment(name, encoded, *, cache=None, complete=False, stopped=None)
     unit={".pdf":"page",".xlsx":"row"}.get(suffix,"line")
     count=text.count("\f" if unit=="page" else "\n")+1
     return {"id":uuid.uuid4().hex,"name":name,"size":len(data),"category":category(suffix),
+            "revision":hashlib.sha256(data).hexdigest(),"_word":getattr(text,"word_index",None),
             "text":text if complete else text[:MAX_TEXT],"truncated":not complete and len(text)>MAX_TEXT,
             "unit":unit,"count":count,"start":1,"end":count,
             "parse_ms":round((time.perf_counter()-began)*1000,3),"cache_hit":hit}
@@ -126,6 +137,7 @@ def parse_attachment(name, encoded, *, cache=None, complete=False, stopped=None)
 
 def _extract(suffix,data,stopped=None):
     check(stopped)
+    index={} if suffix==".docx" else None
     if suffix in PICTURES:return image_input(suffix,data,stopped)
     if suffix==".pdf":
         from pypdf import PdfReader
@@ -147,7 +159,7 @@ def _extract(suffix,data,stopped=None):
             parts=[p if p.strip() else f"[Page {i}: no extractable text]" for i,p in enumerate(parts,1)]
         text="\f".join(parts)
     elif suffix in (".docx",".xlsx"):
-        text=office_text(suffix,data,MAX_EXTRACTED,stopped)
+        text=office_text(suffix,data,MAX_EXTRACTED,stopped,index=index)
     else:
         if b"\x00" in data and not data.startswith((b"\xff\xfe",b"\xfe\xff")):raise ValueError("Binary content is not supported")
         text=None
@@ -158,7 +170,8 @@ def _extract(suffix,data,stopped=None):
     if not text.strip():raise ValueError("未提取到可读文字，扫描件需先进行 OCR / No extractable text; scanned documents need OCR")
     text=text.replace("\x00","")
     if len(text)>MAX_EXTRACTED:raise ValueError("Extracted text exceeds 2,000,000 characters")
-    return text.replace("\r\n","\n").replace("\r","\n")
+    text=text.replace("\r\n","\n").replace("\r","\n")
+    return IndexedWord(text,index) if index is not None else text
 
 
 def with_range(item,start,end):

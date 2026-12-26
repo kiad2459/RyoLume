@@ -10,7 +10,7 @@ class BrandMigrationTests(unittest.TestCase):
     def test_msi_source_retains_install_identity_but_migrates_shortcuts(self):
         with tempfile.TemporaryDirectory(prefix="brand-wix-fixture-") as tmp:
             base=Path(tmp);payload=base/"payload"
-            for f in ("runtime/pythonw.exe","RyoLumeLauncher.pyw","assets/branding/ryolume/plume.ico","assets/branding/ryolume/desktop-wordmark.ico"):
+            for f in ("runtime/pythonw.exe","RyoLumeLauncher.pyw","LumeGlide.exe","LumeGlide.launcher.cfg","assets/branding/ryolume/plume.ico","assets/branding/ryolume/desktop-wordmark.ico"):
                 path=payload/f;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(b"fixture")
             dist=payload/".deps"/"langchain-1.0.dist-info";dist.mkdir(parents=True)
             (dist/"METADATA").write_text("Metadata-Version: 2.1\nName: langchain\nVersion: 1.0\n",encoding="utf8")
@@ -32,7 +32,12 @@ class BrandMigrationTests(unittest.TestCase):
             shortcuts=lookup(".//w:Component[@Id='Shortcuts']")
             self.assertEqual(shortcuts.get("Guid"),old("shortcuts-lumeglide"))
             self.assertNotEqual(shortcuts.get("Guid"),old("shortcuts"))
+            native_file=lookup(".//w:File[@Source='"+str(payload/"LumeGlide.exe")+"']")
+            if native_file is None:
+                native_file=next(f for f in xml.findall(".//w:File",ns) if f.get("Source","").endswith("LumeGlide.exe"))
             for item in shortcuts.findall("w:Shortcut",ns):
+                self.assertEqual(item.get("Target"),"[#"+native_file.get("Id")+"]")
+                self.assertIsNone(item.get("Arguments"))
                 self.assertEqual(item.get("Name"),visible)
                 self.assertEqual(item.get("Description"),"LumeGlide v"+VERSION)
             self.assertEqual(len(shortcuts.findall("w:Shortcut",ns)),2)

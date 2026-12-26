@@ -108,7 +108,17 @@ class RetryTransport(httpx.BaseTransport):
             if self.stopped():raise AgentCancelled("任务已停止")
             if self.before_attempt:self.before_attempt(request)
             try:
-                response=self.inner.handle_request(request)
+                wire=request
+                limit=request.extensions.pop("budget_limit",None)
+                if limit:
+                    # Keep the original request intact across a bounded retry.
+                    import json
+                    payload=json.loads(request.content)
+                    payload[limit[0]]=limit[1]
+                    headers=request.headers.copy()
+                    headers.pop("content-length",None)
+                    wire=httpx.Request(request.method,request.url,headers=headers,json=payload,extensions=request.extensions)
+                response=self.inner.handle_request(wire)
             except Exception as exc:
                 if self.after_error:self.after_error(exc)
                 raise

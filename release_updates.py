@@ -146,7 +146,9 @@ def choose_release(releases,current,include_preview=True,only_preview=False, *, 
             match=_DIGEST.fullmatch(digest) if isinstance(digest,str) else None
             asset={"name":name,"size":n,"sha256":match.group(1).lower() if match else None,"url":url}
             break
-    status="switch_available" if version_key(version)<=cur else "available"
+    # Independent MSI channels are never in-place updates, even if the other
+    # channel has a numerically higher version.
+    status="switch_available" if not same_family else "available"
     return {"status":status,"current":current,"version":version,"tag":tag,"page":page,
             "prerelease":bool(r.get("prerelease")) or preview_version(version_key(tag)),"notes":str(r.get("body") or "")[:12000],"asset":asset}
 

@@ -42,6 +42,10 @@ class OneClickUpdaterTests(unittest.TestCase):
             self.assertFalse(portable_root(root,'0.4.2.06beta',profile,root/'runtime'/'pythonw.exe',root/'RyoLumeLauncher.pyw'))
             self.assertFalse(portable_root(root,'0.4.2.05beta',root/'data',root/'runtime'/'pythonw.exe',root/'RyoLumeLauncher.pyw'))
             self.assertFalse(portable_root(root,'0.4.2.05beta',profile,p/'other.exe',root/'RyoLumeLauncher.pyw'))
+            (root/'LumeGlide.exe').touch()
+            self.assertFalse(portable_root(root,'0.4.2.05beta',profile,root/'LumeGlide.exe',root/'RyoLumeLauncher.pyw'))
+            (root/'LumeGlide.launcher.cfg').touch()
+            self.assertTrue(portable_root(root,'0.4.2.05beta',profile,root/'LumeGlide.exe',root/'RyoLumeLauncher.pyw'))
 
     def make_zip(self, target, version='0.4.2.06beta', extra=()):
         with zipfile.ZipFile(target,'w') as z:
@@ -56,6 +60,17 @@ class OneClickUpdaterTests(unittest.TestCase):
                 with self.assertRaises(ValueError):extract_portable(source,candidate,'0.4.2.06beta')
                 self.assertEqual(list(candidate.iterdir()),[])
             self.assertFalse((p/'escape.txt').exists())
+
+    def test_native_launcher_pair_required_in_zip(self):
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td);source=p/'new.zip';candidate=p/'candidate';candidate.mkdir()
+            self.make_zip(source,extra=[('RyoLume/LumeGlide.exe',b'fixture')])
+            with self.assertRaisesRegex(ValueError,'Incomplete native launcher'):
+                extract_portable(source,candidate,'0.4.2.06beta')
+            self.assertEqual(list(candidate.iterdir()),[])
+            self.make_zip(source,extra=[('RyoLume/LumeGlide.exe',b'fixture'),('RyoLume/LumeGlide.launcher.cfg',b'fixture')])
+            records=extract_portable(source,candidate,'0.4.2.06beta')
+            self.assertIn('LumeGlide.exe',[r['path'] for r in records])
 
     @unittest.skipUnless(os.name=='nt','Windows worker')
     def test_actual_portable_worker_preflight(self):

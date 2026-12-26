@@ -14,6 +14,10 @@ from urllib.parse import urlsplit
 from permission_policy import MODES, DEFAULT_MODES, STRICT
 from version_info import APP_VERSION
 from appearance_assets import normalize_preferences
+from agent_governance import normalize_config as normalize_agent_guard
+from task_metrics import SOFT_DEFAULTS, explicit_limits
+from task_execution import normalize_task_engine_config
+from multi_agent_scheduler import normalize_multi_agent_config
 
 CONFIG_VERSION=2
 PROVIDER_KINDS={
@@ -76,7 +80,11 @@ def default_config():
         "update_channel":"stable",
         "dismissed_release_notice":"",
         "general":{"language":"zh-CN","startup":"new_chat","max_tool_calls":12,"personality":"natural","custom_style":"","warm_tool_runtime":False,"close_behavior":"ask"},
-        "budgets":{"max_model_requests":12,"max_total_tokens":50000,"max_seconds":300},
+        "budgets":dict(SOFT_DEFAULTS),
+        "budget_policy":{"version":1,"hard":[]},
+        "agentGuard":normalize_agent_guard(),
+        "taskEngine":normalize_task_engine_config(),
+        "multiAgent":normalize_multi_agent_config(),
         "appearance":{"theme":"system","font_size":16,"density":"comfortable","sidebar_visible":True,"accent_color":"#6B5BA8",**normalize_preferences({})},
         "permissions":{"default_mode":STRICT},
         "providers":providers,
@@ -246,6 +254,18 @@ def normalize_config(raw):
     out["budgets"]["max_model_requests"]=_int(budgets.get("max_model_requests"),12,1,100)
     out["budgets"]["max_total_tokens"]=_int(budgets.get("max_total_tokens"),50000,500,2_000_000)
     out["budgets"]["max_seconds"]=_int(budgets.get("max_seconds"),300,10,3600)
+    guard=raw.get("agentGuard")
+    policy=raw.get("budget_policy")
+    current=isinstance(policy,dict) and policy.get("version")==1
+    # .12 persisted the full enforcing factory configuration. Migrate only
+    # stock guard settings, keeping customized profiles and ceilings intact.
+    normalized=normalize_agent_guard(guard or None)
+    if not current and normalized==normalize_agent_guard({}) and (not guard or set(guard)==set(normalized)):
+        normalized=normalize_agent_guard()
+    out["agentGuard"]=normalized
+    out["budget_policy"]["hard"]=explicit_limits(out["budgets"], normalized, policy.get("hard") if current else ())
+    out["taskEngine"]=normalize_task_engine_config(raw.get("taskEngine"))
+    out["multiAgent"]=normalize_multi_agent_config(raw.get("multiAgent"))
     appearance=raw.get("appearance") if isinstance(raw.get("appearance"),dict) else {}
     out["appearance"]["theme"]=appearance.get("theme") if appearance.get("theme") in THEMES else "system"
     accent=appearance.get("accent_color")

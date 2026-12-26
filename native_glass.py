@@ -49,7 +49,10 @@ def _apply(hwnd,mode,dark,dwm):
 def apply_native_material(hwnd,mode,dark=False):
     if sys.platform!="win32" or not hwnd:return {"mode":"opaque","fallback":True}
     try:
-        dwm=ctypes.windll.dwmapi
+        # Own the ctypes function wrappers. windll.dwmapi caches _FuncPtr
+        # objects globally; pywebview uses a distinct MARGINS class when
+        # creating another window, so changing that shared argtypes breaks it.
+        dwm=ctypes.WinDLL("dwmapi",use_last_error=True)
         dwm.DwmSetWindowAttribute.argtypes=[wintypes.HWND,wintypes.DWORD,ctypes.c_void_p,wintypes.DWORD]
         dwm.DwmExtendFrameIntoClientArea.argtypes=[wintypes.HWND,ctypes.POINTER(_Margins)]
         enabled=wintypes.BOOL()

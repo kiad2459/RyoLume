@@ -297,10 +297,14 @@ def _organize(t,a,stop):
             _record(t,detail)
             raise OSError(detail) from exc
         raise
+    receipts=[dict(id=secrets.token_hex(16),kind="moved",path=dst.relative_to(t.root).as_posix(),
+                   source=src.relative_to(t.root).as_posix(),sha256=digest,size=sizes[dst])
+              for src,dst,digest in done]
+    if callable(getattr(t,"receipt_batch",None)):
+        t.receipt_batch(receipts)
+    elif callable(getattr(t,"receipt",None)):
+        for item in receipts:t.receipt(item)
     for src,dst,digest in done:
-        if callable(getattr(t,"receipt",None)):
-            t.receipt(dict(id=secrets.token_hex(16),kind="moved",path=dst.relative_to(t.root).as_posix(),
-                           source=src.relative_to(t.root).as_posix(),sha256=digest,size=sizes[dst]))
         _record(t,f"移动 {src.relative_to(t.root)} → {dst.relative_to(t.root)} · SHA-256 {digest}")
     return f"已移动 {len(done)} 个文件，逐一校验 SHA-256 一致。"
 

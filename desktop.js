@@ -13,7 +13,7 @@ for(const [k,[zh,en,d,e]] of Object.entries(permissionLabels)){
  const card=document.querySelector('[data-mode="'+k+'"]');
  card.querySelector('h4').textContent=zh;card.querySelector('p').textContent=d;$('modeCards').append(card);
 }
-Object.assign(I18N_EN,{'扩展':'Extensions','返回对话':'Back to chat','添加供应商':'Add provider','停止':'Stop','用量来源':'Usage source','只读模式不允许执行命令':'Commands are disabled in read-only mode','也可在对话输入框旁逐任务选择。只读模式不会写入或执行命令。':'Change this per task below the input. Read-only blocks writes and commands.','工作区':'Workspace','本地终端':'Local terminal','切换模型':'Switch model','在本地执行 PowerShell 命令':'Run a local PowerShell command','模型与供应商设置':'Model and provider settings'});
+Object.assign(I18N_EN,{'智能体工作室（实验）':'Agent Studio (Experimental)','扩展':'Extensions','返回对话':'Back to chat','添加供应商':'Add provider','停止':'Stop','用量来源':'Usage source','只读模式不允许执行命令':'Commands are disabled in read-only mode','也可在对话输入框旁逐任务选择。只读模式不会写入或执行命令。':'Change this per task below the input. Read-only blocks writes and commands.','工作区':'Workspace','本地终端':'Local terminal','切换模型':'Switch model','在本地执行 PowerShell 命令':'Run a local PowerShell command','模型与供应商设置':'Model and provider settings'});
 function approvalDisplay(s){
  for(const [k,[zh,en,d,e]] of Object.entries(permissionLabels)){
   if(s.startsWith('执行权限：'+k))return tr('执行权限：'+zh+'\n'+d,'Permission: '+en+'\n'+e)+'\n'+s.split('\n').slice(2).join('\n').replace('工作区：',tr('工作区：','Workspace: ')).replace('授权仅当前窗口会话内有效，可随时在“Agent 与权限”中查看和撤销。',tr('授权仅当前窗口会话内有效，可随时在“Agent 与权限”中查看和撤销。','This window only. Revoke in Agent & permissions.'));

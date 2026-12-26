@@ -10,7 +10,15 @@ import time
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
-PYTHON = Path(sys.executable).with_name("python.exe") if os.name == "nt" else Path(sys.executable)
+def _python_executable():
+    executable=Path(sys.executable)
+    if os.name!="nt":return executable
+    # Native in-process product host is not a standalone Python CLI.
+    if executable.name.casefold()=="lumeglide.exe":
+        return executable.parent/"runtime"/"python.exe"
+    return executable.with_name("python.exe")
+
+PYTHON = _python_executable()
 
 
 def exchange(cfg, token="", call=None, stopped=lambda:False):

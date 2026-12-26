@@ -155,6 +155,82 @@ class JournalEntryPointTests(unittest.TestCase):
                 no_resume=bridge.start_task("/resume",options,cid)
                 self.assertIn("No interrupted task",no_resume["error"])
 
+    def test_completed_move_receipts_survive_resume_and_detect_changes(self):
+        import time
+        from desktop_shell import Bridge
+        from credential_store import InMemoryCredentialStore
+        from permission_policy import STRICT
+        from tool_plugins import ToolRegistry
+        from agent_engine import IncompleteAnswer
+        for scenario in ("unchanged","changed","unsettled"):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as td:
+                root=Path(td).resolve();ws=root/"work";ws.mkdir();data=root/"data"
+                (ws/"a.txt").write_text("a",encoding="utf8")
+                (ws/"b.txt").write_text("b",encoding="utf8")
+                backend=InMemoryCredentialStore()
+                bridge=Bridge(data_dir=data,credential_backend=backend)
+                bridge.add_workspace(str(ws))
+                bridge.save_provider({"id":"fixture","kind":"custom","name":"Fixture","base_url":"http://127.0.0.1:12345/v1","credential_mode":"none","selected_model":"fixture"})
+                cid=bridge.create_conversation(str(ws))["conversation"]["id"]
+                options={"workspace":str(ws),"mode":STRICT,"provider_id":"fixture","model":"fixture","use_mcp":False}
+                moves={"action":"organize_files","moves":[{"source":"a.txt","destination":"done/a.txt"},{"source":"b.txt","destination":"done/b.txt"}]}
+                def wait(kind):
+                    end=time.monotonic()+10
+                    while time.monotonic()<end:
+                        for event in bridge.poll():
+                            if event.get("kind")==kind:return event
+                        time.sleep(.02)
+                    self.fail("Missing event "+kind)
+                def first(prompt,endpoint,tools,log,*a,**kw):
+                    reg=ToolRegistry(tools,log,tools.stopped)
+                    reg.execute(moves)
+                    # The proof must exist before finish_turn writes the reply.
+                    cp=bridge._history.load(cid)["checkpoint"]
+                    self.assertEqual(cp["state"],"running")
+                    self.assertEqual(len(cp["evidence"]["moves"]),2)
+                    self.assertEqual({m["sources"][0] for m in cp["evidence"]["moves"]},{"a.txt","b.txt"})
+                    raise IncompleteAnswer("connection failed after move")
+                with patch("desktop_shell.agent_run",side_effect=first):
+                    r=bridge.start_task("organize files",options,cid);self.assertTrue(r.get("ok"),r)
+                    bridge.answer(wait("approval")["id"],True)
+                    self.assertEqual(wait("done")["state"],"failed")
+                self.assertTrue((ws/"done/a.txt").exists())
+                # Simulate a hard process exit after receipt persistence but
+                # before finish_turn: no final assistant message exists.
+                saved=bridge._history.load(cid)
+                saved["messages"].pop()
+                saved["checkpoint"]["state"]="running"
+                bridge._history.save(saved)
+                if scenario=="changed":(ws/"b.txt").write_text("recreated",encoding="utf8")
+                if scenario=="unsettled":
+                    jp=data/"task-journals"/(r["task_id"]+".json")
+                    record=json.loads(jp.read_text("utf8"))
+                    record["operations"][0]["state"]="started"
+                    record["state"]="running"
+                    jp.write_text(json.dumps(record),encoding="utf8")
+                bridge=Bridge(data_dir=data,credential_backend=backend)
+                calls=[]
+                def resumed(prompt,endpoint,tools,log,*a,**kw):
+                    reg=ToolRegistry(tools,log,tools.stopped)
+                    calls.append(reg.execute(moves))
+                    return "Checked previous task."
+                with patch("desktop_shell.agent_run",side_effect=resumed):
+                    r=bridge.start_task("/resume",options,cid);self.assertTrue(r.get("ok"),r)
+                    self.assertEqual(wait("done")["state"],"complete" if scenario=="unchanged" else "paused")
+                self.assertTrue(calls and "Do not replay" in calls[0])
+                self.assertEqual((ws/"done/a.txt").read_text(),"a")
+                self.assertEqual((ws/"done/b.txt").read_text(),"b")
+
+    def test_receipt_persistence_failure_blocks_further_dispatch(self):
+        from tool_plugins import ToolRegistry
+        from unittest.mock import Mock
+        class Executor:
+            file_receipt_failed=True
+            act=Mock()
+        reg=ToolRegistry(Executor(),lambda text:None,lambda:False)
+        self.assertIn("do not retry",reg.execute({"action":"write_file","path":"x.txt","content":"new"}))
+        Executor.act.assert_not_called()
+
     def test_storage_failure_does_not_execute(self):
         from tool_plugins import ToolRegistry
         from unittest.mock import Mock

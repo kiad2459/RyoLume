@@ -25,11 +25,14 @@ function Verified-Launcher([string]$version){
     $source=[IO.File]::ReadAllText($info)
     $pattern='(?m)^APP_VERSION\s*=\s*"'+[regex]::Escape($version)+'"\s*$'
     if($source -notmatch $pattern){throw 'Installed version did not match selected release.'}
-    return @{root=$root;entry=$entry;python=$python}
+    $native=Join-Path $root 'LumeGlide.exe';$nativeCfg=Join-Path $root 'LumeGlide.launcher.cfg'
+    if((Test-Path -LiteralPath $native -PathType Leaf) -xor (Test-Path -LiteralPath $nativeCfg -PathType Leaf)){throw 'Incomplete native launcher.'}
+    return @{root=$root;entry=$entry;python=$python;native=$native;useNative=(Test-Path -LiteralPath $native -PathType Leaf)}
 }
 function Start-Verified($v){
     $info=Verified-Launcher $v
-    Start-Process -FilePath $info.python -ArgumentList @('-I','-B',('"'+$info.entry+'"')) -WorkingDirectory $info.root
+    if($info.useNative){Start-Process -FilePath $info.native -WorkingDirectory $info.root}
+    else{Start-Process -FilePath $info.python -ArgumentList @('-I','-B',('"'+$info.entry+'"')) -WorkingDirectory $info.root}
 }
 function Check-Payload{
     if(!(Test-Path -LiteralPath $msi -PathType Leaf)){throw 'Installer missing.'}

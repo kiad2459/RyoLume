@@ -96,6 +96,21 @@ static class MonitorConsent {
             }finally{if(item!=0)Marshal.Release(item);}
         });
     }
+#if DEBUG
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint hwnd,out uint pid);
+    internal static GraphicsCaptureItem CreateSyntheticWindowItem(Form ownedForm){
+        if(!ownedForm.IsHandleCreated||ownedForm.IsDisposed||GetWindowThreadProcessId(ownedForm.Handle,out uint pid)==0||pid!=Environment.ProcessId)
+            throw new InvalidOperationException("Only the debug fixture's own window may be captured.");
+        return WithDesktopFactory(interop=>{
+            nint item=0;
+            try{
+                Guid iid=new("79C3F95B-31F7-4EC2-A464-632EF5D30760");
+                Marshal.ThrowExceptionForHR(interop.CreateForWindow(ownedForm.Handle,ref iid,out item));
+                return GraphicsCaptureItem.FromAbi(item)??throw new InvalidOperationException("Synthetic window item unavailable.");
+            }finally{if(item!=0)Marshal.Release(item);}
+        });
+    }
+#endif
     internal static void SelfCheck() {
         var box=new Rectangle(0,0,1920,1080);
         const string first=@"\\?\DISPLAY#MOCK_A#SYNTHETIC#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";

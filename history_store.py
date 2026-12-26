@@ -9,7 +9,9 @@ import os
 from pathlib import Path
 import re
 import threading
+import time
 import uuid
+import weakref
 
 ID_RE=re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MESSAGE_KINDS={"user","agent","tool","info","retry","event"}
@@ -56,6 +58,34 @@ def _clean_message(m):
 CHECKPOINT_STATES={"running","paused","budget_exceeded","failed","cancelled"}
 
 
+def _checkpoint_evidence(value):
+    """Local metadata only; never include file contents or model messages."""
+    if not isinstance(value,dict) or set(value)!={"files","moves"}:raise ValueError("Invalid checkpoint evidence")
+    out={}
+    for kind in ("files","moves"):
+        rows=value.get(kind,[])
+        if not isinstance(rows,list) or len(rows)>1024:
+            raise ValueError("Invalid checkpoint receipt count")
+        clean=[]
+        for row in rows:
+            # Use the same validation as displayed file receipts, but fail
+            # closed instead of silently dropping partial recovery evidence.
+            message=_clean_message({"kind":"agent","files":[row]})
+            if not message.get("files") or row["size"]<0:
+                raise ValueError("Invalid checkpoint receipt")
+            item=message["files"][0]
+            if kind=="moves":
+                sources=row.get("sources")
+                if (item.get("kind")!="moved" or not isinstance(sources,list)
+                        or not 1<=len(sources)<=1024
+                        or not all(isinstance(x,str) and 1<=len(x)<=400 for x in sources)):
+                    raise ValueError("Invalid move provenance")
+                item["sources"]=list(sources)
+            clean.append(item)
+        out[kind]=clean
+    return out
+
+
 def _checkpoint(value,messages):
     if not isinstance(value,dict):return None
     first=value.get("first")
@@ -64,8 +94,15 @@ def _checkpoint(value,messages):
             or value.get("state") not in CHECKPOINT_STATES
             or not re.fullmatch(r"[0-9a-f]{64}",str(value.get("scope","")))):
         return None
-    return dict(task_id=value["task_id"],first=first,scope=value["scope"],
-                state=value["state"],can_draft=value.get("can_draft") is True)
+    cp=dict(task_id=value["task_id"],first=first,scope=value["scope"],
+            state=value["state"],can_draft=value.get("can_draft") is True)
+    if "document" in value and re.fullmatch(r"t-\d+-[0-9a-f]{6}",str(value["document"])):
+        cp["document"]=value["document"]
+        cp["can_draft"]=False  # Never fall back to replaying a generic tool journal.
+    if "evidence" in value:
+        try:cp["evidence"]=_checkpoint_evidence(value["evidence"])
+        except (ValueError,TypeError,KeyError):cp["can_draft"]=False
+    return cp
 
 
 def scope_digest(scope):
@@ -103,10 +140,37 @@ def _workspace_key(value):
     try:return os.path.normcase(os.path.abspath(value))
     except (OSError,ValueError):return value
 
+class _SharedLock:
+    __slots__=("lock","__weakref__")
+    def __init__(self):
+        self.lock=threading.RLock()
+
+_DIR_LOCKS_GUARD=threading.Lock()
+_DIR_LOCKS=weakref.WeakValueDictionary()
+
+def _directory_lock(directory):
+    key=os.path.normcase(str(Path(directory).resolve()))
+    with _DIR_LOCKS_GUARD:
+        holder=_DIR_LOCKS.get(key)
+        if holder is None:
+            holder=_SharedLock()
+            _DIR_LOCKS[key]=holder
+        return holder
+
+def _replace_with_retry(src,dst,*,attempts=5):
+    for attempt in range(attempts):
+        try:
+            os.replace(src,dst)
+            return
+        except PermissionError:
+            if attempt>=attempts-1:raise
+            time.sleep(0.005*(attempt+1))
+
 class ConversationStore:
     def __init__(self,directory):
         self.directory=Path(directory);self.directory.mkdir(parents=True,exist_ok=True)
-        self._lock=threading.RLock()
+        self._lock_holder=_directory_lock(self.directory)
+        self._lock=self._lock_holder.lock
         self._summaries={}  # UI index only. Model context always loads the archive.
 
     def _path(self,cid):
@@ -127,27 +191,32 @@ class ConversationStore:
             if clean["id"]!=cid:raise ValueError("会话 ID 与文件名不一致")
             return clean
 
-    def save(self,conv):
+    def save(self,conv,*,durable=False):
         clean=normalize_conversation(conv)
         clean["updated_at"]=utc_now()
         with self._lock:
             p=self._path(clean["id"]);p.parent.mkdir(parents=True,exist_ok=True)
-            tmp=p.with_name(p.name+".tmp-"+str(os.getpid())+str(threading.get_ident()))
+            tmp=p.with_name(f"{p.name}.tmp-{os.getpid()}-{threading.get_ident()}-{uuid.uuid4().hex[:12]}")
             try:
-                tmp.write_text(json.dumps(clean,ensure_ascii=False,separators=(",",":"))+"\n",encoding="utf-8",newline="\n")
-                os.replace(tmp,p)
+                with tmp.open("w",encoding="utf-8",newline="\n") as stream:
+                    stream.write(json.dumps(clean,ensure_ascii=False,separators=(",",":"))+"\n")
+                    if durable:
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                _replace_with_retry(tmp,p)
                 self._summaries.pop(clean["id"],None)
             finally:
                 tmp.unlink(missing_ok=True)
         return clean  # normalize_conversation constructs a fresh, detached record.
 
     def ensure(self,cid,workspace,title="新对话"):
-        try:return self.load(cid)
-        except FileNotFoundError:
-            now=utc_now()
-            return self.save({"id":cid,"title":title,"workspace":_workspace_key(workspace),
-                              "created_at":now,"updated_at":now,"messages":[],"context_scope":None,
-                              "context_from_index":0,"usage":empty_usage()})
+        with self._lock:
+            try:return self.load(cid)
+            except FileNotFoundError:
+                now=utc_now()
+                return self.save({"id":cid,"title":title,"workspace":_workspace_key(workspace),
+                                  "created_at":now,"updated_at":now,"messages":[],"context_scope":None,
+                                  "context_from_index":0,"usage":empty_usage()})
 
     @staticmethod
     def _append(conv,kind,value,**extra):
@@ -165,14 +234,28 @@ class ConversationStore:
             self._append(conv,kind,value,**extra)
             return self.save(conv)
 
-    def begin_turn(self,conv,task_id,value,scope,*,can_draft=False):
+    def begin_turn(self,conv,task_id,value,scope,*,can_draft=False,evidence=None,document=None):
         """One atomic write. A crash leaves this turn isolated from model history."""
         with self._lock:
             conv=dict(conv,messages=list(conv["messages"]))
             conv["checkpoint"]=dict(task_id=task_id,first=len(conv["messages"]),
                 scope=scope_digest(scope),state="running",can_draft=bool(can_draft))
+            if document:conv["checkpoint"]["document"]=document
+            if evidence is not None:
+                conv["checkpoint"]["evidence"]=_checkpoint_evidence(evidence)
             self._append(conv,"user",value,local_only=True)
-            return self.save(conv)
+            return self.save(conv,durable=evidence is not None or document is not None)
+
+    def save_checkpoint_evidence(self,cid,task_id,scope,files,moves):
+        """Persist a complete verified batch before the tool returns."""
+        with self._lock:
+            conv=self.load(cid)
+            cp=conv.get("checkpoint")
+            if (not cp or cp["task_id"]!=task_id or cp["state"]!="running"
+                    or cp["scope"]!=scope_digest(scope)):
+                raise ValueError("Task checkpoint changed")
+            cp["evidence"]=_checkpoint_evidence({"files":files,"moves":moves})
+            return self.save(conv,durable=True)
 
     def finish_turn(self,cid,task_id,text,status,scope,start,*,private,files,usage):
         """Commit reply, evidence visibility, checkpoint and reported usage together."""
@@ -197,7 +280,7 @@ class ConversationStore:
                 cp["state"]=status
                 if private:cp["can_draft"]=False
             if usage is not None:self._accumulate(conv,usage)
-            return self.save(conv)
+            return self.save(conv,durable=bool(cp.get("document")))
 
     def rename(self,cid,title):
         with self._lock:

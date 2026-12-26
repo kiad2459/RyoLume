@@ -79,8 +79,12 @@ for d in sorted(bydir,key=lambda x:x.as_posix().casefold()):
  el(comp,'RemoveFolder',{'Id':hid('R',rel),'Directory':nodes[d].attrib['Id'],'On':'uninstall'})
 # Explicitly include a key path for non-advertised per-user shortcuts.
 c=el(install,'Component',{'Id':'Shortcuts','Guid':uid('shortcuts-lumeglide')})
+native='LumeGlide.exe' in ids
+assert native == ('LumeGlide.launcher.cfg' in ids), 'Incomplete native launcher'
 for where,id in [('RyoMenu','MenuLaunch'),('DesktopFolder','DesktopLaunch')]:
- el(c,'Shortcut',{'Id':id,'Directory':where,'Name':display_family,'Target':'[#'+ids['runtime/pythonw.exe']+']','Arguments':'-I -B "[#'+ids['RyoLumeLauncher.pyw']+']"','WorkingDirectory':'INSTALLFOLDER','Icon':'DesktopWordmark' if where=='DesktopFolder' else 'AppIcon','Description':'LumeGlide v'+version})
+ attrs={'Id':id,'Directory':where,'Name':display_family,'Target':'[#'+ids['LumeGlide.exe' if native else 'runtime/pythonw.exe']+']','WorkingDirectory':'INSTALLFOLDER','Icon':'DesktopWordmark' if where=='DesktopFolder' else 'AppIcon','Description':'LumeGlide v'+version}
+ if not native:attrs['Arguments']='-I -B "[#'+ids['RyoLumeLauncher.pyw']+']"'
+ el(c,'Shortcut',attrs)
 el(c,'RemoveFolder',{'Id':'RemoveMenu','Directory':'RyoMenu','On':'uninstall'})
 el(c,'RemoveFolder',{'Id':'RemoveEmptyWorkspace','Directory':'GeneratedWorkspace','On':'uninstall'})
 el(c,'RemoveFolder',{'Id':'RemoveEmptyInstallFolder','Directory':'INSTALLFOLDER','On':'uninstall'})

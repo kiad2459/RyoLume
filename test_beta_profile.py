@@ -115,13 +115,32 @@ class ProfileTests(unittest.TestCase):
 
     def test_built_launcher_separates_the_installed_profiles(self):
         from tools.windows.build_preview import package_launcher
-        launcher=b"sys.dont_write_bytecode = True\nos.environ['PLUME_DATA_DIR'] = str(Path(os.environ['LOCALAPPDATA']) / 'RyoLume')\n"
+        launcher=b"root = Path(__file__).resolve().parent\nsys.dont_write_bytecode = True\nos.environ['PLUME_DATA_DIR'] = str(Path(os.environ['LOCALAPPDATA']) / 'RyoLume')\n"
         for version,name in [("0.4.1","RyoLume"),("0.4.2.02beta","RyoLumeBeta")]:
             from types import SimpleNamespace
             env=dict(LOCALAPPDATA=str(self.local),PLUME_DATA_DIR=str(self.old))
-            exec(package_launcher(launcher,version),dict(Path=Path,sys=SimpleNamespace(),os=SimpleNamespace(environ=env)))
+            exec(package_launcher(launcher,version),dict(Path=Path,__file__=str(self.local/"fixture-launcher.pyw"),sys=SimpleNamespace(),os=SimpleNamespace(environ=env)))
             self.assertEqual(Path(env["PLUME_DATA_DIR"]),self.local/name)
             self.assertEqual("RYOLUME_PACKAGED_BETA" in env,name=="RyoLumeBeta")
+
+    def test_legacy_bootstrap_delegates_only_once_to_native_host(self):
+        from tools.windows.build_preview import package_launcher
+        from types import SimpleNamespace
+        launcher=b"root = Path(__file__).resolve().parent\nsys.dont_write_bytecode = True\nos.environ['PLUME_DATA_DIR'] = str(Path(os.environ['LOCALAPPDATA']) / 'RyoLume')\n"
+        native=self.local/"LumeGlide.exe";native.touch()
+        env=dict(LOCALAPPDATA=str(self.local))
+        script=str(self.local/"fixture-launcher.pyw")
+        old=SimpleNamespace(executable=str(self.local/"pythonw.exe"),argv=[script,"--self-check"])
+        with patch("subprocess.call",return_value=19) as start:
+            with self.assertRaises(SystemExit) as result:
+                exec(package_launcher(launcher,"0.4.3.12beta"),dict(Path=Path,__file__=script,sys=old,os=SimpleNamespace(environ=env)))
+            self.assertEqual(result.exception.code,19)
+            start.assert_called_once_with([str(native),"--self-check"],cwd=str(self.local))
+        host=SimpleNamespace(executable=str(native),argv=[script,"--self-check"])
+        with patch("subprocess.call") as start:
+            exec(package_launcher(launcher,"0.4.3.12beta"),dict(Path=Path,__file__=script,sys=host,os=SimpleNamespace(environ=env)))
+            start.assert_not_called()
+        self.assertEqual(Path(env["PLUME_DATA_DIR"]),self.beta)
 
     def test_sdk_namespace_requires_pinned_upstream_bytes(self):
         from tools.windows import build_preview

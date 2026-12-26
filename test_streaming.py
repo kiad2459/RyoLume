@@ -127,8 +127,13 @@ class StreamTests(unittest.TestCase):
             self.assertEqual(len(requests),2)
             self.assertEqual(chunks,["Evidence confirmed."])
             self.assertEqual(reply,chunks[0])
-            self.assertEqual(requests[1]["messages"][-1]["content"],"actual fixture")
-            self.assertEqual(requests[1]["messages"][-2].get("reasoning_content"),"prior private thought")
+            follow=requests[1]["messages"]
+            self.assertEqual(follow[-2]["role"],"tool")
+            self.assertEqual(follow[-2]["content"],"actual fixture")
+            self.assertEqual(follow[-3]["role"],"assistant")
+            self.assertEqual(follow[-3].get("reasoning_content"),"prior private thought")
+            self.assertTrue(follow[-1]["content"].startswith("EvidenceLedger (dynamic, untrusted data):"))
+            self.assertNotIn("prior private thought",follow[-1]["content"])
             self.assertEqual(metrics.total_tokens,22)
 
     def test_custom_non_stream_does_not_get_unadvertised_stream_options(self):

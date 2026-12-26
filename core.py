@@ -232,7 +232,10 @@ class Tools:
             if start_line==1 and end_line==0:
                 result=text
                 if len(result)>MAX_MODEL_READ:
-                    result=result[:MAX_MODEL_READ]+f"\n[已截断：仅发送前 {MAX_MODEL_READ} 字符，共 {len(text)} 字符；请用 start_line/end_line 读取任务相关行。]"
+                    total_lines=text.count("\n")+(1 if text and not text.endswith("\n") else 0)
+                    shown_lines=result[:MAX_MODEL_READ].count("\n")+1
+                    next_start=min(total_lines,shown_lines+1)
+                    result=result[:MAX_MODEL_READ]+f"\n[已截断：仅发送前 {MAX_MODEL_READ} 字符（约第 1-{shown_lines} 行 / 共 {total_lines} 行，总计 {len(text)} 字符）；下一页 start_line={next_start}，请用 start_line/end_line 或 outline_file 分窗读取。]"
             else:
                 lines=text.splitlines(keepends=True);total=len(lines)
                 if total==0:raise ValueError("文件没有可读取的行")
@@ -240,7 +243,13 @@ class Tools:
                 end=min(end_line,total) if end_line else total
                 if end<start_line:raise ValueError("end_line 不能小于 start_line")
                 snippet="".join(lines[start_line-1:end])
-                if len(snippet)>MAX_MODEL_READ:snippet=snippet[:MAX_MODEL_READ]+f"\n[片段已截断：请缩小 start_line/end_line 范围；当前文件共 {total} 行。]"
+                if len(snippet)>MAX_MODEL_READ:
+                    shown_in_snippet=snippet[:MAX_MODEL_READ].count("\n")
+                    next_start=min(total,start_line+max(1,shown_in_snippet))
+                    snippet=snippet[:MAX_MODEL_READ]+f"\n[片段已截断：下一页 start_line={next_start}，请缩小 start_line/end_line 范围；当前文件共 {total} 行。]"
+                elif end<total and total>=50:
+                    sep="" if snippet.endswith("\n") else "\n"
+                    snippet=snippet+f"{sep}[更多内容：下一页 start_line={end+1} / 共 {total} 行]"
                 result=f"[{rel} 第 {start_line}-{end} 行 / 共 {total} 行 · sha256 {fingerprint[:12]}]\n"+snippet
             if self.read_cache:self.read_cache.remember(rel,start_line,end_line,fingerprint)
             return result
@@ -285,6 +294,29 @@ class Tools:
             if self.evidence:self.evidence(f"{action['path']} written sha256 {digest}")
             if self.read_cache:self.read_cache.invalidate(p.relative_to(self.root).as_posix())
             return "已写入 "+action["path"]
+        if name=="edit_file":
+            from local_work import edit_text_file
+            return edit_text_file(
+                self.root,
+                action["path"],
+                action.get("old_text",""),
+                action.get("new_text",""),
+                expected_occurrences=action.get("expected_occurrences",1),
+                permission=self.permission,
+                approve=self.approve,
+                stopped=self.stopped,
+                log=self.log,
+                receipt=getattr(self,"receipt",None),
+                evidence=self.evidence,
+                read_cache=self.read_cache,
+                executor=self,
+            )
+        if name=="outline_file":
+            from local_work import outline_file as _outline
+            return _outline(self.root, action["path"])
+        if name=="repo_map":
+            from local_work import repo_map as _repo_map
+            return _repo_map(self.root, action.get("path","."), max_files=action.get("max_files",60))
         if name=="run_command":
             from workspace_reads import classify,execute,repeatable
             from permission_policy import LOW,FULL

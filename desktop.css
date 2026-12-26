@@ -111,6 +111,22 @@ body.terminal #input{font-family:Consolas,monospace}
 @starting-style{#choice:popover-open{opacity:0;transform:translateY(-4px)}#choice[data-opens=up]:popover-open{transform:translateY(4px)}}
 .menu-popup:not([hidden]){animation:menu-enter .15s ease-out}
 @keyframes menu-enter{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+#moreBtn{display:flex;align-items:center;gap:5px;position:relative;min-height:29px;white-space:nowrap}
+#moreBtn>.glyph{width:16px;height:16px;flex:none}
+#moreBtn>.dropdown-chevron{width:12px;height:12px}
+#menu-more{top:auto;bottom:calc(100% + 7px);left:0;min-width:0;width:min(184px,calc(var(--sidebar-width) - 25px));padding:5px;box-sizing:border-box}
+#menu-more:not([hidden]){animation-name:footer-menu-enter}
+@keyframes footer-menu-enter{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+#menu-more .menu-item{display:flex;align-items:center;gap:7px;width:100%;height:auto;min-height:32px;text-align:left;padding:7px 8px;white-space:normal;overflow-wrap:anywhere}
+#menu-more .menu-item>.glyph,#menu-more .menu-item>svg{flex:0 0 17px;width:17px;height:17px}
+#menu-more .more-state{margin-left:auto;flex:none;color:var(--muted);font-size:.68rem}
+#moreBtn .more-notices{display:flex;position:absolute;right:0;top:1px;gap:2px;pointer-events:none}
+#moreUpdateDot,#moreBetaDot,#menu-more #updateDot,#menu-more #updateBetaDot{display:block;position:static;width:7px;height:7px;flex:none;background:var(--accent);border-radius:50%;box-shadow:0 0 0 1px var(--card)}
+#moreBetaDot,#menu-more #updateBetaDot{background:#b98636}
+html[data-theme="dark"] #moreBetaDot,html[data-theme="dark"] #menu-more #updateBetaDot{background:#edb86a}
+#moreBtn .more-notices>[hidden],#menu-more .more-row-notices>[hidden]{display:none!important}
+#menu-more .more-row-notices{display:flex;gap:2px}
+#moreBtn.has-update{color:var(--accent)}
 @media(prefers-reduced-motion:reduce){.dropdown-chevron,#choice{transition:none!important}.menu-popup{animation:none!important}}
 #accentChoices{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .accent-choice{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;border:1px solid transparent;padding:4px}

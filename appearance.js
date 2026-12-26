@@ -9,8 +9,8 @@ Object.assign(I18N_EN,{'显示器授权':'Monitor authorization','尚未记住�
  Object.assign(I18N_EN,{'录屏演示模式':'Recording demo mode','录屏演示 · 静态背景':'Recording demo · static backdrop','进入录屏演示':'Enter recording demo','恢复实时折射':'Resume live refraction','主动启用后先停止实时桌面采集，仅在 GPU 中保留最后一帧；软件界面和动画仍动态，冻结的桌面背景可随玻璃参数重新渲染。开启前请确保桌面帧中无敏感内容。':'When explicitly enabled, live capture stops first. The last frame remains only in GPU memory; UI animation continues and glass parameters can redraw the static backdrop. Ensure no sensitive content is visible on the desktop before enabling.'});
  // Local appearance preview; commit completed edits atomically, never on every drag frame.
 let materialDraft=null, materialImages={}, materialSaved={}, materialKey='', selectedSlot='global';const wallpaperLumas=new Map(),wallpaperSizes=new Map();
-Object.assign(I18N_EN,{'签名下划线流光':'Animate signature underline'});
-const AP_DEFAULT={signature_id:'',signature_presets:[],signature_flow:true,signature_startup:true,signature_sidebar:true,signature_animate:true,background_mode:'default',backgrounds:{},material:50,native_acrylic:true,glass_scope:'layered',optical_profile:'auto',optical_target:0,background_shade:25,font_contrast:72,glass_blur:50,glass_refraction:70,background_rendering:false,background_fit:'cover',background_x:50,background_y:50,nickname:''};
+Object.assign(I18N_EN,{'签名下划线流光':'Animate signature underline','界面材质':'Interface material','默认实色不透明；玻璃可随时调节，保留上次保存的设置。':'Solid by default; glass is adjustable and saved preferences are kept.','实色不透明':'Solid opaque','透明玻璃':'Transparent glass','当前为实色；切换透明玻璃后生效':'Solid material; takes effect in glass mode'});
+const AP_DEFAULT={signature_id:'',signature_presets:[],signature_flow:true,signature_startup:true,signature_sidebar:true,signature_animate:true,background_mode:'default',backgrounds:{},material:100,native_acrylic:false,glass_scope:'layered',optical_profile:'auto',optical_target:0,background_shade:25,font_contrast:72,glass_blur:50,glass_refraction:70,background_rendering:false,background_fit:'cover',background_x:50,background_y:50,nickname:''};
 let signatureCache=null,signatureCacheId='',signatureFetchId='';
 function renderPersonalSignature(d){
  const brand=document.querySelector('#sidebar .brand');if(!brand)return;
@@ -139,7 +139,7 @@ function syncNativeGlass(d,force=false){
   root.dataset.nativeGlass=solidFallback?'fallback':r.mode;
   updateGlassBlurHint();
   const status=$('nativeMaterialStatus');
-  if(status)status.textContent=solidFallback?(nativeMaterialFailures>=2?tr('桌面合成不可用，暂时使用实色；重新聚焦将重试','Desktop composition unavailable; using solid colors. Refocus to retry.'):tr('桌面合成暂不可用，正尝试恢复','Desktop composition temporarily unavailable; attempting recovery')):
+  if(status)status.textContent=materialDraft?.material===100?tr('实色不透明','Solid opaque'):solidFallback?(nativeMaterialFailures>=2?tr('桌面合成不可用，暂时使用实色；重新聚焦将重试','Desktop composition unavailable; using solid colors. Refocus to retry.'):tr('桌面合成暂不可用，正尝试恢复','Desktop composition temporarily unavailable; attempting recovery')):
    r.fallback?tr('系统磨砂不可用，已改为透明玻璃','System blur unavailable. Using clear glass.'):
    r.mode==='acrylic'?tr('系统 Acrylic 模糊（固定档）','System Acrylic blur (fixed level)'):
    r.mode==='clear'?tr('原生桌面透视','Native desktop view'):r.mode==='optical'?tr('GPU 实时桌面玻璃','GPU live desktop glass'):tr('应用内部材质','In-app material');
@@ -150,6 +150,7 @@ function syncNativeGlass(d,force=false){
 function updateGlassBlurHint(){
  const hint=$('glassBlurHint');if(!hint||!materialDraft)return;
  const d=materialDraft,active=opticalState?.state==='active';
+ if(d.material===100){hint.textContent=tr('当前为实色；切换透明玻璃后生效','Solid material; takes effect in glass mode');return;}
  const value=Number(d.glass_blur??0);
  hint.textContent=value+'% · '+(d.background_mode!=='default'?tr('图片背景模糊，可连续调整','Image backdrop: continuously adjustable'):
  active?opticalState.demo_state==='demo'?tr('GPU 静态桌面帧磨砂，可连续调整','GPU frozen backdrop frost: continuously adjustable'):tr('GPU 桌面磨砂，可连续调整','GPU desktop frost: continuously adjustable'):
@@ -158,6 +159,21 @@ function updateGlassBlurHint(){
 }
 let opticalState={available:false,state:'idle',remembered:false,auto_restore:false},opticalPoll=null,opticalSettingKey='',opticalStartupRequested=false,opticalBusy=false;
 function opticalEligible(d){return !!d&&d.background_mode==='default'&&d.material>=0&&d.material<100&&(d.glass_refraction>0||d.glass_blur>0)}
+function opticalEligibilityReason(d,s,active){
+ if(opticalBusy)return tr('正在处理折射请求…','Processing the refraction request…');
+ if(active)return '';
+ if(!s.available){
+  if(s.detail==='helper_missing')return tr('原生光学组件缺失或校验失败。应用内玻璃仍可用。','Native optical component missing or unverified. In-app glass still works.');
+  if(s.detail==='requires_windows_2004')return tr('需要 Windows 10 2004 或更新版本。','Requires Windows 10 2004 or later.');
+  if(s.detail==='status_check_failed')return tr('未能读取光学状态，请重新进入外观以重试。','Could not read optical status. Reopen Appearance to retry.');
+  return tr('正在检查原生光学组件…','Checking the native optical component…');
+ }
+ if(!d)return tr('正在读取外观设置…','Reading appearance settings…');
+ if(d.background_mode!=='default')return tr('将背景布局改为「默认·桌面」才能折射真实桌面。','Choose Default · Desktop to refract the real desktop.');
+ if(!(d.material>=0&&d.material<100))return tr('将玻璃不透明度调到低于 100%。','Set glass opacity below 100%.');
+ if(!(d.glass_refraction>0||d.glass_blur>0))return tr('将玻璃模糊度或折射强度至少一项调到大于 0%。','Set glass blur or refraction above 0%.');
+ return '';
+}
 function renderOptical(){
  const active=['selecting','starting','active'].includes(opticalState.state);
  if(!$('opticalControls'))return;updateGlassBlurHint();
@@ -165,6 +181,7 @@ function renderOptical(){
  $('opticalStop').hidden=!active;
  $('opticalToggle').textContent=active?tr('停止桌面折射','Stop desktop refraction'):opticalState.remembered?tr('恢复已授权显示器','Restore authorised display'):tr('选择显示器并启用','Choose display and enable');
  $('opticalToggle').disabled=opticalBusy||!opticalState.available||(!active&&!opticalEligible(materialDraft));$('opticalFps').disabled=active||!opticalState.available;$('opticalProfile').disabled=active||!opticalState.available;
+ const eligibility=$('opticalEligibility');if(eligibility){const reason=opticalEligibilityReason(materialDraft,opticalState,active);eligibility.textContent=reason;eligibility.hidden=!reason;}
  $('opticalRememberStatus').textContent=opticalState.remembered?tr('已授权并记住本机显示器，可一键恢复。','This display is authorised and remembered; restore with one click.'):tr('尚未记住显示器。','No monitor remembered.');
  $('opticalRemember').textContent=opticalState.remembered?tr('重新授权此显示器','Reauthorise this display'):tr('授权并记住此显示器','Authorise and remember this display');
  $('opticalRemember').disabled=opticalBusy||active||!opticalState.available||!opticalEligible(materialDraft);
@@ -179,13 +196,15 @@ function renderOptical(){
  $('opticalDemoStatus').textContent=demonstration?tr('实时采集已停止；背景为 GPU 静态帧，窗口已恢复原有录屏属性。','Live capture stopped; frozen GPU backdrop. Original recording affinity restored.'):transition?tr('正在验证录屏与实时采集互斥…','Verifying that recording and live capture are mutually exclusive…'):tr('实时折射时窗口暂时从录屏排除；有真实渲染帧后可进入演示。','Live refraction excludes the window from recording; demo is available after a complete rendered frame.');
  $('opticalGpu').textContent=opticalState.adapter||tr('启用后显示实际使用的显卡','Actual GPU shown after enabling');$('opticalMetrics').textContent=demonstration?tr('实时采集已停止 · GPU 静态帧','Live capture stopped · GPU frozen frame'):(opticalState.metrics||'');
  const phase={selecting:opticalState.mode==='restore'?tr('正在恢复已授权显示器','Restoring authorised monitor'):opticalState.mode==='remember'?tr('等待显示器授权','Waiting for monitor authorisation'):tr('等待选择显示器','Selecting monitor'),starting:tr('正在初始化','Initializing'),rendering:tr('正在渲染','Rendering'),paused:tr('暂时暂停','Paused'),demo_freezing:tr('停止采集并冻结画面','Stopping capture and freezing frame'),demo:tr('录屏演示','Recording demo'),demo_resuming:tr('恢复捕获保护','Restoring capture protection'),failed:tr('异常停止','Failed'),idle:tr('已停止','Stopped')}[opticalState.phase||opticalState.state]||'';
- $('opticalStatus').textContent=[phase,(opticalState.detail==='requires_windows_2004'?tr('真实桌面折射需要 Windows 10 2004 或更新版本；应用内玻璃仍可用。','Desktop refraction requires Windows 10 2004 or newer. In-app glass still works.'):opticalState.detail==='helper_missing'?tr('未包含或无法校验原生光学组件；应用内玻璃仍可用。','Native optical component is missing or could not be verified. In-app glass still works.'):opticalState.detail),opticalState.consent_error].filter(Boolean).join(' · ');
+ $('opticalStatus').textContent=[phase,(opticalState.detail==='requires_windows_2004'?tr('真实桌面折射需要 Windows 10 2004 或更新版本；应用内玻璃仍可用。','Desktop refraction requires Windows 10 2004 or newer. In-app glass still works.'):opticalState.detail==='helper_missing'?tr('未包含或无法校验原生光学组件；应用内玻璃仍可用。','Native optical component is missing or could not be verified. In-app glass still works.'):opticalState.detail==='status_check_failed'?tr('光学状态读取失败。','Optical status unavailable.'):opticalState.detail),opticalState.consent_error].filter(Boolean).join(' · ');
 }
 async function refreshOptical(){
  try{const old=opticalState.state,r=await window.pywebview.api.optical_status();opticalState=r;renderOptical();
   if(['selecting','starting','active'].includes(r.state)){if(materialDraft){if(old!==r.state&&r.state==='active')syncNativeGlass(materialDraft,true);syncOpticalMaterial(materialDraft);}if(!opticalPoll)opticalPoll=setInterval(refreshOptical,800)}
   else{clearInterval(opticalPoll);opticalPoll=null;opticalSettingKey='';if(['selecting','starting','active'].includes(old)&&materialDraft){nativeMaterialKey='';syncNativeGlass(materialDraft,true);if(r.state==='failed')showToast(tr('桌面折射已安全停止。可在外观设置查看原因。','Desktop refraction stopped safely. See Appearance settings for details.'),'error',6500)}}
- }catch{}
+ }catch{
+  if(!['selecting','starting','active'].includes(opticalState.state)){opticalState={...opticalState,available:false,detail:'status_check_failed'};renderOptical();}
+ }
 }
 function opticalSurfaceGeometry(){
  const list=[],settings=!$('settingsView').hidden,selectors=settings?['#settingsView .settings-tab.active','#settingsView .primary','#settingsView .provider-card.active','#titlebar']:['#send:not(:disabled)','#newChat','#composer','#codexPick[aria-pressed=true]','.history-item.active','.message.user .bubble','#titlebar'];
@@ -244,6 +263,7 @@ function tryOpticalStartup(){
 }
 function renderMaterial(d,images){
  const root=document.documentElement, t=Math.max(0,Math.min(100,Number(d.material)))/100;
+ $('solidDesktop')?.setAttribute('aria-pressed',String(t===1));$('glassDesktop')?.setAttribute('aria-pressed',String(t<1));
  // Glass material is independent of custom image selection.
  root.dataset.brandMotion=String(d.signature_animate!==false);root.dataset.glassScope=d.glass_scope==='uniform'?'uniform':'layered';root.dataset.wallpaper=d.background_mode==='default'?(root.dataset.nativeBackdrop==='true'?'desktop':'glass-default'):d.background_mode;
  root.style.setProperty('--material-alpha',t);const legibility=Math.max(0,Math.min(1,Number(d.font_contrast??72)/100));const darkTheme=root.dataset.theme==='dark',plainBg=darkTheme?'#252431':'#FAF8F5',plainStrong=darkTheme?'#FFFFFF':'#10121C';root.style.setProperty('--readability-solid-ink',brandFit(brandMix(darkTheme?'#D6DAE5':'#454853',plainStrong,legibility),plainBg,plainStrong));root.style.setProperty('--readability-level',legibility);root.style.setProperty('--readability-weight',String(Math.round(400+160*legibility)));root.style.setProperty('--readability-rim-alpha',String(.18+.57*legibility));contrastWallpaper(d,images,t);if($('fontContrastValue'))$('fontContrastValue').textContent=Math.round(legibility*100)+'%';
@@ -324,7 +344,7 @@ function saveAppearanceDraft(notify=false){
  const job=async()=>{
   const patch=Object.fromEntries(Object.entries(snapshot).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(state.config.appearance[k])));
   if(Object.keys(patch).length){
-   const c=await savePrefs({appearance:patch},true);
+   const c=await savePrefs({appearance:patch},true,true);
    if(!c){if(status)status.textContent=tr('未保存，请重试','Not saved; retry');return false;}
    const unchanged=JSON.stringify(materialDraft)===JSON.stringify(snapshot);
    if(unchanged){materialDraft=null;materialKey='';syncPersonalAppearance(c.appearance);}
@@ -337,6 +357,21 @@ function saveAppearanceDraft(notify=false){
  const result=appearanceSaveQueue.then(job,job);
  appearanceSaveQueue=result.catch(()=>false);
  return result;
+}
+// The close action is also completion of a live-preview edit (e.g. input
+// without change). Drain both queues; retry explicit direct appearance writes,
+// then commit the latest draft, never a previous snapshot. On failure stay open.
+async function flushAppearanceForClose(){
+ for(let attempt=0;attempt<4;attempt++){
+  await appearanceSaveQueue;
+  await preferencesSaveQueue;
+  const direct=Object.fromEntries([...pendingDirectAppearance].map(([k,v])=>[k,v.value]));
+  if(Object.keys(direct).length&&!await savePrefs({appearance:direct},true))return false;
+  if(Object.keys(appearancePatch()).length&&!await saveAppearanceDraft())return false;
+  await appearanceSaveQueue;await preferencesSaveQueue;
+  if(!pendingDirectAppearance.size&&!Object.keys(appearancePatch()).length)return true;
+ }
+ return false;
 }
 function discardAppearanceDraft(){
  if(!materialDraft||!state.config)return;
@@ -354,6 +389,8 @@ function bindPersonalAppearance(){
   control.addEventListener('input',update);
   control.addEventListener('change',()=>{update();saveAppearanceDraft()});
  }
+ $('solidDesktop').onclick=()=>{if(materialDraft){Object.assign(materialDraft,{background_mode:'default',material:100});renderAppearanceControls();saveAppearanceDraft()}};
+ $('glassDesktop').onclick=()=>{if(materialDraft){Object.assign(materialDraft,{background_mode:'default',material:materialDraft.material>=100?50:materialDraft.material,native_acrylic:false});renderAppearanceControls();saveAppearanceDraft();syncNativeGlass(materialDraft,true)}};
  $('pureDesktop').disabled=document.documentElement.dataset.nativeBackdrop!=='true';
  $('pureDesktop').onclick=()=>{if(materialDraft&&document.documentElement.dataset.nativeBackdrop==='true'){Object.assign(materialDraft,{background_mode:'default',material:0,native_acrylic:false,glass_blur:0,glass_refraction:0,background_shade:0});renderAppearanceControls();saveAppearanceDraft();}};
  $('nativeAcrylic').onchange=()=>{if(materialDraft){materialDraft.native_acrylic=$('nativeAcrylic').checked;renderMaterial(materialDraft,materialImages);saveAppearanceDraft()}};

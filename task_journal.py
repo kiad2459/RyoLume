@@ -69,7 +69,11 @@ class TaskJournal:
                 # Never silently evict protected fingerprints at a size limit.
                 if len(self.inherited) > 2048:
                     raise ReplayReviewRequired("Recovery history is too large; review prior operations before retrying.")
-                self.inherited = list({(e["fingerprint"], e["effect"]):e for e in self.inherited}.values())
+                seen={}
+                for e in self.inherited:
+                    key=(e["fingerprint"],e["effect"])
+                    if key not in seen or e["state"]!="returned":seen[key]=e
+                self.inherited=list(seen.values())
         if self.path.exists():
             raise ValueError("Task journal already exists")
         self.record = {"schema": 1, "task_id": task_id, "conversation": self.conversation,
@@ -199,6 +203,9 @@ class TaskJournal:
 
     def goal_matches(self, text):
         return isinstance(text,str) and self.goal_fingerprint is not None and _digest(text)==self.goal_fingerprint
+
+    def has_uncertain_mutation(self):
+        return any(e["effect"]=="mutation" and e["state"]!="returned" for e in self.inherited)
 
     def recovery_summary(self):
         """Safe aggregate only: no names of files, commands or prior output."""

@@ -32,7 +32,8 @@ def portable_root(root,version,profile,executable=None,launcher=None,workspaces=
         if not version_key(version) or root==root.parent or untrusted_path(root) or (root/".git").exists():return False
         if profile.is_relative_to(root) or root.is_relative_to(profile):return False
         if any(Path(p).resolve().is_relative_to(root) for p in workspaces if p):return False
-        if executable not in (root/"runtime"/"python.exe",root/"runtime"/"pythonw.exe"):return False
+        if executable not in (root/"runtime"/"python.exe",root/"runtime"/"pythonw.exe",root/"LumeGlide.exe"):return False
+        if executable==root/"LumeGlide.exe" and (not (root/"LumeGlide.launcher.cfg").is_file() or untrusted_path(root/"LumeGlide.launcher.cfg")):return False
         if launcher not in (root/"RyoLumeLauncher.pyw",root/"bootstrap.pyw") and not (launcher.parent==root.parent and re.fullmatch(r"Launch-ChatGPT-Preview-[0-9]+\.pyw",launcher.name)):return False
         required=[root/"runtime"/"pythonw.exe",root/"RyoLumeLauncher.pyw",root/"PUBLIC-MANIFEST.json",root/"version_info.py"]
         if any(not p.is_file() or untrusted_path(p) for p in required):return False
@@ -69,6 +70,7 @@ def extract_portable(source,candidate,version):
             seen.add(key);total+=item.file_size
             if total>700*1024*1024:raise ValueError("Portable archive exceeds extraction limit.")
         if any(key not in seen for key in ("runtime/pythonw.exe","ryolumelauncher.pyw","public-manifest.json","version_info.py")):raise ValueError("Portable package is incomplete.")
+        if ("lumeglide.exe" in seen)!=("lumeglide.launcher.cfg" in seen):raise ValueError("Incomplete native launcher")
         for item in entries:
             rel=item.filename[len("RyoLume/"):];dest=candidate/rel
             if not dest.resolve().is_relative_to(candidate.resolve()) or untrusted_path(dest):raise ValueError("Unsafe portable destination.")
@@ -107,7 +109,8 @@ def write_json(path,value):
     tmp=path.with_suffix(".tmp");tmp.write_text(json.dumps(value,ensure_ascii=True),encoding="utf8");os.replace(tmp,path)
 
 def build_request(stage, source, digest, version,current,root,pid):
-    if not version_key(version) or not version_key(current) or version_key(version)<=version_key(current):raise ValueError("Invalid update version.")
+    if (not version_key(version) or not version_key(current) or version_key(version)<=version_key(current)
+            or preview_version(version_key(version))!=preview_version(version_key(current))):raise ValueError("Invalid in-family update version.")
     if type(pid) is not int or pid<=0 or len(digest)!=64:raise ValueError("Invalid update request.")
     if not source.is_file() or sha(source)!=digest:raise ValueError("Installer checksum changed.")
     dest=stage/"payload.msi";shutil.copyfile(source,dest)

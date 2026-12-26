@@ -165,12 +165,23 @@ def _run_selfcheck(window,bridge):
         check("beta_startup_and_sidebar_marks",window.evaluate_js("(()=>{const a=document.querySelector('#startupVeil .beta-badge'),b=document.querySelector('.brand .beta-badge');return !!a && !!b && a.textContent==='Beta' && b.textContent==='Beta' && document.querySelector('#startupVeil').getAttribute('aria-label').includes('Beta') && document.querySelector('.brand').getAttribute('aria-label').includes('Beta')})()")==expected_beta)
         check("beta_sidebar_badge_fits",not expected_beta or window.evaluate_js("(()=>{const a=document.querySelector('.brand'),b=a.querySelector('.beta-badge'),s=a.querySelector('svg'),r=a.getBoundingClientRect();return b.getBoundingClientRect().right<=r.right+1 && s.getBoundingClientRect().right<=b.getBoundingClientRect().left+1 && b.getBoundingClientRect().width>20})()"))
         _wait(window,"!$('updateDot').hidden && $('updateBtn').title.includes('999.0.0')",12,"local release fixture")
-        check("update_badge_next_to_settings",window.evaluate_js("$('updateBtn').previousElementSibling===$('settingsBtn') && !!$('updateBtn').getClientRects().length"))
+        check("update_badge_next_to_settings",window.evaluate_js("$('menu-more').contains($('settingsBtn')) && $('menu-more').contains($('updateBtn')) && $('menu-more').hidden && !$('moreUpdateDot').hidden && !!$('moreBtn').getClientRects().length"))
+        check("sidebar_more_three_actions",window.evaluate_js("Array.from($('menu-more').querySelectorAll('.menu-item'),x=>x.id).join(',')==='settingsBtn,companionMenuBtn,updateBtn'"))
+        window.evaluate_js("window.__moreRect=$('versionFoot').getBoundingClientRect().toJSON();$('moreBtn').click();true")
+        _wait(window,"!$('menu-more').hidden && $('moreBtn').getAttribute('aria-expanded')==='true'",3,"left footer opens")
+        time.sleep(.2)
+        check("sidebar_more_opens_upward_no_layout_jump",window.evaluate_js("(()=>{const p=$('menu-more').getBoundingClientRect(),b=$('moreBtn').getBoundingClientRect(),v=$('versionFoot').getBoundingClientRect();return p.bottom<=b.top&&p.left>=document.querySelector('#sidebar').getBoundingClientRect().left&&p.right<=document.querySelector('#sidebar').getBoundingClientRect().right&&Math.abs(v.x-window.__moreRect.x)<1&&Math.abs(v.y-window.__moreRect.y)<1})()"))
+        check("sidebar_more_keyboard_initial_focus",window.evaluate_js("document.activeElement===$('settingsBtn')"))
+        _wait(window,"!$('companionMenuBtn').disabled",5,"native companion menu readiness")
+        window.evaluate_js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));true")
+        check("sidebar_more_keyboard_next",window.evaluate_js("document.activeElement===$('companionMenuBtn')"))
+        window.evaluate_js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true")
+        check("sidebar_more_keyboard_close",window.evaluate_js("$('menu-more').hidden && $('moreBtn').getAttribute('aria-expanded')==='false' && document.activeElement===$('moreBtn')"))
         _wait(window,"!$(\'updateNudge\').hidden && $(\'updateNudgeText\').textContent.includes(\'999.0.0.01beta\')",5,"proactive update notification")
         check("update_notification_clickable",window.evaluate_js("$(\'updateNudgeOpen\').click();$(\'updateDialog\').open"))
         window.evaluate_js("$(\'updateClose\').click();true")
-        check("dual_channel_availability_notification",window.evaluate_js("!$('updateDot').hidden && !$('updateBetaDot').hidden && $('updateBtn').title.includes('999.0.0.01beta')"))
-        window.evaluate_js("$('updateBtn').click()")
+        check("dual_channel_availability_notification",window.evaluate_js("!$('updateDot').hidden && !$('updateBetaDot').hidden && !$('moreUpdateDot').hidden && !$('moreBetaDot').hidden && $('moreBtn').title.includes('999.0.0.01beta') && $('updateBtn').title.includes('999.0.0.01beta')"))
+        window.evaluate_js("$('moreBtn').click();$('updateBtn').click();true")
         check("update_dialog_has_verified_download",window.evaluate_js("$('updateDialog').open && $('updateStatus').textContent.includes('999.0.0') && !$('updateDownload').hidden && $('updateNotes').textContent==='Local update fixture'"))
         check("update_markdown_safely_rendered",window.evaluate_js("(()=>{const old=updateState.notes;updateState.notes='# Changes\\n- **Faster**\\n- Fixed\\n<script>alert(1)</script>';renderUpdate();const n=$('updateNotes'),ok=!!n.querySelector('h1')&&!!n.querySelector('li strong')&&!n.querySelector('script')&&!n.textContent.includes('# Changes')&&!n.textContent.includes('**Faster**');updateState.notes=old;renderUpdate();return ok})()"))
         check("both_update_versions_visible",window.evaluate_js("$('updateStable').textContent.includes('999.0.0') && $('updateBeta').textContent.includes('999.0.0.01beta')"))
@@ -264,7 +275,9 @@ def _run_selfcheck(window,bridge):
         window.evaluate_js("Array.from(document.querySelectorAll('.accent-choice')).find(b=>b.dataset.accentChoice==='#6B5BA8').click();true")
         _wait(window,"state.config.appearance.accent_color==='#6B5BA8'",5,"restore default accent")
         stage("personalization")
-        check("fresh_default_frosted",bridge._config_store.load()["appearance"]["material"]==50 and bridge._config_store.load()["appearance"]["native_acrylic"] is True)
+        check("fresh_default_solid",bridge._config_store.load()["appearance"]["material"]==100 and bridge._config_store.load()["appearance"]["native_acrylic"] is False)
+        window.evaluate_js("$('glassDesktop').click();true")
+        _wait(window,"state.config.appearance.material===50 && !state.config.appearance.native_acrylic",8,"glass enabled on demand")
         # Settings must be a transparent material, without duplicated chat underneath.
         check("settings_glass_columns_flush",window.evaluate_js("(()=>{const n=document.querySelector('.settingsNav').getBoundingClientRect(),b=$('settingsBody').getBoundingClientRect();return Math.abs(n.right-b.left)<2&&parseFloat(getComputedStyle($('settingsBody')).paddingLeft)<=14})()"))
         check("settings_transparent_shell",_get(window,"getComputedStyle($('settingsView')).backgroundColor")== "rgba(0, 0, 0, 0)" and _get(window,"getComputedStyle($('shell')).visibility")=="hidden")
@@ -351,9 +364,12 @@ def _run_selfcheck(window,bridge):
         _wait(window,"state.config.appearance.signature_id==="+json.dumps(saved_signature)+" && document.querySelector('#sidebar .personal-signature')?.dataset.id==="+json.dumps(saved_signature),6,"restore custom from library")
         check("signature_library_switch_persisted",bridge._config_store.load()["appearance"]["signature_id"]==saved_signature)
         window.evaluate_js("$('appearanceReset').click();$('appearanceApply').click();true")
-        _wait(window,"state.config.appearance.background_mode==='default' && state.config.appearance.material===50",6)
+        _wait(window,"state.config.appearance.background_mode==='default' && state.config.appearance.material===100 && !state.config.appearance.native_acrylic",6)
         check("appearance_reset_default",bridge._config_store.load()["appearance"]["nickname"]=="")
         # Regression: material is independent from the wallpaper slot.
+        # Opt in to glass after resetting to the intentionally opaque default.
+        window.evaluate_js("$('glassDesktop').click();true")
+        _wait(window,"state.config.appearance.material===50",8,"glass enabled after reset")
         window.evaluate_js("materialDraft.native_acrylic=false;$('materialSlider').value='6';$('materialSlider').dispatchEvent(new Event('input',{bubbles:true}));$('appearanceApply').click();true")
         _wait(window,"state.config.appearance.background_mode==='default' && state.config.appearance.material===6",6)
         check("default_canvas_glass_surface",_get(window,"getComputedStyle($('composer'),'::before').maskImage").count("linear-gradient")>=2)
@@ -364,6 +380,16 @@ def _run_selfcheck(window,bridge):
         # Actual helper idle lifecycle; never request or choose a desktop source during self-check.
         if bridge.optical_status().get("available"):
             _wait(window,"!$('opticalControls').hidden && !$('opticalToggle').disabled",8,"optical helper available")
+            # No capture source selected: verify visible guidance on the real
+            # WebView and recover eligibility without requiring a restart.
+            window.evaluate_js("window.__opticalDraftFixture={...materialDraft};materialDraft.material=100;renderAppearanceControls();true")
+            check("optical_disable_opacity_hint",_get(window,"$('opticalToggle').disabled&&!$('opticalEligibility').hidden&&$('opticalEligibility').textContent.includes('低于 100%')"))
+            window.evaluate_js("materialDraft.material=6;materialDraft.glass_blur=0;materialDraft.glass_refraction=0;renderAppearanceControls();true")
+            check("optical_disable_zero_strength_hint",_get(window,"$('opticalToggle').disabled&&!$('opticalEligibility').hidden&&$('opticalEligibility').textContent.includes('大于 0%')"))
+            window.evaluate_js("materialDraft.glass_refraction=70;materialDraft.background_mode='global';renderAppearanceControls();true")
+            check("optical_disable_image_hint",_get(window,"$('opticalToggle').disabled&&!$('opticalEligibility').hidden&&$('opticalEligibility').textContent.includes('默认·桌面')"))
+            window.evaluate_js("materialDraft=window.__opticalDraftFixture;delete window.__opticalDraftFixture;renderAppearanceControls();true")
+            check("optical_eligible_restores_controls",_get(window,"!$('opticalToggle').disabled&&$('opticalEligibility').hidden"))
             check("optical_startup_default_off_no_grant",_get(window,"$('opticalAuto').disabled && !$('opticalAuto').checked && !opticalState.remembered"))
             check("optical_consent_auto_rejected_without_grant","error" in bridge.optical_auto(True))
             check("recording_demo_disabled_without_a_verified_frame",_get(window,"$('opticalDemo').disabled && $('opticalDemoBadge').hidden") and "error" in bridge.optical_demo(True))
@@ -390,7 +416,7 @@ def _run_selfcheck(window,bridge):
         check("pure_desktop_preset",_get(window,"document.documentElement.dataset.wallpaper==='desktop' && Number(getComputedStyle(document.documentElement).getPropertyValue('--material-alpha'))===0"))
 
         window.evaluate_js("$('appearanceReset').click();$('appearanceApply').click();true")
-        _wait(window,"state.config.appearance.background_mode==='default' && state.config.appearance.material===50",6)
+        _wait(window,"state.config.appearance.background_mode==='default' && state.config.appearance.material===100 && !state.config.appearance.native_acrylic",6)
 
         check("voice_control_present_without_recording",_get(window,"$('voiceInput').getAttribute('aria-pressed')")== "false")
         check("local_voice_idle",bridge.voice_status()["state"]=="idle")
@@ -477,10 +503,10 @@ def _run_selfcheck(window,bridge):
         _wait(window,"document.body.classList.contains('sidebar-settled')",5,"sidebar collapsed")
         pos=_get(window,"""(()=>{
           const box=e=>e.getBoundingClientRect(),mid=r=>r.top+r.height/2;
-          const btn=box($('workspaceBtn')),nav=[...document.querySelectorAll('.menu-trigger')].map(box);
+          const btn=box($('workspaceBtn')),nav=[...document.querySelectorAll('#titlebar .menubar .menu-trigger')].map(box);
           const brand=box(document.querySelector('.titlebar-brand'));
           return {width:innerWidth,dpi:devicePixelRatio,offset:Math.max(...nav.map(r=>Math.abs(mid(btn)-mid(r)))),
-            fits:btn.width<=132.1&&btn.left>=nav.at(-1).right-.1&&(!brand.width||brand.left>=btn.right-.1)};
+            fits:nav.length===5&&btn.width<=132.1&&btn.left>=nav.at(-1).right-.1&&(!brand.width||brand.left>=btn.right-.1)};
         })()""")
         metrics["workspace_titlebar"]=pos
         check("workspace_centered_on_menu",pos["fits"] and pos["offset"]<=.55,pos)

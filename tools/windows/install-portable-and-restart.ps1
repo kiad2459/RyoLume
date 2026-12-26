@@ -36,7 +36,13 @@ function Verify-Candidate{
     Current-Version $candidate $req.target
 }
 function Launch-Current{
-    $proc=Start-Process -FilePath (Join-Path $root 'runtime\pythonw.exe') -ArgumentList @('-I','-B',('"'+$launcher+'"')) -WorkingDirectory $root -PassThru
+    $native=Join-Path $root 'LumeGlide.exe';$nativeCfg=Join-Path $root 'LumeGlide.launcher.cfg'
+    if((Test-Path -LiteralPath $native -PathType Leaf) -xor (Test-Path -LiteralPath $nativeCfg -PathType Leaf)){throw 'Incomplete native launcher.'}
+    if($launcher -eq (Join-Path $root 'RyoLumeLauncher.pyw') -and (Test-Path -LiteralPath $native -PathType Leaf)){
+        $proc=Start-Process -FilePath $native -WorkingDirectory $root -PassThru
+    }else{
+        $proc=Start-Process -FilePath (Join-Path $root 'runtime\pythonw.exe') -ArgumentList @('-I','-B',('"'+$launcher+'"')) -WorkingDirectory $root -PassThru
+    }
     if($proc.WaitForExit(2500)){throw 'New application exited during startup.'}
     return $proc
 }

@@ -33,11 +33,11 @@ def normalize_preferences(raw):
     if fit not in ("cover","contain","center"):fit="cover"
     nickname=raw.get("nickname","")
     nickname="".join(c for c in nickname if c.isprintable())[:40].strip() if isinstance(nickname,str) else ""
-    material=percent("material",50)
+    material=percent("material",100)
     blur=percent("glass_blur",50)
     acrylic=raw.get("native_acrylic")
     if type(acrylic) is not bool:
-        acrylic=bool(blur>=75 or material>=35 and blur>=35)
+        acrylic=bool(material<100 and (blur>=75 or material>=35 and blur>=35))
     signature=raw.get("signature_id","")
     if not isinstance(signature,str) or not ID.fullmatch(signature):signature=""
     return dict(signature_id=signature,signature_presets=signature_presets(raw.get("signature_presets"),signature),signature_startup=raw.get("signature_startup",True) is True,signature_sidebar=raw.get("signature_sidebar",True) is True,signature_animate=raw.get("signature_animate",True) is True,

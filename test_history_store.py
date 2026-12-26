@@ -29,6 +29,26 @@ class HistoryStoreTests(unittest.TestCase):
         self.assertEqual(conv["context_scope"]["provider_id"],"p1")
         (self.store.directory/"broken.json").write_text("{bad",encoding="utf-8")
         self.assertEqual([x["id"] for x in self.store.list_summaries(self.w1)],["c-one"])
+    def test_checkpoint_evidence_atomic_and_scoped(self):
+        from unittest.mock import patch
+        scope={"workspace":self.w1}
+        conv=self.store.begin_turn(self.store.ensure("s",self.w1),"t-1-aabbcc","organize files",scope,can_draft=True,
+            evidence={"files":[],"moves":[]})
+        item={"id":"a"*32,"path":"out/file.txt","size":1,"sha256":"b"*64,"kind":"moved"}
+        move={**item,"sources":["file.txt"]}
+        self.store.save_checkpoint_evidence("s","t-1-aabbcc",scope,[item],[move])
+        cp=self.store.load("s")["checkpoint"]
+        self.assertEqual(cp["evidence"]["moves"],[move])
+        with self.assertRaises(ValueError):
+            self.store.save_checkpoint_evidence("s","t-2-aabbcc",scope,[],[])
+        with self.assertRaises(ValueError):
+            self.store.save_checkpoint_evidence("s","t-1-aabbcc",scope,[item],[move,{}])
+        with patch("history_store.os.replace",side_effect=OSError("fixture")):
+            with self.assertRaises(OSError):
+                self.store.save_checkpoint_evidence("s","t-1-aabbcc",scope,[],[])
+        self.assertEqual(self.store.load("s")["checkpoint"],cp)
+        self.assertFalse(any(m.get("files") for m in self.store.load("s")["messages"]))
+
     def test_invalid_id_cannot_escape(self):
         with self.assertRaises(ValueError):self.store.ensure("../escape",self.w1)
         with self.assertRaises(ValueError):self.store.load("a/b")
@@ -52,5 +72,29 @@ class HistoryStoreTests(unittest.TestCase):
         other.delete("s")
         self.assertEqual(self.store.list_summaries(self.w1),[])
         self.assertNotIn("s",self.store._summaries)
+
+    def test_cross_instance_concurrent_add_message_preserves_all_messages(self):
+        from concurrent.futures import ThreadPoolExecutor
+        self.store.ensure("race-cid", self.w1)
+        workers = 8
+        per_worker = 12
+
+        def write_batch(worker_idx):
+            local_store = ConversationStore(self.root / "conversations")
+            for seq in range(per_worker):
+                local_store.add_message("race-cid", "user", f"w{worker_idx}-m{seq}")
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(write_batch, idx) for idx in range(workers)]
+            for f in futures:
+                f.result()
+
+        conv = self.store.load("race-cid")
+        values = [m["value"] for m in conv["messages"]]
+        expected = {f"w{w}-m{s}" for w in range(workers) for s in range(per_worker)}
+        self.assertEqual(len(values), workers * per_worker)
+        self.assertEqual(set(values), expected)
+        leftovers = list((self.root / "conversations").glob("*.tmp-*"))
+        self.assertEqual(leftovers, [])
 
 if __name__=="__main__":unittest.main(verbosity=2)

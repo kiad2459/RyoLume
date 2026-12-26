@@ -38,6 +38,19 @@ class CloseBehaviorTests(unittest.TestCase):
         self.assertTrue(b.save_preferences({"general":{"close_behavior":"ask"}})["ok"])
         self.assertTrue(b.exit_window()["ok"]);self.assertEqual(b._tray.exit.call_count,2)
 
+    def test_native_and_tray_exit_only_request_renderer_barrier(self):
+        b=self.bridge
+        self.assertTrue(b.save_preferences({"general":{"close_behavior":"exit"}})["ok"])
+        b.native_close_requested()
+        self.assertIn({"kind":"close_request","value":{"action":None}},b.poll())
+        b._tray.exit.assert_not_called()
+        b.native_close_requested("exit")
+        self.assertIn({"kind":"close_request","value":{"action":"exit"}},b.poll())
+        b._tray.exit.assert_not_called()
+        b.native_close_requested("tray")
+        self.assertIn({"kind":"close_request","value":{"action":"tray"}},b.poll())
+        b._tray.hide.assert_not_called()
+
     def test_invalid_and_native_event(self):
         b=self.bridge;self.assertFalse(b.close_window("bad")["ok"])
         b.native_close_requested();self.assertTrue(any(e["kind"]=="close_choice" for e in b.poll()))

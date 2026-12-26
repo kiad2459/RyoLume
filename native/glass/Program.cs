@@ -234,11 +234,74 @@ float bright=dot(col,float3(.2126,.7152,.0722));col+=float3(.95,.94,.99)*rim*(.1
             }
         };Application.Run(f);
     }
+#if DEBUG
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern nint GetThreadDesktop(uint thread);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern bool GetUserObjectInformation(nint obj,int index,System.Text.StringBuilder value,uint length,out uint needed);
+    static bool IsSyntheticQaDesktop(){
+        var name=new System.Text.StringBuilder(260);
+        return GetUserObjectInformation(GetThreadDesktop(GetCurrentThreadId()),2,name,520,out _)
+            &&name.ToString().StartsWith("LumeGlideSyntheticDemoQA-",StringComparison.Ordinal);
+    }
+    // Debug-only opt-in QA. No externally supplied target and no pixel readback.
+    // This is launched on a CREATE_DESKTOP-isolated desktop by the harness.
+    static void SyntheticWindowCaptureTest(){
+        if(!IsSyntheticQaDesktop()){Emit("error","Synthetic capture requires dedicated isolated QA desktop.");Environment.ExitCode=1;return;}
+        using var form=new Form{Text="Synthetic capture lifecycle QA",Width=420,Height=240,BackColor=Color.MediumPurple};
+        form.Shown+=async (_,__)=>{
+            int completed=0;string phase="initialise";
+            try{
+                if(!OwnHost(form.Handle,Environment.ProcessId))throw new InvalidOperationException("Synthetic target is not owned.");
+                if(!GraphicsCaptureSession.IsSupported())throw new NotSupportedException("Capture unsupported.");
+                phase="CreateForWindow (own synthetic HWND on isolated desktop)";var target=MonitorConsent.CreateSyntheticWindowItem(form);phase="D3D11 device";
+                var (wr,d,c)=Device();using(wr)using(d)using(c){
+                    async Task Exercise(Direct3D11CaptureFramePool pool,string label){
+                        phase=label+" create session";
+                        using var session=pool.CreateCaptureSession(target);
+                        int frames=0;object m=new();
+                        var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        Windows.Foundation.TypedEventHandler<Direct3D11CaptureFramePool,object> onFrame=(sender,args)=>{
+                            lock(m)try{using var frame=sender.TryGetNextFrame();if(frame!=null&&++frames>=2)done.TrySetResult(true);}
+                            catch(Exception ex){done.TrySetException(ex);}
+                        };
+                        pool.FrameArrived+=onFrame;
+                        try{
+                            phase=label+" start";session.StartCapture();phase=label+" frames";
+                            for(int i=0;i<12&&!done.Task.IsCompleted;i++){
+                                form.BackColor=i%2==0?Color.SteelBlue:Color.MediumPurple;
+                                form.Invalidate();await Task.Delay(100);
+                            }
+                            await done.Task.WaitAsync(TimeSpan.FromSeconds(2));
+                            Emit("synthetic_cycle",label+": "+frames+" own-window frames, no readback.");
+                        }finally{pool.FrameArrived-=onFrame;}
+                    }
+                    Direct3D11CaptureFramePool NewPool()=>Direct3D11CaptureFramePool.CreateFreeThreaded(wr,DirectXPixelFormat.B8G8R8A8UIntNormalized,2,target.Size);
+                    // Primary regression: always recreate pool, retain exact same item.
+                    for(int i=0;i<6;i++){using(var fresh=NewPool())await Exercise(fresh,"fresh-"+i);completed++;}
+                    // Compare the former production path. The OS/driver may allow
+                    // reuse for this synthetic window. Record outcome honestly.
+                    using(var old=NewPool()){
+                        await Exercise(old,"legacy-first");
+                        try{await Exercise(old,"legacy-reuse");Emit("legacy_probe","Old pool reuse succeeded in this test; not a reproduction of display-specific failure.");}
+                        catch(Exception e){Emit("legacy_probe",$"{phase}: 0x{e.HResult:X8}: {e.Message}");}
+                    }
+                }
+                Emit("synthetic_capture_verified",$"Fresh pools completed {completed}/6 with one retained own-window item.");
+            }catch(Exception e){Emit("error",$"{phase}; fresh {completed}/6; 0x{e.HResult:X8}: {e.GetType().Name}: {e.Message}");Environment.ExitCode=1;}
+            finally{form.Close();}
+        };Application.Run(form);
+    }
+#endif
     [STAThread] static void Main(string[] args){
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+#if DEBUG
+        if(args.Length==1&&args[0]=="--self-check-synthetic-window-capture"){SyntheticWindowCaptureTest();return;}
+#endif
         if(args.Length==1&&args[0]=="--self-check-shader"){ShaderOnlyTest();return;}
         if(args.Length==1&&args[0]=="--self-check-demo-policy"){try{RecordingDemo.SelfCheck();Emit("recording_demo_policy_verified","Synthetic lifecycle ordering and failure gates; no capture API.");}catch(Exception e){Emit("error",e.Message);Environment.ExitCode=1;}return;}
         if(args.Length==1&&args[0] is "--self-check-demo" or "--synthetic-recording-preview"){RecordingDemoSyntheticTest(args[0]=="--synthetic-recording-preview");return;}
+        if(args.Length==1&&args[0]=="--self-check-capture-generation"){try{CaptureGeneration.SelfCheck();Emit("capture_generation_verified","Retired pool and stale callback generation guards; no capture API.");}catch(Exception e){Emit("error",e.Message);Environment.ExitCode=1;}return;}
         if(args.Length==1&&args[0]=="--self-check-adapter"){AdapterTest();return;}
         if(args.Length==1&&args[0]=="--self-check-consent"){try{MonitorConsent.SelfCheck();Emit("consent_verified","Synthetic physical-display identity, mismatched target and access-denial route; no capture API called.");}catch(Exception e){Emit("error",e.Message);Environment.ExitCode=1;}return;}
         if(args.Length==1&&args[0]=="--self-check-monitor-metadata"){Emit(MonitorConsent.MetadataAvailable()?"monitor_metadata_available":"monitor_metadata_unavailable","Monitor identity availability only, no capture API called.");return;}
@@ -264,7 +327,8 @@ float bright=dot(col,float3(.2126,.7152,.0722));col+=float3(.95,.94,.99)*rim*(.1
         if(restore){control.Opacity=0;control.ShowInTaskbar=false;}
         control.Controls.AddRange(new Control[]{label,choose,cancel});
         Form? preview=null;IDirect3DDevice? wr=null;ID3D11Device? d=null;ID3D11DeviceContext? c=null;GpuLens? gpu=null;IDXGIFactory2? factory=null;IDXGISwapChain1? swap=null;Direct3D11CaptureFramePool? pool=null;GraphicsCaptureSession? session=null;GraphicsCaptureItem? item=null;
-        Windows.Foundation.TypedEventHandler<Direct3D11CaptureFramePool,object>? handler=null;
+        Windows.Foundation.TypedEventHandler<Direct3D11CaptureFramePool,object>? handler=null, poolHandler=null;
+        var captureGeneration=new CaptureGeneration();bool sourceClosed=false, captureStarted=false;
         Windows.Foundation.TypedEventHandler<GraphicsCaptureItem,object>? closedHandler=null;
         object gate=new();bool live=false,stopping=false,backgroundOn=false,renderAllowed=false,showing=false,hostReady=false;
         var demo=new RecordingDemo();bool framePresented=false,demoDirty=false,captureDisposed=false,previewAffinityKnown=false;
@@ -279,18 +343,41 @@ float bright=dot(col,float3(.2126,.7152,.0722));col+=float3(.95,.94,.99)*rim*(.1
             return SetWindowDisplayAffinity(preview.Handle,to)&&AffinityIs(preview.Handle,to);
         }
         void DisposeCapture(){
-            // Before disposing, caller holds gate long enough to set live=false:
-            // queued callbacks return without reading/copying any new source.
+            // Serialize retirement against FrameArrived before touching WinRT.
+            // Dispose outside the callback mutex: WinRT may wait for callbacks.
+            lock(gate){captureGeneration.Invalidate();renderAllowed=false;due=0;}
             captureDisposed=false;
-            if(pool!=null&&handler!=null)pool.FrameArrived-=handler;
+            if(pool!=null&&poolHandler!=null){pool.FrameArrived-=poolHandler;poolHandler=null;}
             session?.Dispose();session=null;
             pool?.Dispose();pool=null;
             captureDisposed=true;
         }
         void CreatePool(){
             if(pool!=null||session!=null||wr==null||item==null||handler==null)throw new InvalidOperationException("Capture pool is not ready to recreate.");
-            pool=Direct3D11CaptureFramePool.CreateFreeThreaded(wr,DirectXPixelFormat.B8G8R8A8UIntNormalized,2,item.Size);
-            pool.FrameArrived+=handler;captureDisposed=false;
+            lock(gate){
+                if(sourceClosed)throw new InvalidOperationException("The authorised capture source has closed.");
+                pool=Direct3D11CaptureFramePool.CreateFreeThreaded(wr,DirectXPixelFormat.B8G8R8A8UIntNormalized,2,item.Size);
+                captureDisposed=false;
+                long generation=captureGeneration.Begin();
+                poolHandler=(sender,args2)=>{lock(gate){
+                    if(!captureGeneration.IsCurrent(generation)||!live||sourceClosed)return;
+                    handler(sender,args2);
+                }};
+                pool.FrameArrived+=poolHandler;
+            }
+        }
+        void VerifyRetainedCapture(){
+            lock(gate){if(sourceClosed||item==null)throw new InvalidOperationException("The original authorised capture source is closed.");}
+            if(!OwnHost(host,hostPid)||preview==null||preview.IsDisposed||!AffinityIs(host,0x11)||!AffinityIs(preview.Handle,0x11))
+                throw new InvalidOperationException("Capture exclusion is no longer verified.");
+            if(Screen.AllScreens.Length!=1||Screen.FromHandle(host).Bounds!=screen||item.Size.Width!=expectedW||item.Size.Height!=expectedH)
+                throw new InvalidOperationException("Display geometry changed. Select again.");
+            string? identity=persistent?verifiedToken:demoToken;
+            // A one-time OS picker may lack physical-monitor metadata. Its first
+            // capture remains valid, but subsequent resumes require an identity,
+            // not merely a matching geometry or a newly selected source.
+            if((identity!=null||captureStarted)&&!MonitorConsent.Matches(MonitorConsent.Current(host),identity))
+                throw new InvalidOperationException("The original display cannot be verified. Select it again.");
         }
         void Stop(string? reason=null){
             lock(gate){if(stopping)return;stopping=true;live=false;renderAllowed=false;demo.Stop();}
@@ -348,7 +435,7 @@ float bright=dot(col,float3(.2126,.7152,.0722));col+=float3(.95,.94,.99)*rim*(.1
                 if(!PreviewSet(previewOriginalAffinity,0x11))throw new InvalidOperationException("Could not re-exclude the backing window.");
                 demo.PreviewExcluded();
                 if(!AffinityIs(host,0x11))throw new InvalidOperationException("Host exclusion changed during restart.");
-                CreatePool();demo.PoolReady();
+                VerifyRetainedCapture();CreatePool();demo.PoolReady();
                 lock(gate){live=true;renderAllowed=false;due=0;}
                 Console.WriteLine(JsonSerializer.Serialize(new{eventName="demo_resumed",detail="Live capture authorised only for the same retained display; both windows excluded again.",hostExcluded=true,previewExcluded=true,sameDisplay=true,poolReady=true}));Console.Out.Flush();
             }catch(Exception e){DemoFailure("Live capture was not restarted: "+e.Message);}
@@ -386,16 +473,21 @@ float bright=dot(col,float3(.2126,.7152,.0722));col+=float3(.95,.94,.99)*rim*(.1
                     demoDirty=false;demoDue=tick+Stopwatch.Frequency/Math.Max(15,cap);
                 }}}catch(Exception e){DemoFailure("Frozen GPU drawing stopped: "+e.Message);return;}
             }
-            // Suspend the actual capture session while unfocused. Never
-            // recreate it while either window is released for recording.
+            // Retire both session AND pool. WGC can reject a second session
+            // on a retired pool with E_UNEXPECTED. Never reopen the source.
+            string captureStep="idle";
             if(demo.AllowsCapture)try{
-                if(!wanted&&session!=null){session.Dispose();session=null;Emit("paused",!visible?"Window hidden or minimized":!enclosed?"Window extends outside selected display":"Background focus; capture paused");}
-                else if(wanted&&live&&session==null&&pool!=null&&item!=null){
-                    if(preview==null||!AffinityIs(host,0x11)||!AffinityIs(preview.Handle,0x11))throw new InvalidOperationException("Capture exclusion is no longer verified.");
-                    session=pool.CreateCaptureSession(item);session.StartCapture();due=0;
+                if(!wanted&&pool!=null){captureStep="dispose session and pool";DisposeCapture();Emit("paused",!visible?"Window hidden or minimized":!enclosed?"Window extends outside selected display":"Background focus; capture paused");}
+                else if(wanted&&live&&session==null&&item!=null){
+                    captureStep="verify retained display and exclusions";VerifyRetainedCapture();
+                    captureStep="create fresh frame pool";if(pool==null)CreatePool();
+                    captureStep="revalidate retained display and exclusions";VerifyRetainedCapture();
+                    lock(gate){renderAllowed=true;due=0;}
+                    captureStep="create fresh capture session";session=pool!.CreateCaptureSession(item);
+                    captureStep="start capture";session.StartCapture();captureStarted=true;
                     if(remember&&!authorizedSent){authorizedSent=true;Emit("authorized","Explicit monitor consent; Windows accepted capture.",verifiedToken);}
                     Emit("resumed","Selected display resumed.");}
-            }catch(Exception ex){Emit("error","Native capture pause/resume failed: "+ex.Message);Stop("Native capture pause/resume failed: "+ex.Message);return;}
+            }catch(Exception ex){string reason=$"Native capture pause/resume failed at {captureStep} (0x{ex.HResult:X8}): {ex.Message}";Emit("error",reason);Stop(reason);return;}
             if(tick-lastMetrics>=2*Stopwatch.Frequency){lock(gate){double seconds=(tick-lastMetrics)/(double)Stopwatch.Frequency;Emit("metrics",$"{(metricFrames/seconds):F1} presented FPS / {cap} target | raster {scale*100:F0}% | mean CPU submit {(metricFrames>0?metricSubmit/metricFrames:0):F2} ms");metricFrames=0;metricSubmit=0;lastMetrics=tick;}}
         };
         // Parent owns the host exclusion state and releases it on helper exit.
@@ -445,7 +537,7 @@ float bright=dot(col,float3(.2126,.7152,.0722));col+=float3(.95,.94,.99)*rim*(.1
                 uint ow=Math.Max(2,(uint)Math.Round(expectedW*scale)),oh=Math.Max(2,(uint)Math.Round(expectedH*scale));
                 var desc=new SwapChainDescription1(ow,oh,Format.B8G8R8A8_UNorm,false,Usage.RenderTargetOutput,2,Scaling.Stretch,SwapEffect.FlipDiscard,AlphaMode.Ignore,SwapChainFlags.None);
                 swap=factory.CreateSwapChainForHwnd(d,preview.Handle,desc);
-                closedHandler=(_,__)=>{if(!control.IsDisposed)control.BeginInvoke(new Action(()=>{if(persistent)Emit("error","Authorised capture source closed. Restoration paused.");Stop("Capture source closed");}));};item.Closed+=closedHandler;
+                closedHandler=(_,__)=>{lock(gate){sourceClosed=true;live=false;captureGeneration.Invalidate();renderAllowed=false;}if(!control.IsDisposed)control.BeginInvoke(new Action(()=>{if(persistent)Emit("error","Authorised capture source closed. Restoration paused.");Stop("Capture source closed");}));};item.Closed+=closedHandler;
                 handler=(sender,args2)=>{lock(gate){if(!live)return;try{using var frame=sender.TryGetNextFrame();if(frame==null)return;
                     if(frame.ContentSize.Width!=expectedW||frame.ContentSize.Height!=expectedH)throw new Exception("Display geometry changed. Select again.");
                     if(!renderAllowed)return;long now=Stopwatch.GetTimestamp(),period=Stopwatch.Frequency/cap;
@@ -458,7 +550,7 @@ float bright=dot(col,float3(.2126,.7152,.0722));col+=float3(.95,.94,.99)*rim*(.1
                         swap!.ResizeBuffers(2,Math.Max(2,(uint)Math.Round(expectedW*scale)),Math.Max(2,(uint)Math.Round(expectedH*scale)),Format.B8G8R8A8_UNorm).CheckError();
                         Emit("quality","Auto: reduced to 30 FPS / 50% raster due to sustained frame-submit time.");}}
                 }catch(Exception ex){live=false;control.BeginInvoke(new Action(()=>{Emit("error",ex.GetType().Name+": "+ex.Message);Stop(ex.GetType().Name+": "+ex.Message);}));}}};
-                CreatePool();lock(gate)live=true;timer.Start();control.Hide();if(!restore)SetForegroundWindow(host);Emit("active","Selected display is ready; capture runs only while visible and foreground by default.");
+                captureDisposed=true;lock(gate)live=true;timer.Start();control.Hide();if(!restore)SetForegroundWindow(host);Emit("active","Selected display is ready; capture runs only while visible and foreground by default.");
             }catch(Exception ex){Emit("error",ex.Message);Stop(ex.GetType().Name+": "+ex.Message);}
         }
         choose.Click+=async (_,__)=>await StartSelection();

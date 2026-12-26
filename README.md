@@ -2,6 +2,10 @@
 
 **LumeGlide (formerly RyoLume) / 原 RyoLume** — the name is drawn from *plume* (feather/quill) and *glide*. Existing repository, update channels, installation identities, data directories and personal settings stay compatible.
 
+0.4.3.13 Beta (development candidate, not a publication record) corrects document budget accounting and supports bounded DOCX synthesis and scoped recovery. Default scheduling adapts rather than stopping a progressing task; explicit hard limits and permissions remain enforced. See [budget and document recovery](docs/BUDGET-DOCX-RECOVERY.md).
+
+0.4.3.12 Beta includes the optional Lume / 露弥 desktop companion with eight bundled original character states and a logo fallback. It reuses the current Agent, task state and permission flow; dropping files onto it stages attachments for explicit review/send in the main chat. Local custom image and state packs remain private. On Windows, the packaged native LumeGlide.exe host integrates the Python runtime and retains legacy update compatibility. [Companion guide](docs/COMPANION-PACKS.md).
+
 <p align="center"><strong>Your Personal Agent. An open foundation to build upon.</strong></p>
 <p align="center">English · <a href="#中文简介">简体中文</a></p>
 
@@ -192,3 +196,8 @@ Use the paperclip or drag files into the composer. Text/code, text-based PDF and
 设置旁的更新标志会在发现 GitHub 公开新版本时点亮（包括预发行版）。打开更新窗口可查看版本和更新说明；安装包已上传且提供 SHA-256 时才可在软件内下载并校验。下载后请退出旧程序并手动安装，保留本地配置。网络或安装包不可用时明确提示，不影响聊天。不需要模型调用，也不需要 GitHub 登录。
 
 [更新及安装说明](docs/V041-RELEASE.md)
+
+
+## Agent governance
+
+See [Agent Token & Tool Governance](docs/AGENT-GOVERNANCE.md) for observe-only defaults, native integration, metrics, rollback, and the reproducible local benchmark.

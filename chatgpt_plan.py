@@ -231,7 +231,7 @@ class PlanProtocol:
         if not rows:raise PlanError("No eligible models returned by account catalog")
         return rows
 
-    def text(self,session,model,input_text,emit=lambda text:None,stopped=lambda:False,instructions=None,reasoning_effort=None):
+    def text(self,session,model,input_text,emit=lambda text:None,stopped=lambda:False,instructions=None,reasoning_effort=None,*,before_send=None):
         """Text-only first protocol proof; no unsupported Responses fields or tools."""
         if not PLAN_SCOPES.issubset(session.scopes):raise PlanError("Plan permission unavailable")
         if stopped():raise PlanError("Task cancelled")
@@ -241,6 +241,7 @@ class PlanProtocol:
             from model_capabilities import plan_reasoning_efforts
             if reasoning_effort not in plan_reasoning_efforts(model):raise PlanError("Unsupported reasoning effort for this model")
             request["reasoning"]={"effort":reasoning_effort}
+        if before_send is not None:before_send(request)  # exact wire payload, before any transport
         parts=[];count=0;complete=False;usage=None
         try:
             with self.client.stream("POST",RESOURCE+"/responses",follow_redirects=False,

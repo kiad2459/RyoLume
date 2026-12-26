@@ -52,3 +52,17 @@ class NativeCompositionTests(unittest.TestCase):
         self.assertEqual(_apply(11,"acrylic",False,dwm),{"mode":"acrylic"})
         self.assertEqual(dwm.attributes,[(20,0),(34,-2),(17,1),(38,3)])
         self.assertEqual(dwm.margins,[-1])
+
+class NativeDwmIsolationTests(unittest.TestCase):
+    @unittest.skipUnless(__import__("sys").platform == "win32", "Windows DWM ABI")
+    def test_glass_does_not_mutate_other_window_library_abi(self):
+        import ctypes
+        from native_glass import apply_native_material
+        shared=ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea
+        before=shared.argtypes
+        try:
+            # A deliberate invalid HWND prevents changing any actual window.
+            apply_native_material(1,"clear")
+            self.assertEqual(shared.argtypes,before)
+        finally:
+            shared.argtypes=before

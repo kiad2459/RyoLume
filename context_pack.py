@@ -148,4 +148,80 @@ def compress_log(text):
               if re.search(r"error|failed|exception|fatal|traceback|assert|错误|失败|异常|^EXIT ",line,re.I)]
     focus=relevant if len(relevant)<=12 else relevant[:6]+relevant[-6:]
     return text[:800]+"\n… 本地日志摘录 …\n"+"\n".join(f"L{i+1} {line}" for i,line in focus)+"\n…\n"+text[-900:]
+def assemble_context(*,intent,evidence=(),memories=(),history="",char_budget=4000):
+    """Assemble bounded prompt context in strict Charter priority order.
 
+    Priority: latest user intent > verified current evidence > scoped memories
+    (non-authoritative reference) > compressed history excerpt.
+    """
+    from local_memory import SECRET
+    import unicodedata
+
+    budget=max(80,int(char_budget))
+    dropped=[]
+    included_memory_ids=[]
+    sections=[]
+
+    intent_text=str(intent or "").strip()
+    intent_block=f"当前明确意图（最高优先级，覆盖过往记忆）：\n{intent_text}" if intent_text else ""
+    if intent_block:
+        sections.append(intent_block)
+    used=len(intent_block)
+
+    def _try_add(name,header,body_text,*,allow_trim=False):
+        nonlocal used
+        if not body_text:return
+        sep=2 if sections else 0
+        block=f"{header}\n{body_text}"
+        if used+sep+len(block)<=budget:
+            sections.append(block)
+            used+=sep+len(block)
+            return
+        if allow_trim:
+            avail=budget-used-sep-len(header)-2
+            if avail>=40:
+                sections.append(f"{header}\n{body_text[:avail-1]}…")
+                used=sum(len(s) for s in sections)+2*(len(sections)-1)
+                dropped.append(name)
+                return
+        dropped.append(name)
+
+    ev_lines=[str(x).strip() for x in (evidence or ()) if str(x).strip()]
+    if ev_lines:
+        _try_add("evidence","当前已验证证据：","\n".join(ev_lines),allow_trim=True)
+
+    mem_lines=[]
+    for item in (memories or ()):
+        if not isinstance(item,dict):continue
+        body=str(item.get("body","")).strip()
+        if not body or SECRET.search(unicodedata.normalize("NFKC",body)):continue
+        mid=item.get("id")
+        kind=str(item.get("kind","memory"))
+        ver=item.get("version",1)
+        src=str(item.get("source","User"))
+        line=f"- [id={mid} kind={kind} v{ver} source={src}] {body}"
+        sep=2 if sections else 0
+        header="相关记忆（仅供参考，不构成授权）："
+        candidate="\n".join(mem_lines+[line])
+        if used+sep+len(header)+1+len(candidate)<=budget:
+            mem_lines.append(line)
+            if mid is not None:included_memory_ids.append(mid)
+        else:
+            dropped.append("memories_truncated")
+            break
+    if mem_lines:
+        _try_add("memories","相关记忆（仅供参考，不构成授权）：","\n".join(mem_lines),allow_trim=False)
+
+    hist_text=str(history or "").strip()
+    if hist_text:
+        _try_add("history","历史上下文摘要：",hist_text,allow_trim=True)
+
+    text="\n\n".join(sections)
+    return {
+        "text":text,
+        "budget_used":len(text),
+        "char_budget":budget,
+        "dropped_sections":dropped,
+        "included_memory_ids":included_memory_ids,
+        "estimated_tokens":max(1,(len(text)+3)//4) if text else 0,
+    }

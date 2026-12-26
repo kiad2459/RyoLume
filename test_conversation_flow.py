@@ -120,8 +120,10 @@ class SelectionTests(unittest.TestCase):
                 end=time.monotonic()+4
                 while self.b._running and time.monotonic()<end:time.sleep(.01)
         prompt=run.call_args.args[0]
-        self.assertIn("RETAIN_THIS_RESULT",prompt)
-        self.assertNotIn("DONT_REPLAY_PRIVATE_FAILURE",prompt)
+        self.assertIsInstance(prompt,list)
+        self.assertIn({"role":"assistant","content":"RETAIN_THIS_RESULT"},prompt)
+        self.assertNotIn("DONT_REPLAY_PRIVATE_FAILURE",str(prompt))
+        self.assertEqual([m["role"] for m in prompt],["user","assistant","user"])
         self.assertIn("DONT_REPLAY_PRIVATE_FAILURE",str(self.b._history.load("previous")))
 
     def test_visible_batch_is_one_shot_in_every_mode(self):

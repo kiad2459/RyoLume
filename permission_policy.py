@@ -19,9 +19,9 @@ class PermissionPolicy:
         if self.mode not in MODES:raise ValueError("未知权限档位")
     def needs_approval(self, action, root=None):
         name=action.get("action")
-        if name in {"list_files","read_file","read_document","search_files"}:return False
-        if name in {"write_file","run_command","create_document","organize_files"} and self.mode==PLAN:return False
-        if name in ("write_file","create_document"):
+        if name in {"list_files","read_file","read_document","search_files","outline_file","repo_map"}:return False
+        if name in {"write_file","edit_file","run_command","create_document","organize_files"} and self.mode==PLAN:return False
+        if name in ("write_file","edit_file","create_document"):
             return self.mode == STRICT
         if name=="run_command":
             return not (self.mode in (LOW,FULL) and classify(action.get("command"),root))
@@ -32,7 +32,7 @@ class PermissionPolicy:
         Read-only planning is deliberately not an approval mode: allowing a user
         to approve a write would turn it back into a write-capable session.
         """
-        if self.mode==PLAN and action.get("action") in {"write_file","run_command","create_document","organize_files"}:
+        if self.mode==PLAN and action.get("action") in {"write_file","edit_file","run_command","create_document","organize_files"}:
             return "只读规划模式：仅允许列目录和读取文件，已阻止写入或执行命令。"
         return ""
     @property

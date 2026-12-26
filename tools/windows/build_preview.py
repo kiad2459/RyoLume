@@ -103,7 +103,13 @@ def package_launcher(data,version):
     if data.count(old)!=1:raise ValueError("Unexpected runtime launcher")
     if is_beta_build(version):
         data=data.replace(old,b" / 'RyoLumeBeta')\nos.environ['RYOLUME_PACKAGED_BETA'] = '1'")
-    return data.replace(b'sys.dont_write_bytecode = True',b'sys.dont_write_bytecode = True\nos.environ["PYTHONDONTWRITEBYTECODE"] = "1"')
+    data=data.replace(b'sys.dont_write_bytecode = True',b'sys.dont_write_bytecode = True\nos.environ["PYTHONDONTWRITEBYTECODE"] = "1"')
+    # Compatibility with already-installed shortcuts and legacy update workers.
+    # When invoked through the old interpreter, wait for the branded native host;
+    # the old worker's startup check must not mistake delegation for failure.
+    marker=b"root = Path(__file__).resolve().parent"
+    assert data.count(marker)==1
+    return data.replace(marker,marker+b'\n_native = root / "LumeGlide.exe"\nif _native.is_file() and Path(sys.executable).resolve() != _native.resolve():\n    import subprocess\n    raise SystemExit(subprocess.call([str(_native), *sys.argv[1:]], cwd=str(root)))')
 
 
 def prepare(runtime,stage):
@@ -121,7 +127,7 @@ def prepare(runtime,stage):
             p.parent.mkdir(parents=True,exist_ok=True)
             data=z.read(name)
             if rel=="Start RyoLume.cmd":
-                data=data.replace(b' -I ',b' -I -B ')
+                data=b'@echo off\r\nsetlocal\r\nstart "" "%~dp0LumeGlide.exe"\r\n'
             if rel=="RyoLumeLauncher.pyw":
                 data=package_launcher(data,APP_VERSION)
             if rel=="FIRST-RUN.txt":
@@ -173,11 +179,14 @@ def build(base,wix,runtime):
         dst.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(p,dst)
         assert hashfile(p)==hashfile(dst)
+    from build_launcher import build_launcher_exe,write_launcher_config
+    build_launcher_exe(stage/"LumeGlide.exe")
+    write_launcher_config(stage/"LumeGlide.launcher.cfg",entry_script="RyoLumeLauncher.pyw",runtime_dir="runtime")
     from stage_optical_runtime import stage_optical_runtime
     optical_files=stage_optical_runtime(ROOT,base,stage)
     subprocess.run([sys.executable,str(Path(__file__).with_name("wix_source.py")),str(base),APP_VERSION],check=True,cwd=base)
     entries=(base/"package-filelist.txt").read_text("utf8").splitlines()
-    approved=set(files)|set(optical_files)|{"FIRST-RUN.txt","Start RyoLume.cmd","bundled-dependencies.txt","RyoLumeLauncher.pyw"}
+    approved=set(files)|set(optical_files)|{"FIRST-RUN.txt","Start RyoLume.cmd","bundled-dependencies.txt","RyoLumeLauncher.pyw","LumeGlide.exe","LumeGlide.launcher.cfg"}
     assert {n for n in entries if not n.startswith(("runtime/",".deps/"))}==approved
     check_private_entries(entries,stage,runtime)
     msi=base/(PRODUCT+".msi")
@@ -223,7 +232,7 @@ def verify(base,expected,reports):
     check=base/"installed-check"
     check.mkdir(exist_ok=False)
     env={**os.environ,"PLUME_WEBVIEW_REPORT":str(check/"webview.json"),"PYTHONUTF8":"1","PYTHONPATH":""}
-    r=subprocess.run([str(root/"runtime/python.exe"),"-I","-B",str(launchers[0]),"--self-check"],cwd=root,env=env,
+    r=subprocess.run([str(root/"LumeGlide.exe"),"--self-check"],cwd=root,env=env,
                      timeout=300,creationflags=subprocess.CREATE_NO_WINDOW)
     v=json.loads((check/"webview.json").read_text(encoding="utf8"))
     print("packaged WebView2",r.returncode,v["status"],len(v["checks"]),str(v.get("error",""))[:140])

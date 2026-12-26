@@ -420,3 +420,6 @@ html[data-wallpaper="desktop"][data-solid-material="true"] #composer:focus-withi
 .signature-card-ink{display:grid;place-items:center;width:100%;height:45px;color:var(--accent)}.signature-card-ink svg{width:100%;height:100%;max-width:160px}
 .signature-card-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.signature-card-selected{font-size:.74rem}
 .signature-card-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:5px}.signature-card-actions button{border:none;background:transparent;color:inherit;cursor:pointer;font-size:.74rem;padding:4px}.signature-card-actions input{width:100%;min-width:0;font-size:.85rem}
+
+/* Material presets are stateful, not additional permanent theme colors. */
+#solidDesktop[aria-pressed="true"],#glassDesktop[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}

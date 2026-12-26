@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Lume · LumeGlide</title>
+<style>
+:root{--accent:#6B5BA8;--line:#302b40;--paper:#fffaf3;--flow:color-mix(in srgb,var(--accent) 67%,white);--companion-scale:1}
+:root[data-theme="dark"]{--line:#f4f2ff;--paper:#292638;--flow:color-mix(in srgb,var(--accent) 65%,white)}
+@media(prefers-color-scheme:dark){:root[data-theme="system"]{--line:#f4f2ff;--paper:#292638}}
+*{box-sizing:border-box}body{margin:0;background:transparent;font-family:"Segoe UI","Microsoft YaHei",sans-serif;color:var(--line);overflow:hidden;user-select:none}
+#companion{width:100%;height:100vh;position:relative;display:grid;place-items:center;padding-bottom:max(16px,calc(19px * var(--companion-scale)));touch-action:none}
+#companion,#companion:focus,#companion:focus-visible,#figure,#figure:focus,#figure:focus-visible,#lumeGlow{outline:none;border:none;box-shadow:none}
+#figure{width:calc(156px * var(--companion-scale));height:calc(174px * var(--companion-scale));max-width:88vw;max-height:85vh;overflow:visible;cursor:grab;filter:drop-shadow(0 5px 5px #241f3a28)}
+#companion.dragging #figure,#companion[data-gesture="held"] #figure{cursor:grabbing}
+#gesturePose{transform-origin:90px 100px;transform:translateY(0) rotate(0deg) scale(1);transition:transform .2s cubic-bezier(.25,.85,.35,1)}
+#companion[data-gesture="tap"] #gesturePose{transform:translateY(-4px) scale(1.055)}
+#companion[data-gesture="held"] #gesturePose{transform:translateY(-9px) rotate(-4deg) scale(1.035)}
+#companion[data-gesture="dragging"] #gesturePose{transform:translateY(-7px) rotate(var(--gesture-tilt,0deg)) scale(1.035);transition:transform .09s ease-out}
+#companion[data-gesture="rapid"] #gesturePose{animation:gesture-wiggle .38s ease-in-out 1}
+#companion[data-gesture="settling"] #gesturePose{transition:transform .24s cubic-bezier(.18,.8,.3,1)}
+@keyframes gesture-wiggle{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-3px) rotate(-7deg)}75%{transform:translateY(-3px) rotate(7deg)}}
+#character{transform-origin:90px 171px;animation:breathe 3s ease-in-out infinite}
+#eyes{transform-origin:85px 74px;animation:blink 6.7s step-end infinite}
+#scarf{transform-origin:112px 109px;animation:ribbon 3.2s ease-in-out infinite}
+#orbit{transform-origin:90px 106px;animation:orbit 5.5s linear infinite;opacity:.5}
+#orbit .spark{fill:var(--flow)}
+#companion[data-phase="waiting_model"] #orbit{animation-duration:1.5s;opacity:1}
+#companion[data-phase="preparing"] #orbit,#companion[data-phase="writing"] #orbit,#companion[data-phase="running_tool"] #orbit{animation-duration:2.6s;opacity:.9}
+#companion[data-phase="running_tool"] #scarf,#companion.received #scarf{animation-duration:.65s}
+#companion.received #character{animation:pop .6s cubic-bezier(.2,.9,.3,1.4) both}
+#companion[data-phase="waiting_approval"] #orbit{animation:orbit 2.1s linear infinite;opacity:1}
+#attention{display:none}#companion[data-phase="waiting_approval"] #attention{display:block}
+#fileGlyph{opacity:0;transition:opacity .18s ease}#companion.drop-ready #fileGlyph,#companion.received #fileGlyph{opacity:1}
+#companion.drop-ready #figure{filter:drop-shadow(0 0 9px var(--flow))}
+#customAvatar{display:none}#companion.custom #defaultLook{display:none}#companion.custom #customAvatar{display:block}
+@keyframes breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}@keyframes blink{0%,43%,47%,100%{transform:scaleY(1)}44%,46%{transform:scaleY(.12)}}@keyframes ribbon{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(5deg)}}@keyframes orbit{to{transform:rotate(360deg)}}@keyframes pop{0%,100%{transform:translateY(0) scale(1)}45%{transform:translateY(-6px) scale(1.04)}}
+#status{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);background:color-mix(in srgb,var(--paper) 94%,var(--accent));border:1px solid color-mix(in srgb,var(--accent) 55%,white);box-shadow:0 3px 12px #302b4024;border-radius:12px;max-width:calc(100% - 8px);padding:5px 8px;font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .16s ease}
+#companion:not([data-phase="idle"]) #status,#companion.details #status,#companion.drop-ready #status,#companion.received #status,#companion[data-phase="waiting_approval"] #status{opacity:1}
+#menu{position:absolute;z-index:5;left:8px;right:8px;bottom:6px;background:var(--paper);border:1px solid color-mix(in srgb,var(--accent) 25%,var(--paper));border-radius:14px;padding:5px;box-shadow:0 5px 15px #24203145;display:grid;gap:1px;max-height:calc(100% - 12px);overflow:auto}
+#menu[hidden],#primaryActions[hidden],#statePanel[hidden],#interactionPanel[hidden],#packPanel[hidden],#packConfirm[hidden]{display:none}
+#primaryActions,#statePanel,#interactionPanel,#packPanel{display:grid;gap:1px}
+#packConfirm{display:grid;gap:3px;background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:8px;padding:5px;font-size:11px;overflow-wrap:anywhere}
+#packConfirm button{color:var(--accent);font-weight:600}
+#statePanel .state-row{display:grid;grid-template-columns:1fr 25px;align-items:center;gap:2px}
+#statePanel .state-row button{padding:4px 7px}
+#statePanel .state-row .reset{padding:4px 0;text-align:center}
+#statePanel .state-row .reset:disabled{opacity:.32;cursor:default}
+#statePanel .state-row .configured{color:var(--accent);font-weight:600}
+#interactionPanel .state-row{display:grid;grid-template-columns:1fr 25px;align-items:center;gap:2px}
+#interactionPanel .state-row button{padding:4px 7px}#interactionPanel .reset:disabled{opacity:.32;cursor:default}
+#interactionPanel .configured{color:var(--accent);font-weight:600}
+#menu button{font:inherit;font-size:12px;color:var(--line);border:0;background:none;border-radius:8px;text-align:left;padding:6px 9px;cursor:pointer}
+#menu:focus,#menu:focus-visible{outline:none}
+#menu button:hover,#menu button:focus-visible{background:color-mix(in srgb,var(--accent) 18%,white)}
+#sizeRow{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px 2px 4px;border-bottom:1px solid color-mix(in srgb,var(--accent) 16%,transparent);margin-bottom:2px}
+#sizeRow button{font-size:11px;padding:4px 5px;text-align:center;border-radius:6px;background:color-mix(in srgb,var(--accent) 8%,transparent)}
+#sizeRow button.active{background:color-mix(in srgb,var(--accent) 24%,transparent);color:var(--accent);font-weight:600}
+#iconUpload{display:none}
+@media(prefers-reduced-motion:reduce){#character,#eyes,#scarf,#orbit,#gesturePose{animation:none!important;transition:none!important;transform:none!important}#companion:not([data-gesture="idle"]) #figure{filter:drop-shadow(0 0 5px var(--flow))}}
+body.paused #character,body.paused #eyes,body.paused #scarf,body.paused #orbit,body.paused #gesturePose{animation-play-state:paused!important}
+#companion.lume-art #orbit,#companion.lume-art #defaultLook{display:none}
+#companion.lume-art #customAvatar{display:block}
+#companion.lume-micro #gesturePose{transform:translateY(-2px) rotate(-1.2deg)}
+#companion.lume-ack #gesturePose{transform:translateY(-2px)}
+#companion[data-state="lifted"] #figure{cursor:grabbing}
+#companion[data-state="error"] #attention{display:block}
+@media(prefers-reduced-motion:reduce){#companion.lume-micro #gesturePose,#companion.lume-ack #gesturePose{transform:none}}
+</style></head>
+<body>
+<main id="companion" data-phase="idle" data-state="idle" data-gesture="idle" aria-label="露弥 · Lume">
+<svg id="figure" viewBox="0 0 180 200" role="button" tabindex="0" aria-label="露弥 · Lume">
+ <ellipse cx="90" cy="184" rx="35" ry="5" fill="#252139" opacity=".14"/>
+ <g id="orbit" fill="none" stroke="var(--accent)" stroke-linecap="round">
+   <ellipse cx="90" cy="106" rx="76" ry="56" transform="rotate(-25 90 106)" stroke-width="1.25" opacity=".48" stroke-dasharray="122 280"/>
+   <circle class="spark" cx="157" cy="72" r="3.2" stroke="none"/><circle class="spark" cx="28" cy="140" r="1.65" stroke="none"/>
+   <path d="M42 36v8m-4-4h8M149 153v9m-4.5-4.5h9" stroke="var(--flow)" stroke-width="1.5"/>
+ </g>
+ <g id="gesturePose"><g id="character">
+ <g id="defaultLook" transform="translate(33 45) scale(1.13)"><path id="officialCompanionMark" fill="var(--accent)" fill-rule="evenodd" d="M9 87 Q15 78 23 70 C20 55 22 42 32 32 L34 46 L39 24 C51 14 69 11 93 8 L85 29 C81 39 72 44 62 44 L54 44 Q64 30 77 22 Q49 35 31 61 Q27 66 32 68 Q35 70 39 65 L52 49 L64 49 L53 64 L60 65 Q48 74 31 76 L17 92 Q8 99 9 87Z M49 36 L53 30 Q63 28 69 30 L64 34 Q59 34 56 35 L51 43 L56 47 L52 51 L46 43Z"/></g>
+ <image id="customAvatar" href="" x="24" y="18" width="132" height="159" preserveAspectRatio="xMidYMid meet"/>
+ <svg id="lumeGlow" x="37.9" y="18" width="104.3" height="159" viewBox="0 0 244 372" style="display:none;pointer-events:none" aria-hidden="true"><circle id="lumeWrist" cx="134" cy="152" r="9" fill="#9B86FF" opacity=".55"/><path id="lumeSash" d="M135 166 L148 200 L156 232 L150 260 L148 282" fill="none" stroke="#6B5BA8" stroke-width="5" stroke-linecap="round" opacity=".7"/><path id="lumeSashHi" d="M135 166 L148 200" fill="none" stroke="#F4EFFF" stroke-width="1.6" stroke-linecap="round" opacity=".8"/></svg>
+ </g></g>
+ <g id="fileGlyph" transform="translate(124 123)" stroke-linecap="round" stroke-linejoin="round"><rect width="30" height="37" rx="5" fill="#fffbf4" stroke="var(--accent)" stroke-width="1.8"/><path d="M7 12h16M7 18h16M7 24h10" stroke="var(--accent)" stroke-width="1.4"/></g>
+ <g id="attention" transform="translate(143 28)" stroke="var(--accent)"><circle r="11" fill="#fffaf3" stroke-width="1.8"/><path d="M0-5v7m0 3v.6" stroke-width="2.2" stroke-linecap="round"/></g>
+</svg>
+<div id="status" role="status" aria-live="polite">Lume · 就绪</div>
+<div id="menu" role="menu" tabindex="-1" hidden><div id="primaryActions"><div id="sizeRow" role="group" aria-label="大小"><button type="button" data-scale="0.75">小 75%</button><button type="button" data-scale="1">中 100%</button><button type="button" data-scale="1.25">大 125%</button><button type="button" data-scale="1.5">超大 150%</button></div><button id="openMain" type="button">返回主对话</button><button id="toggleTop" type="button">取消置顶</button><button id="toggleLock" type="button">锁定位置</button><button id="resetPosition" type="button">重置位置</button><button id="chooseAvatar" type="button">更换形象</button><button id="stateAvatars" type="button">动作形象</button><button id="interactionAvatars" type="button">动作形象（本机）</button><button id="packMenu" type="button">导入／导出形象包</button><button id="resetAvatar" type="button">恢复默认形象</button><button id="hideCompanion" type="button">隐藏小助手</button></div><div id="statePanel" hidden><button type="button" id="stateBack">‹ 返回</button><div id="stateRows"></div></div><div id="interactionPanel" hidden><button type="button" id="interactionBack">← 返回</button><div id="interactionRows"></div><small id="interactionNotice">动作图仅本机，不包含在旧版主题包。</small></div><div id="packPanel" hidden><button type="button" id="packBack">‹ 返回</button><button type="button" id="choosePack">导入形象包…</button><button type="button" id="exportPack">导出当前形象包…</button><div id="packConfirm" hidden><span id="packName"></span><span id="packExplanation">只替换形象，不改其他设置。</span><button type="button" id="confirmPack">确认替换</button><button type="button" id="cancelPack">取消</button></div></div></div>
+<input type="file" id="iconUpload" accept="image/png,image/jpeg,image/webp" hidden>
+<input type="file" id="packUpload" accept=".lumecompanion,application/json" hidden>
+</main>
+<script>
+const $=id=>document.getElementById(id), root=$('companion'), labels={idle:'就绪',preparing:'准备任务',preparing_account:'连接模型',waiting_model:'正在思考',running_tool:'正在执行',writing:'生成回答',waiting_approval:'需确认',rate_limited:'暂时限流',stopping:'正在停止',complete:'已完成',failed:'任务失败',paused:'任务暂停',cancelled:'已停止',budget_exceeded:'预算已暂停'};
+let snap={},avatarId='',drag=null,ending=false,menuOpen=false,receiveTimer=null,temporaryStatus=null,detailTimer=null,feedbackKey='',uploadState=null,pendingPack=null,packBusy=false;
+const englishLabels={idle:'Ready',preparing:'Preparing',preparing_account:'Connecting',waiting_model:'Thinking',running_tool:'Working',writing:'Writing',waiting_approval:'Approval needed',rate_limited:'Rate limited',stopping:'Stopping',complete:'Complete',failed:'Failed',paused:'Paused',cancelled:'Stopped',budget_exceeded:'Budget paused'};
+const t=(zh,en)=>snap.language==='en'?en:zh;
+const staticLabels={interactionAvatars:['动作形象（本机）','Interaction images (local)'],interactionBack:['← 返回','← Back'],interactionNotice:['动作图仅本机，不包含在旧版主题包。','Local only; not included in legacy image packs.'],openMain:['打开对话','Open chat'],chooseAvatar:['更换形象','Choose avatar'],stateAvatars:['状态形象','State images'],packMenu:['导入／导出形象包','Import/export images'],resetAvatar:['恢复默认形象','Reset avatar'],hideCompanion:['隐藏小助手','Hide companion'],resetPosition:['重置位置','Reset position'],stateBack:['‹ 返回','‹ Back'],packBack:['‹ 返回','‹ Back'],choosePack:['导入形象包','Import image pack'],exportPack:['导出当前形象包','Export current images'],packExplanation:['只替换形象，不修改其他设置。','Images only; other settings stay unchanged.'],confirmPack:['确认替换','Confirm replacement'],cancelPack:['取消','Cancel']};
+function refreshLanguage(){document.documentElement.lang=snap.language==='en'?'en':'zh-CN';for(const [id,labels] of Object.entries(staticLabels)){const el=$(id);if(el)el.textContent=t(...labels)}}
+function api(){return window.pywebview?.api}
+function updateText(){const title=temporaryStatus||('Lume · '+((snap.language==='en'?englishLabels:labels)[snap.phase]||(snap.language==='en'?englishLabels:labels).idle)+(snap.elapsed>0?' · '+snap.elapsed+'s':''));if($('status').textContent!==title)$('status').textContent=title}
+let polling=false,companionShown=true,pollTimer=null;
+let gestureState='idle',tapCount=0,clickTimer=null,holdTimer=null,poseTimer=null,avatarEpoch=0;
+const avatarCache=new Map(),HOLD_MS=420,CLICK_MS=320;
+function activeGesture(){return companionShown&&!document.hidden}
+async function renderAvatar(){
+ if(!activeGesture())return;
+ if(lume.shownFrame&&!(snap.interaction_avatars?.[gestureState]||snap.avatar)){return}
+
+ const target=snap.interaction_avatars?.[gestureState]||snap.avatar||'';
+ if(target===avatarId)return;
+ avatarId=target;const epoch=++avatarEpoch;
+ if(!target){$('customAvatar').setAttribute('href','');root.classList.remove('custom');return}
+ let data=avatarCache.get(target);
+ try{if(!data&&api()){data=await api().avatar(target);if(data){if(avatarCache.size>=12)avatarCache.delete(avatarCache.keys().next().value);avatarCache.set(target,data)}}}catch{}
+ if(epoch!==avatarEpoch||!activeGesture())return;
+ if(data){$('customAvatar').setAttribute('href',data);root.classList.add('custom')}
+ else if(target!==snap.avatar&&snap.avatar){const fallback=snap.avatar;let img=avatarCache.get(fallback);try{if(!img)img=await api()?.avatar(fallback)}catch{}if(epoch===avatarEpoch&&activeGesture()){if(img){$('customAvatar').setAttribute('href',img);root.classList.add('custom')}else{$('customAvatar').setAttribute('href','');root.classList.remove('custom')}}}
+ else{$('customAvatar').setAttribute('href','');root.classList.remove('custom')}
+}
+function setGesture(state,tilt=0){
+ gestureState=state;root.dataset.gesture=state;
+ root.style.setProperty('--gesture-tilt',Math.max(-14,Math.min(14,tilt))+'deg');
+ renderAvatar();
+}
+function clearTapSequence(){clearTimeout(clickTimer);clickTimer=null;tapCount=0}
+function clearHold(){clearTimeout(holdTimer);holdTimer=null}
+function settlePose(){
+ clearTimeout(poseTimer);setGesture('settling');
+ poseTimer=setTimeout(()=>{poseTimer=null;if(activeGesture())setGesture('idle')},240);
+}
+function cancelGestures(){
+ clearTapSequence();clearHold();clearTimeout(poseTimer);poseTimer=null;
+ if(drag)endDrag({pointerId:drag.id,type:'pointercancel'});
+ root.classList.remove('dragging');setGesture('idle');
+}
+function queueTap(){
+ if(!activeGesture())return;
+ clearTimeout(clickTimer);clearTimeout(poseTimer);poseTimer=null;
+ tapCount=Math.min(3,tapCount+1);setGesture(tapCount>=3?'rapid':'tap');
+ clickTimer=setTimeout(()=>{
+  clickTimer=null;const count=tapCount;tapCount=0;
+  if(!activeGesture())return;
+  if(count===2){settlePose();api()?.open_main()}
+  else if(count===1){showDetails();settlePose()}
+  else if(count>=3){setGesture('rapid');poseTimer=setTimeout(()=>{poseTimer=null;settlePose()},400)}
+ },CLICK_MS);
+}
+function armPoll(){clearTimeout(pollTimer);pollTimer=null;if(companionShown&&!document.hidden)pollTimer=setTimeout(async()=>{await poll();armPoll()},700)}
+function clearDropReady(){
+ root.classList.remove('drop-ready');
+ if(temporaryStatus===t('松开以添加附件','Release to add attachments')){temporaryStatus=null;updateText();}
+}
+function applyScale(raw){
+ const n=typeof raw==='number'&&Number.isFinite(raw)?Math.max(0.75,Math.min(1.6,Math.round(raw*100)/100)):1;
+ document.documentElement.style.setProperty('--companion-scale',String(n));
+ root.dataset.scale=String(n);
+ const btns=$('sizeRow')?.querySelectorAll('button[data-scale]')||[];
+ for(const btn of btns){
+  const v=Number(btn.dataset.scale);
+  const active=Math.abs(v-n)<0.026;
+  btn.classList.toggle('active',active);
+  btn.setAttribute('aria-pressed',String(active));
+ }
+}
+function refreshSizeLabels(){
+ const labelsZh={'0.75':'小 75%','1':'中 100%','1.25':'大 125%','1.5':'超大 150%'};
+ const labelsEn={'0.75':'S 75%','1':'M 100%','1.25':'L 125%','1.5':'XL 150%'};
+ const btns=$('sizeRow')?.querySelectorAll('button[data-scale]')||[];
+ for(const btn of btns){const k=btn.dataset.scale;btn.textContent=t(labelsZh[k]||k,labelsEn[k]||k);}
+}
+function setCompanionVisible(value){companionShown=!!value;document.body.classList.toggle('paused',!activeGesture());clearTimeout(pollTimer);pollTimer=null;
+ if(activeGesture()){avatarId=null;poll();armPoll();try{lumeResume()}catch{}}
+ else{try{lumePause()}catch{}hideMenu();cancelGestures();clearDropReady();clearTimeout(receiveTimer);clearTimeout(detailTimer);receiveTimer=detailTimer=null;temporaryStatus=null;root.classList.remove('received','details','drop-ready');avatarId=null;++avatarEpoch}
+}
+async function poll(){if(!companionShown||document.hidden||!api()||polling)return;polling=true;try{const v=await api().snapshot();if(!v||!activeGesture())return;const lang=snap.language,wasLocked=snap.locked;snap=v;if(wasLocked!==v.locked&&v.locked)cancelGestures();root.dataset.phase=v.phase;document.documentElement.dataset.theme=v.theme||'system';if(lang!==v.language){refreshLanguage();refreshSizeLabels();if(!$('statePanel').hidden)showStateMenu();if(!$('interactionPanel').hidden)showInteractionMenu()}applyScale(v.scale);document.documentElement.style.setProperty('--accent',v.accent||'#6B5BA8');$('toggleTop').textContent=v.topmost?t('取消置顶','Unpin'):t('保持置顶','Keep on top');$('toggleLock').textContent=v.locked?t('解除锁定','Unlock position'):t('锁定位置','Lock position');renderAvatar();try{lumeOnSnapshot(v)}catch{}const f=v.drop_feedback;if(f&&feedbackKey!==f.id+':'+f.status){feedbackKey=f.id+':'+f.status;if(f.status==='accepted')flash(t('已添加 '+f.count+' 个附件，待发送','Added '+f.count+' attachments; ready to send'));else if(f.status==='failed'||f.status==='expired')flash(t('附件未添加，请重新拖放','Attachments not added; drop again'))}updateText()}catch{}finally{polling=false}}
+function flash(message){temporaryStatus=message;root.classList.add('received');updateText();clearTimeout(receiveTimer);receiveTimer=setTimeout(()=>{temporaryStatus=null;root.classList.remove('received');updateText()},3200)}
+function showDetails(){root.classList.toggle('details');clearTimeout(detailTimer);if(root.classList.contains('details'))detailTimer=setTimeout(()=>root.classList.remove('details'),7000)}
+function clearPack(){pendingPack=null;$('packConfirm').hidden=true;$('packName').textContent=''}
+function hideMenu(){menuOpen=false;$('menu').hidden=true;$('primaryActions').hidden=false;$('statePanel').hidden=true;$('interactionPanel').hidden=true;$('packPanel').hidden=true;clearPack();}
+function openMenu(){menuOpen=true;$('menu').hidden=false;try{$('menu').focus({preventScroll:true})}catch{}}
+window.companionWindowBlur=()=>{hideMenu();cancelGestures();clearDropReady();};
+window.companionRefresh=()=>{poll();};
+window.companionMenuAction=action=>{
+ cancelGestures();
+ if(action==='chooseAvatar'){uploadState=null;hideMenu();$('iconUpload').click();return}
+ if(action==='stateAvatars'){openMenu();showStateMenu();return}
+ if(action==='interactionAvatars'){openMenu();showInteractionMenu();return}
+ if(action==='packMenu'){openMenu();$('primaryActions').hidden=true;$('statePanel').hidden=true;$('interactionPanel').hidden=true;$('packPanel').hidden=false;clearPack();return}
+};
+root.addEventListener('contextmenu',async e=>{
+ e.preventDefault();cancelGestures();
+ try{
+  const fn=api()?.context_menu;
+  if(typeof fn==='function'){
+   const r=await fn.call(api());
+   if(r?.native){hideMenu();return}
+  }
+ }catch{}
+ if(menuOpen){hideMenu();return}
+ openMenu();
+});
+document.addEventListener('pointerdown',e=>{
+ if(!menuOpen)return;
+ const menu=$('menu');
+ if(menu&&!menu.contains(e.target)){hideMenu();e.stopPropagation();}
+},true);
+window.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&menuOpen){e.preventDefault();hideMenu();}
+});
+// Serialize the native start/move/end calls. At most a single move is in
+// flight, pending motion is coalesced, and even a fast pointer-up persists
+// the final native position after the start handshake.
+function scheduleMove(token){
+ if(!token||token.ended||!token.moved)return;
+ token.dirty=true;if(token.inflight)return;
+ token.inflight=(async()=>{try{
+  if(!token.started){const r=await api()?.drag_start();if(!r?.ok)return;token.started=true}
+  while(token.dirty&&!token.ended){token.dirty=false;await api()?.drag_move();}
+ }catch{}finally{token.inflight=null;if(token.dirty&&!token.ended&&token.started)scheduleMove(token)}})();
+}
+$('figure').addEventListener('pointerdown',e=>{
+ if(menuOpen){hideMenu();return}
+ if(e.button!==0||ending||drag||!activeGesture())return;
+ clearTimeout(clickTimer);clickTimer=null;clearTimeout(poseTimer);poseTimer=null;clearHold();
+ const token=drag={x:e.screenX,y:e.screenY,lastX:e.screenX,lastY:e.screenY,moved:false,held:false,blockedMove:false,id:e.pointerId,started:false,ended:false,dirty:false,inflight:null};
+ if(!snap.locked)holdTimer=setTimeout(()=>{
+   holdTimer=null;if(drag!==token||token.moved||snap.locked||!activeGesture())return;
+   token.held=true;clearTapSequence();setGesture('held');
+ },HOLD_MS);
+ try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}
+});
+$('figure').addEventListener('pointermove',e=>{
+ const token=drag;if(!token||token.id!==e.pointerId||!activeGesture())return;
+ const deltaX=e.screenX-token.lastX;token.lastX=e.screenX;token.lastY=e.screenY;
+ if(!token.moved&&Math.hypot(e.screenX-token.x,e.screenY-token.y)>6){
+  clearHold();clearTapSequence();
+  if(snap.locked){token.blockedMove=true;return}
+  hideMenu();token.moved=true;root.classList.add('dragging');try{lumeLiftStart()}catch{}
+ }
+ if(token.moved&&!snap.locked){setGesture('dragging',deltaX*1.8);scheduleMove(token);}
+});
+async function endDrag(e){
+ const token=drag;if(!token||token.id!==e.pointerId)return;
+ drag=null;token.ended=true;ending=true;clearHold();root.classList.remove('dragging');
+ const released=e.type==='pointerup'&&activeGesture();
+ try{if(token.moved)lumeLiftEnd()}catch{}
+ if(token.moved||token.held||token.blockedMove){clearTapSequence();if(released)settlePose();else setGesture('idle')}
+ else if(released){try{lumeTap()}catch{}queueTap()}else{clearTapSequence();setGesture('idle')}
+ try{if(token.moved){await token.inflight;if(token.started){if(released&&!snap.locked)await api()?.drag_move();await api()?.drag_end()}}}
+ catch{}finally{ending=false}
+}
+$('figure').addEventListener('pointerup',endDrag);
+$('figure').addEventListener('pointercancel',endDrag);
+$('figure').addEventListener('lostpointercapture',endDrag);
+// Browser dblclick fires before a possible third click; pointer tap sequences
+// above decide once after a short quiet interval instead.
+$('figure').addEventListener('dblclick',e=>e.preventDefault());
+window.addEventListener('blur',()=>{hideMenu();cancelGestures();clearDropReady();});
+$('figure').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cancelGestures();api()?.open_main()}else if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();cancelGestures();menuOpen=true;$('menu').hidden=false;$('openMain').focus()}});
+for(const btn of ($('sizeRow')?.querySelectorAll('button[data-scale]')||[])){
+ btn.onclick=async()=>{const val=Number(btn.dataset.scale);cancelGestures();hideMenu();applyScale(val);await api()?.set_scale(val);poll();};
+}
+$('resetPosition').onclick=async()=>{cancelGestures();hideMenu();await api()?.reset_position();poll()};
+$('openMain').onclick=()=>{cancelGestures();hideMenu();api()?.open_main()};$('toggleTop').onclick=async()=>{hideMenu();await api()?.toggle_top();poll()};$('toggleLock').onclick=async()=>{cancelGestures();hideMenu();await api()?.toggle_lock();poll()};$('chooseAvatar').onclick=()=>{uploadState=null;hideMenu();$('iconUpload').click()};$('resetAvatar').onclick=async()=>{hideMenu();await api()?.reset_avatar();poll()};$('hideCompanion').onclick=()=>{cancelGestures();hideMenu();api()?.hide()};
+const variantLabels={idle:'待机',thinking:'思考',receiving:'接收文件',working:'执行任务',complete:'任务完成',error:'遇到问题'};
+const variantEnglish={idle:'Ready',thinking:'Thinking',receiving:'Receiving files',working:'Working',complete:'Complete',error:'Error'};
+function showStateMenu(){
+ $('primaryActions').hidden=true;$('statePanel').hidden=false;
+ const rows=$('stateRows');rows.replaceChildren();
+ for(const [key,label] of Object.entries(variantLabels)){
+  const row=document.createElement('div');row.className='state-row';
+  const choose=document.createElement('button');choose.type='button';choose.textContent=t(label,variantEnglish[key])+(snap.custom_states?.includes(key)?' ✓':'');
+  if(snap.custom_states?.includes(key))choose.classList.add('configured');
+  choose.onclick=()=>{uploadState=key;hideMenu();$('iconUpload').click()};
+  const reset=document.createElement('button');reset.className='reset';reset.type='button';reset.textContent='×';reset.title=t('恢复'+label+'默认形象','Reset '+variantEnglish[key]);reset.disabled=!snap.custom_states?.includes(key);
+  reset.onclick=async()=>{await api()?.reset_state_avatar(key);await poll();showStateMenu()};
+  row.append(choose,reset);rows.append(row)
+ }
+}
+$('stateAvatars').onclick=showStateMenu;
+$('stateBack').onclick=()=>{$('primaryActions').hidden=false;$('statePanel').hidden=true};
+const interactionLabels={tap:['轻点','Tap'],held:['拾起','Held'],dragging:['拖动','Dragging'],settling:['放下','Release'],rapid:['连续点击','Rapid taps']};
+function showInteractionMenu(){
+ $('primaryActions').hidden=true;$('interactionPanel').hidden=false;
+ const rows=$('interactionRows');rows.replaceChildren();
+ for(const [key,label] of Object.entries(interactionLabels)){
+  const row=document.createElement('div');row.className='state-row';
+  const choose=document.createElement('button');choose.type='button';const configured=!!snap.interaction_avatars?.[key];
+  choose.textContent=t(...label)+(configured?' ✓':'');if(configured)choose.classList.add('configured');
+  choose.onclick=()=>{uploadState='gesture:'+key;hideMenu();$('iconUpload').click()};
+  const reset=document.createElement('button');reset.type='button';reset.className='reset';reset.textContent='×';reset.disabled=!configured;reset.title=t('恢复默认动作','Reset action image');
+  reset.onclick=async()=>{await api()?.reset_interaction_avatar(key);await poll();showInteractionMenu()};
+  row.append(choose,reset);rows.append(row)
+ }
+}
+$('interactionAvatars').onclick=showInteractionMenu;
+$('interactionBack').onclick=()=>{$('primaryActions').hidden=false;$('interactionPanel').hidden=true};
+const base64=file=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(file)});
+$('packMenu').onclick=()=>{$('primaryActions').hidden=true;$('statePanel').hidden=true;$('packPanel').hidden=false;clearPack()};
+$('packBack').onclick=()=>{$('primaryActions').hidden=false;$('packPanel').hidden=true;clearPack()};
+$('choosePack').onclick=()=>{if(!packBusy)$('packUpload').click()};
+$('packUpload').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';clearPack();
+ if(!f)return;
+ if(!f.name.toLowerCase().endsWith('.lumecompanion')||f.size>8*1024*1024){flash(t('请选择 8 MiB 内的形象包','Choose a pack up to 8 MiB'));return}
+ pendingPack=f;$('packName').textContent=f.name;$('packConfirm').hidden=false;
+};
+$('cancelPack').onclick=clearPack;
+$('confirmPack').onclick=async()=>{
+ if(packBusy||!pendingPack)return;const f=pendingPack;packBusy=true;clearPack();hideMenu();
+ try{const r=await api()?.import_pack(await base64(f));await poll();flash(r?.ok?t('已导入 '+r.count+' 个形象','Imported '+r.count+' images'):r?.error||t('导入失败','Import failed'))}
+ catch{flash(t('无法读取形象包','Could not read image pack'))}finally{packBusy=false}
+};
+$('exportPack').onclick=async()=>{
+ if(packBusy)return;packBusy=true;hideMenu();
+ try{const r=await api()?.export_pack();if(!r?.cancelled)flash(r?.ok?t('形象包已保存','Image pack saved'):r?.error||t('导出失败','Export failed'))}
+ catch{flash(t('导出失败','Export failed'))}finally{packBusy=false}
+};
+
+$('iconUpload').onchange=async e=>{
+ const f=e.target.files[0],variant=uploadState;uploadState=null;e.target.value='';
+ if(!f)return;if(f.size>5*1024*1024){flash(t('图片不能超过 5 MiB','Image must not exceed 5 MiB'));return}
+ try{
+  const payload=await base64(f);
+  const interaction=variant?.startsWith('gesture:')?variant.slice(8):null;
+  const r=interaction?await api()?.set_interaction_avatar(interaction,payload):variant?await api()?.set_state_avatar(variant,payload):await api()?.set_avatar(payload);
+  if(r?.ok){await poll();flash(interaction?t('动作图已保存','Interaction image saved'):variant?t('已设置'+variantLabels[variant]+'形象','Set '+variantEnglish[variant]+' image'):t('已更换形象','Avatar changed'))}
+  else flash(r?.error||t('图片无效','Invalid image'))
+ }catch{flash(t('无法读取图片','Unable to read image'))}
+};
+function hasDragFiles(e){return !!(e&&e.dataTransfer&&Array.from(e.dataTransfer.types||[]).includes('Files'));}
+for(const what of ['dragenter','dragover'])root.addEventListener(what,e=>{e.preventDefault();if(hasDragFiles(e)){cancelGestures();e.dataTransfer.dropEffect='copy';root.classList.add('drop-ready');temporaryStatus=t('松开以添加附件','Release to add attachments');updateText();}else{clearDropReady();}});
+root.addEventListener('dragleave',e=>{if(!e.relatedTarget||!root.contains(e.relatedTarget)){clearDropReady();}});
+for(const target of [root,window])target.addEventListener('dragend',clearDropReady);
+root.addEventListener('drop',async e=>{e.preventDefault();clearDropReady();temporaryStatus=null;const files=[...(e.dataTransfer?.files||[])];if(!files.length)return;if(files.length>5){flash(t('最多添加 5 个文件','Up to 5 files'));return}let bytes=0,items=[];try{for(const f of files){bytes+=f.size;const cap=/\.(pdf|docx|xlsx)$/i.test(f.name)?16:5;if(!f.size||f.size>cap*1024*1024||bytes>20*1024*1024)throw Error(t('附件大小超过限制','Attachment exceeds size limit'));items.push({name:f.name,encoded:await base64(f)})}const r=await api()?.offer_files(items);flash(r?.ok?t('主对话正在添加附件','Staging attachments in main chat'):r?.error||t('附件添加失败','Could not add attachments'))}catch(err){flash(err.message||t('无法读取附件','Unable to read attachments'))}finally{items=[]}});
+
+// ---- Lume v4 presentation: 8 states, no locomotion. Display state is published on data-state. ----
+const LUME_STATES=['idle','greet','lifted','thinking','working','receiving','complete','error'];
+const LUME_AGENT_STATES=['idle','thinking','receiving','working','complete','error'];
+const LUME_PHASES={idle:'idle',preparing:'thinking',preparing_account:'thinking',waiting_model:'thinking',running_tool:'working',writing:'working',stopping:'working',waiting_approval:'error',rate_limited:'thinking',complete:'complete',failed:'error',paused:'error',cancelled:'idle',budget_exceeded:'error'};
+const LUME_GREET_SEQUENCE=['greet_1.png','greet_2.png','greet_3.png','greet_2.png'];
+const LUME_GREET_FRAME_MS=170,LUME_GREET_COOLDOWN_MS=1500,LUME_LIFT_PX=6;
+const LUME_RECEIVE_MS=1200,LUME_COMPLETE_MS=2200,LUME_ERROR_MS=6000,LUME_THINK_HOLD_MS=600,LUME_WORK_HOLD_MS=800;
+const LUME_IDLE_TICK_MS=40;
+const LUME_GLOW={
+ working:{period:2100,wrist:[134,152],sash:[[135,166],[148,200],[156,232],[150,260],[148,282]]},
+ thinking:{period:3000,wrist:[152,198],sash:[[135,166],[150,200],[152,232],[149,260],[146,284]]},
+ receiving:{period:1400,wrist:[115,134],sash:[[135,166],[150,200],[158,232],[152,260],[150,284]]}
+};
+const lume={display:'idle',agent:'idle',base:'idle',lifted:false,pendingAgentState:null,oneshot:null,oneshotAt:0,holdUntil:0,deferred:null,
+ greetUntil:0,greetLight:false,greetQueued:false,lastGreet:-1e9,frames:{},available:false,loaded:false,loading:false,feedbackKey:'',blinkAt:0,blinkStep:0,microAt:0,microUntil:0,
+ timer:null,visible:true,lastPhase:null,shownFrame:'',reduced:false,customShown:false};
+try{lume.reduced=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)}catch{}
+function lumeNow(){return performance.now()}
+function lumeActive(){return companionShown&&!document.hidden}
+function lumeValidAgent(s){return typeof s==='string'&&LUME_AGENT_STATES.includes(s)}
+function lumeMapSnapshot(v){
+ if(!v||typeof v!=='object')return null;
+ const phase=v.phase;
+ if(typeof phase==='string'&&Object.prototype.hasOwnProperty.call(LUME_PHASES,phase)){
+  let mapped=LUME_PHASES[phase];
+  if((phase==='idle'||phase==='complete')&&lumeValidAgent(v.avatar_variant)&&v.avatar_variant==='receiving')mapped='receiving';
+  return mapped;
+ }
+ if(lumeValidAgent(v.avatar_variant)&&!(typeof phase==='string'&&phase))return v.avatar_variant;
+ return null; // invalid / unknown / locomotion requests are ignored
+}
+function lumeSetDisplay(state,now){
+ if(!LUME_STATES.includes(state))state='idle';
+ if(lume.display!==state){
+  lume.display=state;lume.holdUntil=now+(state==='thinking'?LUME_THINK_HOLD_MS:state==='working'?LUME_WORK_HOLD_MS:0);
+ }
+}
+function lumeResolve(now){
+ if(lume.lifted){lumeSetDisplay('lifted',now);return}
+ if(lume.oneshot){
+  const age=now-lume.oneshotAt;
+  if(lume.oneshot==='receiving'&&age>=LUME_RECEIVE_MS){lume.oneshot=null;if(lume.agent==='idle'||lume.agent==='receiving')lume.base='idle'}
+  else if(lume.oneshot==='complete'&&age>=LUME_COMPLETE_MS){lume.oneshot=null;lume.base='idle'}
+  else if(lume.oneshot==='error'&&age>=LUME_ERROR_MS){lume.oneshot=null;lume.base='idle'}
+ }
+ if(lume.oneshot){lumeSetDisplay(lume.oneshot,now);return}
+ if(lume.greetQueued&&lume.base==='idle'){lume.greetQueued=false;lume.lastGreet=now;lume.greetLight=false;lume.greetUntil=now+LUME_GREET_SEQUENCE.length*LUME_GREET_FRAME_MS}
+ else if(lume.greetQueued&&lume.base!=='idle'){lume.greetQueued=false}
+ if(lume.deferred&&now>=lume.holdUntil){const d=lume.deferred;lume.deferred=null;lumeApplyAgent(d,now);return}
+ if(now<lume.greetUntil&&!lume.greetLight){lumeSetDisplay('greet',now);return}
+ let target=lume.base;
+ if((lume.display==='thinking'||lume.display==='working')&&target!==lume.display&&now<lume.holdUntil&&(target==='thinking'||target==='working'||target==='idle')){
+  lume.deferred=target;return;
+ }
+ lumeSetDisplay(target,now);
+}
+function lumeApplyAgent(next,now){
+ if(!lumeValidAgent(next))return;
+ const prev=lume.agent;lume.agent=next;
+ if(next==='receiving'){lume.oneshot='receiving';lume.oneshotAt=now;lume.base=(prev==='working')?'working':'thinking';}
+ else if(next==='complete'){if(lume.oneshot!=='complete'){lume.oneshot='complete';lume.oneshotAt=now}lume.base='idle'}
+ else if(next==='error'){if(lume.oneshot!=='error'){lume.oneshot='error';lume.oneshotAt=now}lume.base='idle'}
+ else if(next==='idle'){if(lume.oneshot==='receiving')lume.oneshot=null;if(lume.oneshot!=='complete'&&lume.oneshot!=='error')lume.oneshot=null;lume.base='idle'}
+ else{
+  // thinking / working
+  if(lume.oneshot==='complete'&&next!==prev){lume.oneshot='receiving';lume.oneshotAt=now;lume.base=next}
+  else if(lume.oneshot==='receiving'){lume.base=next}
+  else {if(lume.oneshot==='error')lume.oneshot=null;lume.base=next}
+ }
+ lumeResolve(now);
+}
+function lumeOnSnapshot(v){
+ const now=lumeNow();
+ const f=v&&v.drop_feedback;
+ if(f&&typeof f==='object'){
+  const key=String(f.id)+':'+String(f.status);
+  if(key!==lume.feedbackKey){lume.feedbackKey=key;
+   if(f.status==='pending'||f.status==='accepted'){lumeAgentInput('receiving',now);lumePublish();return}
+  }
+ }
+ const mapped=lumeMapSnapshot(v);
+ if(mapped===null){lumeResolve(now);lumePublish();return}
+ if(mapped===lume.agent&&!(v&&v.phase!==lume.lastPhase)){lumeResolve(now);lumePublish();return}
+ lume.lastPhase=v&&v.phase;
+ lumeAgentInput(mapped,now);
+ lumePublish();
+}
+function lumeAgentInput(mapped,now){
+ if(!lumeValidAgent(mapped))return;
+ if(lume.lifted){lume.pendingAgentState=mapped;lume.agent=mapped;lumeResolve(now);return}
+ lumeApplyAgent(mapped,now);
+}
+function lumeLiftStart(){
+ if(lume.lifted)return;
+ lume.lifted=true;lume.pendingAgentState=null;lumeStopMicro();
+ lumeResolve(lumeNow());lumePublish();
+}
+function lumeLiftEnd(){
+ if(!lume.lifted)return;
+ const pending=lume.pendingAgentState;
+ lume.lifted=false;lume.pendingAgentState=null;
+ const now=lumeNow();
+ if(lumeValidAgent(pending))lumeApplyAgent(pending,now);else lumeResolve(now);
+ lumePublish();
+ // Agent updates are delivered by polling; refresh once on drop so the latest state applies immediately.
+ try{const pr=api()?.snapshot?.();if(pr&&typeof pr.then==='function')pr.then(v=>{if(v&&lumeActive()&&!lume.lifted){snap=v;lumeOnSnapshot(v)}}).catch(()=>{})}catch{}
+}
+function lumeTap(){
+ const now=lumeNow();
+ lumeStopMicro();
+ if(lume.lifted)return;
+ if(lume.oneshot==='error'&&lume.display==='error'){lume.oneshot=null;lume.base='idle';lumeResolve(now);lumePublish();return}
+ if(now-lume.lastGreet<LUME_GREET_COOLDOWN_MS)return;
+ if(lume.display==='receiving'||lume.display==='complete'){
+  lume.greetQueued=true;lumePublish();return;
+ }
+ if(lume.display==='idle'){
+  lume.lastGreet=now;lume.greetLight=false;lume.greetUntil=now+LUME_GREET_SEQUENCE.length*LUME_GREET_FRAME_MS;
+ }else if(lume.display==='thinking'||lume.display==='working'){
+  lume.lastGreet=now;lume.greetLight=true;lume.greetUntil=now+500;
+ }
+ lumeResolve(now);lumePublish();
+}
+function lumeStopMicro(){lume.microUntil=0;root.classList.remove('lume-micro')}
+function lumeFrameName(now){
+ const st=lume.display;
+ if(st==='greet'){
+  const i=Math.min(LUME_GREET_SEQUENCE.length-1,Math.max(0,Math.floor((now-(lume.greetUntil-LUME_GREET_SEQUENCE.length*LUME_GREET_FRAME_MS))/LUME_GREET_FRAME_MS)));
+  return LUME_GREET_SEQUENCE[i];
+ }
+ if(st==='idle'){
+  if(!lume.reduced&&lume.blinkStep>0)return ['idle_open.png','idle_half.png','idle_closed.png','idle_half.png'][lume.blinkStep-1]||'idle_open.png';
+  return 'idle_open.png';
+ }
+ return {lifted:'lifted.png',thinking:'think.png',working:'work.png',receiving:'receive.png',complete:'success.png',error:'error.png'}[st]||'idle_open.png';
+}
+function lumePickFrame(name){
+ if(!lume.available)return null;
+ if(lume.frames[name])return lume.frames[name];
+ return lume.frames['idle_open.png']||null;
+}
+function lumeRenderImage(now){
+ const custom=!!snap.avatar||!!(snap.interaction_avatars&&snap.interaction_avatars[gestureState]);
+ const img=$('customAvatar');
+ if(custom||!lume.available){
+  if(lume.shownFrame){lume.shownFrame='';avatarId=null;renderAvatar()}
+  root.classList.remove('lume-art');return;
+ }
+ const data=lumePickFrame(lumeFrameName(now));
+ if(!data){root.classList.remove('lume-art');return}
+ root.classList.add('lume-art');
+ if(lume.shownFrame!==data){lume.shownFrame=data;img.setAttribute('href',data);root.classList.add('custom')}
+ else if(!root.classList.contains('custom'))root.classList.add('custom');
+}
+function lumeGlow(now){
+ const g=$('lumeGlow');if(!g)return;
+ try{lume.reduced=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)}catch{}
+ const spec=LUME_GLOW[lume.display];
+ if(!spec||!lumeActive()||!lume.available||!root.classList.contains('lume-art')){g.style.display='none';root.dataset.glow='off';return}
+ g.style.display='';
+ const k=lume.reduced?0.35:0.45+0.35*Math.sin(2*Math.PI*(now%spec.period)/spec.period);
+ g.style.opacity=String(Math.max(0.15,Math.min(0.85,k)));
+ root.dataset.glow=lume.reduced?'static':lume.display;
+ const wrist=$('lumeWrist'),sash=$('lumeSash');
+ if(wrist){wrist.setAttribute('cx',spec.wrist[0]);wrist.setAttribute('cy',spec.wrist[1])}
+ if(sash)sash.setAttribute('d','M'+spec.sash.map(p=>p[0]+' '+p[1]).join(' L'));
+}
+function lumePublish(){
+ const now=lumeNow();
+ if(lume.greetUntil&&now>=lume.greetUntil){lume.greetUntil=0;lume.greetLight=false}
+ lumeResolve(now);
+ root.dataset.state=lume.display;
+ root.dataset.frame=lume.available?(lumePickFrame(lumeFrameName(now))?(lume.frames[lumeFrameName(now)]?lumeFrameName(now):'idle_open.png'):'builtin'):'builtin';
+ window.lumeDisplayState=lume.display;
+ lumeRenderImage(now);lumeGlow(now);
+ root.classList.toggle('lume-ack',!!(lume.greetLight&&now<lume.greetUntil));
+}
+function lumeIdleLife(now){
+ if(lume.display!=='idle'||lume.reduced){lume.blinkStep=0;return}
+ if(!lume.blinkAt)lume.blinkAt=now+3200;
+ if(lume.blinkStep===0&&now>=lume.blinkAt){lume.blinkStep=1;lume.blinkAt=now+90}
+ else if(lume.blinkStep>0&&now>=lume.blinkAt){lume.blinkStep++;lume.blinkAt=now+90;if(lume.blinkStep>4){lume.blinkStep=0;lume.blinkAt=now+3400+Math.random()*2200}}
+ if(!lume.microAt)lume.microAt=now+5000+Math.random()*4000;
+ if(now>=lume.microAt){lume.microUntil=now+700;lume.microAt=now+5000+Math.random()*4000;root.classList.add('lume-micro')}
+ if(lume.microUntil&&now>=lume.microUntil)lumeStopMicro();
+}
+function lumeTick(){
+ lume.timer=null;
+ if(!lumeActive())return;
+ const now=lumeNow();
+ lumeIdleLife(now);
+ lumePublish();
+ lumeSchedule();
+}
+function lumeSchedule(){
+ if(lume.timer||!lumeActive())return;
+ lume.timer=setTimeout(lumeTick,LUME_IDLE_TICK_MS);
+}
+function lumePause(){
+ if(lume.timer){clearTimeout(lume.timer);lume.timer=null}
+ lumeStopMicro();
+ if(lume.lifted){lume.lifted=false;lume.pendingAgentState=null}
+ lume.greetUntil=0;lume.greetLight=false;
+}
+function lumeResume(){
+ lumeResolve(lumeNow());lumePublish();lumeSchedule();
+}
+async function lumeLoadAssets(){
+ if(lume.loaded||lume.loading)return;
+ // pywebview injects window.pywebview after the inline script runs; do not mark
+ // the load as done until the bridge is actually callable, so pywebviewready can retry.
+ const fn=api()?.lume_assets;
+ if(typeof fn!=='function')return;
+ lume.loading=true;
+ try{
+  const r=await fn.call(api());
+  if(r&&typeof r==='object'&&('available' in r)){
+   const frames={};
+   if(r.available&&r.frames&&typeof r.frames==='object'){
+    for(const [k,v] of Object.entries(r.frames)){if(typeof k==='string'&&!/^walk/i.test(k)&&typeof v==='string'&&v.startsWith('data:image/png;base64,'))frames[k]=v}
+   }
+   lume.frames=frames;lume.available=Object.keys(frames).length>0;
+   lume.loaded=true;
+  }
+ }catch{lume.available=false}
+ finally{lume.loading=false}
+ lumePublish();
+}
+
+document.addEventListener('visibilitychange',()=>setCompanionVisible(companionShown));
+window.addEventListener('pywebviewready',()=>{setCompanionVisible(true);lumeLoadAssets()});
+lumeLoadAssets();
+</script>
+</body></html>

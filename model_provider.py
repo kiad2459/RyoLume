@@ -17,6 +17,37 @@ def _controls(endpoint, provider):
     return deepseek, controls, metadata
 
 
+
+def trim_deepseek_reasoning_messages(source_messages, target_messages, *, keep_current_turn=True):
+    """DeepSeek-V3.2 §3.2.1 reasoning_content trimming.
+
+    Keep reasoning_content on assistant messages after the last user message
+    (same-turn tool-call loop) when keep_current_turn is True, and strip
+    reasoning_content from all historical assistant messages before last_user_idx.
+    """
+    if not isinstance(target_messages, list):
+        return target_messages
+    last_user_idx = -1
+    for idx, msg in enumerate(target_messages):
+        if not isinstance(msg, dict) or msg.get("role") != "user":
+            continue
+        content = msg.get("content")
+        if isinstance(content, str) and content.startswith(("EvidenceLedger", "[PlanState")):
+            continue
+        last_user_idx = idx
+    aligned = isinstance(source_messages, list) and len(source_messages) == len(target_messages)
+    for idx, dest in enumerate(target_messages):
+        if not isinstance(dest, dict) or dest.get("role") != "assistant":
+            continue
+        if idx > last_user_idx and keep_current_turn:
+            if aligned:
+                reasoning = getattr(source_messages[idx], "additional_kwargs", {}).get("reasoning_content")
+                if isinstance(reasoning, str):
+                    dest["reasoning_content"] = reasoning
+        else:
+            dest.pop("reasoning_content", None)
+    return target_messages
+
 def _thinking(controls):
     effort=controls.get("reasoning_effort")
     return {"thinking":{"type":"disabled" if effort=="none" else "enabled"}} if effort is not None else {}
@@ -29,8 +60,11 @@ def request_chat(endpoint, client, provider, system, task):
     from agent_engine import IncompleteAnswer
     deepseek, controls, meta = _controls(endpoint, provider)
     params=meta.get("supported_parameters") or ()
-    request={"model":endpoint.model, "stream":False,
-             "messages":[{"role":"system","content":system},{"role":"user","content":task}]}
+    if isinstance(task,list) and task and all(isinstance(m,dict) and isinstance(m.get("role"),str) for m in task):
+        chat_messages=[{"role":"system","content":system},*task]
+    else:
+        chat_messages=[{"role":"system","content":system},{"role":"user","content":task}]
+    request={"model":endpoint.model, "stream":False, "messages":chat_messages}
     if "max_output_tokens" in controls:
         limit="max_tokens" if deepseek or ("max_tokens" in params and "max_completion_tokens" not in params) else "max_completion_tokens"
         request[limit]=controls["max_output_tokens"]
@@ -70,13 +104,12 @@ def make_model(endpoint, client, provider=None):
         class PlumeDeepSeek(ChatDeepSeek):
             def _get_request_payload(self,input_,*,stop=None,**kwargs):
                 payload=super()._get_request_payload(input_,stop=stop,**kwargs)
-                if payload.get("tools") and controls.get("reasoning_effort") not in (None,"none"):
-                    source=self._convert_input(input_).to_messages()
-                    target=payload.get("messages",[])
-                    if len(source)==len(target):
-                        for obj,dest in zip(source,target):
-                            reasoning=getattr(obj,"additional_kwargs",{}).get("reasoning_content")
-                            if dest.get("role")=="assistant" and isinstance(reasoning,str):dest["reasoning_content"]=reasoning
+                source=self._convert_input(input_).to_messages()
+                target=payload.get("messages",[])
+                effort=controls.get("reasoning_effort")
+                is_reasoner="reasoner" in (getattr(endpoint,"model","") or "").lower()
+                keep_current=bool(payload.get("tools")) and ((effort not in (None,"none")) or (is_reasoner and effort!="none"))
+                trim_deepseek_reasoning_messages(source,target,keep_current_turn=keep_current)
                 return payload
         return PlumeDeepSeek(**common,use_responses_api=False)
     return ChatOpenAI(**common,use_responses_api=False)

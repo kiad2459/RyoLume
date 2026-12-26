@@ -1,5 +1,18 @@
 # LumeGlide change log (formerly RyoLume)
 
+## 0.4.3.13beta — Adaptive budget and Word recovery (candidate)
+
+- Separate explicit hard spend/request/token constraints from adaptive scheduling and physical context windows. Attempt-level usage reservations and settlement distinguish measured provider usage from an estimate.
+- Process selected DOCX ranges in bounded chunks; verify ordered coverage before final synthesis; no new tool or file permissions.
+- Keep selected-document progress locally protected by Windows DPAPI. Explicit review in the original scope is required to resume; no writes are replayed.
+- Retain .12 launcher and companion compatibility. Release requires independent acceptance.
+
+## 0.4.3.00beta — Lume desktop companion (experimental)
+
+- Optional, default-off movable companion shares the main Agent's current state, model and permission flow. Double-click reopens the main conversation; local file drops stage attachments only, never send automatically.
+- Local image import and six state-specific images; image-only packs contain no conversations, configuration, paths or credentials. Final character art is not bundled; the official LumeGlide mark is the interaction placeholder.
+- Keeps the existing Windows upgrade family and data/profile paths. Let inspiration land lightly.
+
 ## 0.4.2.08beta — Local personalization and recording compatibility
 
 - Includes previously unpublished .07 installer, UI and branding changes below; no .07 stable or beta release was published.

@@ -80,34 +80,88 @@ def _xml(z, name):
     return fromstring(raw, forbid_dtd=True, forbid_entities=True, forbid_external=True)
 
 
-def _word(z, stopped):
+def _word(z, stopped, index=None):
+    """Stream the main part. Retain only an open paragraph or table row.
+
+    Coordinates refer to the same visible line selection as the attachment
+    picker. Word pagination depends on the layout engine, so never invent pages.
+    """
+    from defusedxml.ElementTree import iterparse
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-    root = _xml(z, "word/document.xml")
     specials = {w+"tab":"\t", w+"br":"\n", w+"cr":"\n"}
-    # Omit deleted and hidden runs. Word field instructions are never expanded.
+    ignore = {w+k for k in ("del","moveFrom","instrText","object","drawing","pict")}
+    notes = set()
+    if index is not None:
+        index.update(headings=[], rows=[], breaks=[])
+        if any(re.fullmatch(r"word/(?:header|footer)\d*\.xml",n) for n in z.namelist()):
+            notes.add("headers_footers")
+        if any(n in z.namelist() for n in ("word/footnotes.xml","word/endnotes.xml","word/comments.xml")):
+            notes.add("notes_comments")
+
     def inner(node):
-        if node.tag in (w+"del", w+"moveFrom", w+"instrText", w+"object", w+"drawing"):
-            return ""
-        if node.tag == w+"r" and node.find(w+"rPr/"+w+"vanish") is not None:
-            return ""
-        if node.tag == w+"t":
-            return node.text or ""
-        if node.tag in specials:
-            return specials[node.tag]
+        if node.tag in ignore:return ""
+        if node.tag==w+"r" and node.find(w+"rPr/"+w+"vanish") is not None:return ""
+        if node.tag==w+"t":return node.text or ""
+        if node.tag in specials:return specials[node.tag]
         return "".join(inner(kid) for kid in node)
 
-    def visit(node):
-        check(stopped)
-        if node.tag in (w+"del",w+"moveFrom",w+"drawing",w+"object"):
-            return
-        if node.tag == w+"p":
-            yield inner(node)
-        elif node.tag == w+"tr":
-            yield "\t".join(" ".join(visit(c)) for c in node if c.tag==w+"tc")
+    def cell(node):
+        if node.tag in ignore:return
+        if node.tag==w+"p":yield inner(node)
         else:
-            for child in node:
-                yield from visit(child)
-    yield from visit(root)
+            for child in node:yield from cell(child)
+
+    def heading(node):
+        level=node.find(w+"pPr/"+w+"outlineLvl")
+        if level is not None and level.get(w+"val","") in tuple("012345678"):
+            return int(level.get(w+"val"))+1
+        style=node.find(w+"pPr/"+w+"pStyle")
+        if style is not None:
+            match=re.fullmatch(r"(?:Heading|标题)\s*([1-9])",style.get(w+"val",""),re.I)
+            if match:return int(match[1])
+        return 0
+
+    stack=[]
+    block=None
+    skip=None
+    line=1
+    table=row_no=0
+    with z.open("word/document.xml") as doc:
+        for event,node in iterparse(doc,events=("start","end"),forbid_dtd=True,forbid_entities=True,forbid_external=True):
+            check(stopped)
+            tag=node.tag
+            if event=="start":
+                stack.append(node)
+                if tag in (w+"drawing",w+"pict",w+"object",w+"altChunk"):notes.add("embedded")
+                if skip is not None:continue
+                if block is None:
+                    if tag in ignore:skip=node
+                    elif tag in (w+"p",w+"tr"):block=node
+                    elif tag==w+"tbl":table+=1;row_no=0
+                elif tag==w+"tbl":notes.add("nested_table")
+                continue
+            stack.pop()
+            if node is block:
+                if tag==w+"tr":
+                    row_no+=1
+                    cells=[" ".join(cell(c)) for c in node if c.tag==w+"tc"]
+                    text="\t".join(cells)
+                    if index is not None:
+                        index["rows"].append([line,table,row_no,[len(c) for c in cells]])
+                else:
+                    text=inner(node)
+                    if index is not None and (level:=heading(node)):
+                        index["headings"].append([line,level])
+                n=text.count("\n")
+                if index is not None and n:index["breaks"].append([line,n])
+                line+=1+n
+                block=None
+                yield text
+            if node is skip:skip=None
+            if block is None:
+                if stack:stack[-1].remove(node)
+                node.clear()
+    if index is not None:index["notes"]=sorted(notes)
 
 
 def _cells(z, stopped):
@@ -189,7 +243,7 @@ def _cells(z, stopped):
                 yield name+"!"+str(row_id)+"\t"+"\t".join(result)
 
 
-def office_text(suffix, data, limit, stopped=None):
+def office_text(suffix, data, limit, stopped=None, *, index=None):
     from xml.etree.ElementTree import ParseError
     from defusedxml.common import DefusedXmlException
     try:
@@ -197,8 +251,8 @@ def office_text(suffix, data, limit, stopped=None):
             _parts(z,stopped)
             rows=[]
             length=0
-            reader=_cells if suffix==".xlsx" else _word
-            for row in reader(z,stopped):
+            reader=_cells(z,stopped) if suffix==".xlsx" else _word(z,stopped,index)
+            for row in reader:
                 length+=len(row)+1
                 if length>limit+1:
                     raise ValueError("文档内容过多，请拆分 / Split this document before importing")
